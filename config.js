@@ -10,12 +10,12 @@
  */
 window.USHER_WEB_CONFIG = {
     firebase: {
-        apiKey: 'AIzaSyDoGXLfUdnbTFjCgW_S9wOLdGI9WaBUIWY',
+        apiKey: 'AIzaSyCLtMj0KAP227xHOBGLl9i_0z_6qlMbo8c',
         authDomain: 'ushering-ministry.firebaseapp.com',
         projectId: 'ushering-ministry',
         storageBucket: 'ushering-ministry.firebasestorage.app',
         messagingSenderId: '1029249194602',
-        appId: ''
+        appId: '1:1029249194602:web:290c1052b886375f980813'
     },
     vapidKey: ''
 };
