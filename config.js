@@ -17,5 +17,5 @@ window.USHER_WEB_CONFIG = {
         messagingSenderId: '1029249194602',
         appId: '1:1029249194602:web:290c1052b886375f980813'
     },
-    vapidKey: ''
+    vapidKey: 'BCsK0phbZNlt7HoDdEi5ZnaztfngDcL_mpWqQ_FIsnKosI__V5YI82JU0PYsc3bJSMw409zR9EBBgxPWsWcXIQc'
 };
