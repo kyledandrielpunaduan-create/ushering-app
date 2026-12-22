@@ -14,7 +14,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.14';
+    const APP_VERSION = 'web-1.14.1';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -579,9 +579,13 @@
 
     /** Inside my duty on the service day. '' when it doesn't apply. */
     function proxyBoxHtml(duty, requests) {
-        if (duty.status !== 'Assigned' || duty.eventStatus === 'Cancelled' || !inWindow(duty.date, duty.start)) return '';
         const id = String(duty.id);
         const r = requests && requests.get(id);
+        /* web-1.14.1: settled. "Replaced" alone doesn't say by whom. */
+        if (duty.status === 'Replaced' && r && r.status === 'done') {
+            return `<div class="notice notice-ok proxy" role="note" id="proxy-${esc(id)}"><p><strong>${T(`${esc(niceName(r.proxyName))} is taking your place.`, `Si ${esc(niceName(r.proxyName))} ang papalit sa iyo.`)}</strong></p>${noteHtml('proxy-' + id)}</div>`;
+        }
+        if (duty.status !== 'Assigned' || duty.eventStatus === 'Cancelled' || !inWindow(duty.date, duty.start)) return '';
         const status = r ? r.status : '';
         const said = noteHtml('proxy-' + id);
         const cancel = proxyButton('cancel', id, T('Never mind, I can serve', 'Huwag na, makakapag-serve ako'), 'button-ghost');
@@ -1128,11 +1132,96 @@
             </li>`;
     }
 
-    async function homeScreen(info) {
+    /*
+     * web-1.14.1: the open page follows the schedule. The browser only reloads the duties when the
+     * tab is shown again, so a page left open (a PC) kept a request the Director had already
+     * confirmed. The listener covers my duties and today's requests; the page is drawn again only
+     * when they differ from what it shows, and never while something is being typed or sent.
+     */
+    const watch = { key: '', unsubs: [], duties: null, requests: null, shown: '', tried: '', timer: null };
+    let homeSeq = 0;
+    let homeJob = null;
+    let homeLoading = false;
+
+    const dutySig = (list) => list.map((d) => [d.id, d.status, d.eventStatus, d.role, d.date, d.start, d.venue].join('|')).sort().join('\n');
+    const requestSig = (map) => (map ? Array.from(map.values()).map((r) => [r.id, r.status, r.proxyId, r.proxyName, r.declined].join('|')).sort().join('\n') : '');
+
+    /* Also stopped before every load of the page: while it listens, Firestore answers a load from what it
+     * already has, so a member whom the leader removed would keep seeing the old duties. */
+    function stopWatch() {
+        watch.unsubs.forEach((off) => { try { off(); } catch (_) { /* gone */ } });
+        clearTimeout(watch.timer);
+        Object.assign(watch, { key: '', unsubs: [], duties: null, requests: null, timer: null });
+    }
+
+    function startWatch(info) {
+        const key = info.uid + '|' + todayIso();
+        if (watch.key === key) return;
+        stopWatch();
+        watch.key = key;
+        const { db } = ensureFirebase();
+        const listen = (query, name) => query.onSnapshot({ includeMetadataChanges: true }, (snap) => {
+            if (watch.key !== key || snap.metadata.fromCache) return;
+            watch[name] = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+            checkHome();
+        }, (error) => {
+            /* Signed out, or the online rules are older: the next load of the page tries again. */
+            console.warn(error);
+            if (watch.key === key) stopWatch();
+        });
+        watch.unsubs = [
+            listen(db.collection('assignments').where('memberId', '==', info.memberId), 'duties'),
+            listen(db.collection('proxies').where('date', '==', todayIso()), 'requests'),
+        ];
+    }
+
+    const isTyping = () => Array.from(main.querySelectorAll('input, textarea, select')).some((el) => el === document.activeElement
+        || (el.tagName !== 'SELECT' && !/^(checkbox|radio|hidden)$/.test(el.type) && el.value !== el.defaultValue));
+
+    function checkHome() {
+        clearTimeout(watch.timer);
+        watch.timer = null;
+        if (screen !== 'home' || !load() || !watch.duties || !watch.requests) return;
+        const now = dutySig(watch.duties) + '\n\n' + requestSig(new Map(watch.requests.map((r) => [r.id, r])));
+        if (now === watch.shown || now === watch.tried) return;
+        if (busy || homeLoading || isTyping()) {
+            watch.timer = setTimeout(checkHome, 1500);
+            return;
+        }
+        watch.tried = now;
+        refreshHome();
+    }
+
+    /** Draws the duties again where the member left them: same scroll, same opened parts. */
+    async function refreshHome() {
+        const titles = () => Array.from(main.querySelectorAll('details'));
+        const open = titles().filter((d) => d.open).map((d) => d.querySelector('summary').textContent);
+        const y = window.scrollY;
+        await homeScreen(load());
+        if (screen !== 'home') return;
+        titles().forEach((d) => { if (open.includes(d.querySelector('summary').textContent)) d.open = true; });
+        window.scrollTo(0, y);
+    }
+
+    /** Only the newest load is drawn; a caller of an older one waits for the newest. */
+    function homeScreen(info) {
+        homeSeq += 1;
+        homeLoading = true;
+        const seq = homeSeq;
+        homeJob = drawHome(info, seq).finally(() => {
+            if (seq !== homeSeq) return;
+            homeLoading = false;
+            checkHome();
+        });
+        return homeJob;
+    }
+
+    async function drawHome(info, seq) {
         stopLive();
         if (!main.querySelector('.duties')) render('<p class="loading">Loading your duties…</p>');
         let messagesHtml = '';
         let availHtml = '';
+        let shown = '';
         let body;
         try {
             const { auth, ready } = ensureFirebase();
@@ -1144,9 +1233,12 @@
                 return joinScreen();
             }
             savePushToken(info, false).catch((e) => console.warn(e));
+            stopWatch();
             const dutiesJob = loadDuties(info);
             const [{ duties, events, fromCache }, avail, messages, answers, people, requests] = await Promise.all([dutiesJob, dutiesJob.then((x) => availabilityHtml(info, x.duties)), messagesButton(info),
                 loadAnswers(info).catch(() => new Map()), loadDirectory(), loadProxies()]);
+            shown = dutySig(duties) + '\n\n' + requestSig(requests);
+            if (requests) startWatch(info);
             const lead = people.find((p) => p.kind === 'leader');
             messagesHtml = messages;
             availHtml = avail;
@@ -1170,7 +1262,9 @@
             }
             body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
         }
+        if (seq !== homeSeq) return homeJob;
         if (screen !== 'home') return;
+        watch.shown = shown;
         const name = String(info.name || '').split(',').reverse().join(' ').trim();
         render(`
             <h1 class="title">Hi${name ? ', ' + esc(name) : ''}!</h1>
@@ -1203,6 +1297,7 @@
         } catch (e) {
             console.warn(e);
         }
+        stopWatch();
         save(null);
         try { localStorage.removeItem(TOKEN_KEY); } catch (_) { /* ignore */ }
         flash = { kind: 'ok', text: T('You left the schedule on this phone.', 'Umalis ka na sa schedule sa phone na ito.') };
@@ -1250,7 +1345,12 @@
             busy = false;
         }
         await homeScreen(info);
-        const box = document.getElementById(anchor);
+        let box = document.getElementById(anchor);
+        /* The card is gone (settled meanwhile): the result still has to be seen. */
+        if (!box && note && screen === 'home') {
+            const title = main.querySelector('.title');
+            if (title) { title.insertAdjacentHTML('afterend', noteHtml(anchor)); box = title.nextElementSibling; }
+        }
         note = null;
         if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center' });
     }

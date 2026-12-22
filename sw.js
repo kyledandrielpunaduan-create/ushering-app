@@ -4,7 +4,7 @@
  *  - shows a notification for every push (Web Push through FCM) from the leader's phone or
  *    the relay (chat messages, a leader changing your answer); tapping it opens that screen.
  */
-const CACHE = 'ushering-web-7';
+const CACHE = 'ushering-web-8';
 const FILES = [
     './', 'index.html', 'app.css', 'app.js', 'config.js', 'manifest.webmanifest',
     'logo-heart.png', 'icon-180.png', 'icon-192.png', 'icon-512.png',
