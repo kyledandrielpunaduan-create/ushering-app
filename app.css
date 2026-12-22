@@ -163,3 +163,9 @@ body.is-sub .band-heart { width: 28px; margin: 0; }
 .proxy p { margin: 0; }
 .proxy .button-secondary { color: var(--text); }
 .proxy-named > form { margin-top: .75rem; }
+/* web-1.15: ask one member in chat; the request on top of a chat. */
+.proxy-pick .text-input { margin-top: .75rem; }
+.proxy-people { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .5rem; max-height: 18rem; overflow-y: auto; }
+.proxy-asked { font-weight: 400; color: var(--muted); }
+.chat-request-card { margin: 0 0 .75rem; }
+.chat-request-card .duty-when { margin: 0; }
