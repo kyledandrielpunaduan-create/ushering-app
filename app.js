@@ -12,7 +12,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.11';
+    const APP_VERSION = 'web-1.12';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -647,7 +647,7 @@
                 const list = [];
                 snap.forEach((d) => list.push(Object.assign({ pending: d.metadata.hasPendingWrites }, d.data({ serverTimestamps: 'estimate' }))));
                 const nearBottom = !log.dataset.ready || log.scrollHeight - log.scrollTop - log.clientHeight < 120;
-                log.innerHTML = bubbles(list, key);
+                log.innerHTML = bubbles(list, key) + queuedHtml(chatId);
                 log.dataset.ready = '1';
                 if (nearBottom) log.scrollTop = log.scrollHeight;
                 const last = list[list.length - 1];
@@ -698,40 +698,135 @@
         startLive(chatId, key);
     }
 
-    async function sendMessage(info, form) {
+    /*
+     * 1.12: the rules allow each person 1 message a second and 500 a day (rate/{key}, sent in
+     * the same batch as the message). Messages go out one at a time: one that comes too soon
+     * waits its turn (shown as "sending…") and is sent by itself, so nothing is lost.
+     */
+    const DAY_LIMIT = 500;
+    const GAP_MS = 1100;
+    const outbox = { chain: Promise.resolve(), queued: [], lastAck: 0, rate: null };
+    const phDay = (ms) => {
+        const d = new Date(ms + 8 * 3600 * 1000);
+        return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+    };
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+
+    function queuedHtml(chatId) {
+        return outbox.queued.filter((q) => q.chatId === chatId).map((q) => `<li class="chat-msg is-mine is-pending" data-queued>
+                <p class="chat-text">${esc(q.text)}</p>
+                <span class="chat-meta">${T('sending…', 'ipinapadala…')}</span></li>`).join('');
+    }
+    function showQueued(chatId) {
+        const log = document.getElementById('chat-log');
+        if (!log || log.dataset.chatId !== chatId) return;
+        log.querySelectorAll('[data-queued]').forEach((li) => li.remove());
+        if (outbox.queued.some((q) => q.chatId === chatId)) {
+            const empty = log.querySelector('.chat-empty');
+            if (empty) empty.remove();
+            log.insertAdjacentHTML('beforeend', queuedHtml(chatId));
+            log.scrollTop = log.scrollHeight;
+        }
+    }
+
+    async function loadRate(db, key, fresh) {
+        if (outbox.rate && outbox.rate.key === key && !fresh) return outbox.rate;
+        let day = 0;
+        let count = 0;
+        try {
+            const snap = await withTimeout(db.doc('rate/' + key).get(fresh ? { source: 'server' } : undefined), NET_MS);
+            if (snap.exists) {
+                day = Number(snap.get('day')) || 0;
+                count = Number(snap.get('count')) || 0;
+            }
+        } catch (error) {
+            // Rules older than 1.12 have no rate/: send the message without it until they are published.
+            if (error && error.code === 'permission-denied') return (outbox.rate = { key, day: 0, count: 0, legacy: true });
+            if (fresh) throw error;
+        }
+        outbox.rate = { key, day, count };
+        return outbox.rate;
+    }
+
+    async function commitOne(item) {
+        const { db } = ensureFirebase();
+        const { key, other, info, otherName, chatId, text } = item;
+        const chatRef = db.doc('chats/' + chatId);
+        let fresh = false;
+        for (let attempt = 0; ; attempt++) {
+            await sleep(outbox.lastAck + GAP_MS - Date.now());
+            const rate = await loadRate(db, key, fresh);
+            const today = phDay(Date.now());
+            const count = rate.day === today ? rate.count + 1 : 1;
+            if (count > DAY_LIMIT) {
+                const error = new Error(T(`You reached today’s limit of ${DAY_LIMIT} messages. You can send again after midnight.`,
+                    `Naabot mo na ang ${DAY_LIMIT} na mensahe ngayong araw. Makakapag-send ka ulit pagkalipas ng hatinggabi.`));
+                error.code = 'day-limit';
+                throw error;
+            }
+            const msgRef = chatRef.collection('messages').doc();
+            const now = ts();
+            const batch = db.batch();
+            batch.set(chatRef, {
+                members: [key, other].sort(),
+                names: { [key]: info.name || 'Usher', [other]: otherName },
+                last: { text: text.slice(0, 120), from: key, at: now },
+                read: { [key]: now },
+            }, { merge: true });
+            if (!rate.legacy) batch.set(db.doc('rate/' + key), { day: today, count, last: now });
+            batch.set(msgRef, { from: key, text, at: now });
+            try {
+                await batch.commit();
+                outbox.lastAck = Date.now();
+                if (!rate.legacy) outbox.rate = { key, day: today, count };
+                return msgRef.id;
+            } catch (error) {
+                outbox.lastAck = Date.now();
+                // Too soon after a message from another device of the same person, or the day
+                // just changed: read the count again and try once or twice more.
+                if (!error || error.code !== 'permission-denied' || attempt >= 2) throw error;
+                fresh = true;
+            }
+        }
+    }
+
+    function sendMessage(info, form) {
         const input = form.querySelector('textarea');
         const text = String(input.value || '').trim().slice(0, TEXT_MAX);
         const other = form.dataset.with;
         if (!text || !KEY.test(other)) return;
         const key = myKey(info);
-        const { db } = ensureFirebase();
         const chatId = chatIdOf(key, other);
-        const chatRef = db.doc('chats/' + chatId);
-        const msgRef = chatRef.collection('messages').doc();
-        const now = ts();
-        const batch = db.batch();
-        batch.set(chatRef, {
-            members: [key, other].sort(),
-            names: { [key]: info.name || 'Usher', [other]: form.dataset.name || '' },
-            last: { text: text.slice(0, 120), from: key, at: now },
-            read: { [key]: now },
-        }, { merge: true });
-        batch.set(msgRef, { from: key, text, at: now });
+        const item = { key, other, info, otherName: form.dataset.name || '', chatId, text };
+        outbox.queued.push(item);
         input.value = '';
         input.style.height = '';
         input.focus();
         startLive(chatId, key);
-        try {
-            await batch.commit();
-            startLive(chatId, key);
-            callRelay('chat', chatId, { msg: msgRef.id });
-        } catch (error) {
-            console.warn(error);
-            if (!input.value) input.value = text;
-            const log = document.getElementById('chat-log');
-            if (log) log.insertAdjacentHTML('beforeend', `<li class="chat-error" role="alert">${T('Not sent: ', 'Hindi naipadala: ')}${esc(plain(error))}</li>`);
-        }
+        showQueued(chatId);
+        outbox.chain = outbox.chain.then(async () => {
+            if (!outbox.queued.includes(item)) return; // given back after an earlier one failed
+            try {
+                const msgId = await commitOne(item);
+                outbox.queued = outbox.queued.filter((q) => q !== item);
+                startLive(chatId, key);
+                showQueued(chatId);
+                callRelay('chat', chatId, { msg: msgId });
+            } catch (error) {
+                console.warn(error);
+                // Not sent: this and every message still waiting go back in the box.
+                const back = outbox.queued.filter((q) => q.chatId === chatId).map((q) => q.text);
+                outbox.queued = outbox.queued.filter((q) => q.chatId !== chatId);
+                showQueued(chatId);
+                const box = document.querySelector('form[data-with] textarea');
+                if (box && back.length) box.value = [back.join('\n'), box.value].filter(Boolean).join('\n');
+                const log = document.getElementById('chat-log');
+                const message = error && error.code === 'day-limit' ? error.message : T('Not sent: ', 'Hindi naipadala: ') + plain(error);
+                if (log && log.dataset.chatId === chatId) log.insertAdjacentHTML('beforeend', `<li class="chat-error" role="alert">${esc(message)}</li>`);
+            }
+        });
     }
+
 
     /* ---------------------------------------------------------------- install and updates */
 
