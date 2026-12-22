@@ -1,9 +1,10 @@
 /*
  * Service worker for the Ushering Ministry web app:
  *  - keeps the app's own files so it opens without internet,
- *  - shows a notification for every push from the leader's phone (Web Push through FCM).
+ *  - shows a notification for every push (Web Push through FCM) from the leader's phone or
+ *    the relay (chat messages, a leader changing your answer); tapping it opens that screen.
  */
-const CACHE = 'ushering-web-1';
+const CACHE = 'ushering-web-2';
 const FILES = [
     './', 'index.html', 'app.css', 'app.js', 'config.js', 'manifest.webmanifest',
     'logo-heart.png', 'icon-180.png', 'icon-192.png', 'icon-512.png',
@@ -44,7 +45,16 @@ function readPush(event) {
         title: data.title || 'Ushering Ministry',
         body: data.body || 'You have a new duty. Open the app to see it.',
         tag: data.tag || ('ushering-' + Date.now()),
+        hash: hashFor(data.route),
     };
+}
+
+/* The app's screen for a notification's route: a chat opens that chat, the rest the duties. */
+function hashFor(route) {
+    const m = /^usher\/chat\?with=([ml][A-Za-z0-9]{1,40})$/.exec(String(route || ''));
+    if (m) return '#chat=' + m[1];
+    if (route === 'usher/chats') return '#chats';
+    return '';
 }
 
 self.addEventListener('push', (event) => {
@@ -54,16 +64,20 @@ self.addEventListener('push', (event) => {
         tag: n.tag,
         icon: 'icon-192.png',
         badge: 'icon-192.png',
-        data: { url: self.registration.scope },
+        data: { url: self.registration.scope + n.hash, hash: n.hash },
     }));
 });
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const url = (event.notification.data && event.notification.data.url) || self.registration.scope;
+    const data = event.notification.data || {};
+    const url = data.url || self.registration.scope;
     event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
         for (const c of list) {
-            if (c.url.startsWith(self.registration.scope) && 'focus' in c) return c.focus();
+            if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
+                c.postMessage({ open: data.hash || '' });
+                return c.focus();
+            }
         }
         return self.clients.openWindow(url);
     }));
