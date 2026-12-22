@@ -12,7 +12,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.12';
+    const APP_VERSION = 'web-1.13';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -326,6 +326,13 @@
         }
     }
 
+    /** Now as "YYYY-MM-DD HH:MM:SS" in this phone's time. */
+    function nowLocal() {
+        const d = new Date();
+        const p = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    }
+
     function addDays(iso, n) {
         const d = parseDate(iso);
         d.setDate(d.getDate() + n);
@@ -402,6 +409,14 @@
                 const p = 'av-' + e.id;
                 const when = [shortDate(e.date), timeText(e.start), e.venue].filter(Boolean).join(' · ');
                 const open = note && note.anchor === p && note.open;
+                /* web-1.13 (Kyle's rule): answer before 12:00 AM of the service day; from then until it starts, find your own replacement. */
+                const late = nowLocal() >= e.date + ' 00:00:00';
+                const deadlineLine = state !== 'no' && !late && e.date <= addDays(today, 6)
+                    ? `<p class="help deadline">${T(`Can’t serve? Tell your leaders by ${esc(shortDate(addDays(e.date, -1)))}, 11:59 PM. On the service day itself, you find your own replacement.`, `Hindi makakapag-serve? Sabihan ang mga leader hanggang ${esc(shortDate(addDays(e.date, -1)))}, 11:59 PM. Sa mismong araw ng service, ikaw na ang maghahanap ng kapalit.`)}</p>` : '';
+                const proxyText = T(`Hi! I can’t serve at the ${e.type || 'service'} (${when}). Can you take my place in ushering? Please tell me so I can tell our Director. Thank you!`,
+                    `Hi! Hindi ako makakapag-serve sa ${e.type || 'service'} (${when}). Puwede ka bang pumalit sa akin sa ushering? Sabihan mo ako para masabi ko kay Direc. Salamat!`);
+                const proxyBox = late ? `<div class="notice-warn proxy"><p>${T('It’s already the service day. If you have a post and back out now, find your own replacement (proxy) and tell the Director who it is.', 'Araw na ng service. Kung may post ka at magba-back out ka ngayon, ikaw na ang maghahanap ng kapalit (proxy), at sabihan ang Director kung sino.')}</p>
+                    <button type="button" class="button-secondary button-block" data-act="proxy" data-text="${esc(proxyText)}">${T('Ask someone to take my place', 'Maghanap ng kapalit')}</button></div>` : '';
                 const answerLine = state === 'yes'
                     ? `<p class="answer is-yes">✓ ${T('Your answer: I can serve', 'Sagot mo: Makakapag-serve ako')}</p>`
                     : (state === 'no' ? `<p class="answer is-no">✕ ${T('Your answer: I can’t serve', 'Sagot mo: Hindi ako makakapag-serve')}${a.reason ? ' · ' + esc(reasonLabel(a.reason)) : ''}</p>` : '');
@@ -413,12 +428,15 @@
                     ${locked && a && a.status === 'Unavailable' && a.reason ? `<p class="avail-reason">${T('Reason:', 'Dahilan:')} ${esc(reasonLabel(a.reason))}</p>` : ''}
                     ${locked ? `<p class="avail-lock">${T('Set by your leader. Talk to your leader if this needs to change.', 'Ang leader mo ang nag-set nito. Kausapin ang leader mo kung kailangang baguhin.')}</p>` : `
                     ${answerLine}
+                    ${deadlineLine}
+                    ${state === 'no' ? proxyBox : ''}
                     ${noteHtml(p)}
                     <div class="avail-actions">
                         ${state === 'yes' ? '' : `<button type="button" class="button-secondary button-block" data-act="can-serve" data-event="${e.id}" aria-pressed="false">${state === 'no' ? T('Change to: I can serve', 'Palitan: Makakapag-serve ako') : T('I can serve', 'Makakapag-serve ako')}</button>`}
                         <details class="avail-cant"${open ? ' open' : ''}>
                             <summary class="button-secondary button-block">${state === 'no' ? T('Change the reason', 'Palitan ang dahilan') : (state === 'yes' ? T('Change to: I can’t serve…', 'Palitan: Hindi ako makakapag-serve…') : T('I can’t serve…', 'Hindi ako makakapag-serve…'))}</summary>
                             <form class="form avail-form" data-form="cant" data-event="${e.id}" novalidate>
+                                ${state === 'no' ? '' : proxyBox}
                                 ${reasonPicker(p, a && a.status === 'Unavailable' ? a.reason : '')}
                                 <button type="submit" class="button button-block">${T('Send to my leaders', 'Ipadala sa mga leader')}</button>
                             </form>
@@ -1084,6 +1102,16 @@
         if (!el || busy) return;
         const act = el.getAttribute('data-act');
         const info = load();
+        if (act === 'proxy') {
+            const text = el.getAttribute('data-text') || '';
+            try {
+                if (navigator.share) { await navigator.share({ text }); return; }
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+            }
+            try { await navigator.clipboard.writeText(text); el.textContent = T('Copied. Paste it in Messenger.', 'Nakopya na. I-paste sa Messenger.'); } catch (_) { /* nothing more to do */ }
+            return;
+        }
         if (act === 'lang') {
             try { localStorage.setItem(LANG_KEY, el.getAttribute('data-lang') === 'en' ? 'en' : 'tl'); } catch (_) { /* private mode */ }
             return show();

@@ -153,3 +153,8 @@ body.is-sub .band-heart { width: 28px; margin: 0; }
 .chat-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .chat-head .back-link { font-size: 1.8rem; line-height: 1; padding: 4px 10px 4px 0; text-decoration: none; }
 .chat-head .chat-title { margin: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* web-1.13: answer deadline and "find a replacement" */
+.deadline { margin: .5rem 0 0; }
+.proxy { margin: .75rem 0; }
+.proxy p { margin: 0 0 .75rem; }
