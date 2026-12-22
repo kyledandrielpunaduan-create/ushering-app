@@ -740,6 +740,8 @@
                 count = Number(snap.get('count')) || 0;
             }
         } catch (error) {
+            // Rules older than 1.12 have no rate/: send the message without it until they are published.
+            if (error && error.code === 'permission-denied') return (outbox.rate = { key, day: 0, count: 0, legacy: true });
             if (fresh) throw error;
         }
         outbox.rate = { key, day, count };
@@ -771,12 +773,12 @@
                 last: { text: text.slice(0, 120), from: key, at: now },
                 read: { [key]: now },
             }, { merge: true });
-            batch.set(db.doc('rate/' + key), { day: today, count, last: now });
+            if (!rate.legacy) batch.set(db.doc('rate/' + key), { day: today, count, last: now });
             batch.set(msgRef, { from: key, text, at: now });
             try {
                 await batch.commit();
                 outbox.lastAck = Date.now();
-                outbox.rate = { key, day: today, count };
+                if (!rate.legacy) outbox.rate = { key, day: today, count };
                 return msgRef.id;
             } catch (error) {
                 outbox.lastAck = Date.now();
