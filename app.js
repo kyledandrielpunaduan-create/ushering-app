@@ -12,7 +12,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.9';
+    const APP_VERSION = 'web-1.11';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -33,6 +33,29 @@
     let busy = false;
     let screen = 'home';
     let installPrompt = null;
+    /* 1.11 (review N2): the result of an answer, shown inside the card that was tapped. */
+    let note = null;
+
+    /* 1.11: the usher picks Taglish or English (same choice and wording as the Android usher screens). */
+    const LANG_KEY = 'ushering-usher-lang';
+    function lang() {
+        let v = null;
+        try { v = localStorage.getItem(LANG_KEY); } catch (_) { /* private mode */ }
+        return v === 'en' || v === 'tl' ? v : 'tl';
+    }
+    const T = (en, tl) => (lang() === 'tl' && tl ? tl : en);
+    const REASON_TL = { Work: 'Trabaho', Sick: 'May sakit', 'Out of town': 'Wala sa bayan', Family: 'Pamilya', Other: 'Iba pa' };
+    function reasonLabel(text) {
+        const raw = String(text || '');
+        if (lang() !== 'tl') return raw;
+        const k = Object.keys(REASON_TL).find((r) => raw === r || raw.startsWith(r + ': '));
+        return k ? REASON_TL[k] + raw.slice(k.length) : raw;
+    }
+    function langSwitch() {
+        const cur = lang();
+        const b = (v, label) => `<button type="button" class="lang-btn" data-act="lang" data-lang="${v}" aria-pressed="${cur === v}">${label}</button>`;
+        return `<div class="lang" role="group" aria-label="${T('Language', 'Wika')}"><span class="lang-label">${T('Language', 'Wika')}:</span>${b('tl', 'Taglish')}${b('en', 'English')}</div>`;
+    }
 
     /* ---------------------------------------------------------------- helpers */
 
@@ -77,10 +100,11 @@
         if (!d) return iso || '';
         const t = parseDate(todayIso());
         const diff = Math.round((d - t) / 86400000);
-        if (diff === 0) return 'Today';
-        if (diff === 1) return 'Tomorrow';
-        if (diff === -1) return 'Yesterday';
-        if (diff > 1 && diff < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+        const DAYS_TL = ['Linggo', 'Lunes', 'Martes', 'Miyerkules', 'Huwebes', 'Biyernes', 'Sabado'];
+        if (diff === 0) return T('Today', 'Ngayong araw');
+        if (diff === 1) return T('Tomorrow', 'Bukas');
+        if (diff === -1) return T('Yesterday', 'Kahapon');
+        if (diff > 1 && diff < 7) return lang() === 'tl' ? 'Sa ' + DAYS_TL[d.getDay()] : d.toLocaleDateString(undefined, { weekday: 'long' });
         return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
     }
     function shortDate(iso) {
@@ -230,29 +254,29 @@
     async function turnOnNotifications(info) {
         const answer = await Notification.requestPermission();
         if (answer !== 'granted') {
-            flash = { kind: 'warn', text: 'Notifications are off. Your leader will send you a text message instead.' };
+            flash = { kind: 'warn', text: T('Notifications are off. Open this app to see your duties.', 'Naka-off ang notifications. Buksan ang app na ito para makita ang mga duty mo.') };
             return;
         }
         await savePushToken(info, true);
-        flash = { kind: 'ok', text: 'Notifications are on. You’ll hear when you’re assigned.' };
+        flash = { kind: 'ok', text: T('Notifications are on. You’ll hear when you’re assigned.', 'Naka-on na ang notifications. Malalaman mo kapag na-assign ka.') };
     }
 
     function notifyBox() {
         if (isIos() && !isStandalone()) {
-            return `<div class="notice notice-warn"><p><strong>No notifications in Safari.</strong> Add this app to your Home Screen and open it from there to get notifications.</p></div>`;
+            return `<div class="notice notice-warn"><p>${T('<strong>No notifications in Safari.</strong> Add this app to your Home Screen and open it from there to get notifications.', '<strong>Walang notifications sa Safari.</strong> Idagdag ang app na ito sa Home Screen at doon ito buksan para makatanggap ng notifications.')}</p></div>`;
         }
         if (!pushSupported()) {
-            return `<div class="notice notice-warn"><p>This phone can’t get notifications from the web app (iPhone needs iOS 16.4 or newer). Your leader will send you a text message when you’re assigned.</p></div>`;
+            return `<div class="notice notice-warn"><p>${T('This phone can’t get notifications from the web app (iPhone needs iOS 16.4 or newer). Open this app now and then to see your duties.', 'Hindi makakatanggap ng notifications ang phone na ito mula sa web app (kailangan ng iOS 16.4 o mas bago sa iPhone). Buksan paminsan-minsan ang app na ito para makita ang mga duty mo.')}</p></div>`;
         }
         if (!pushReady()) {
-            return `<div class="notice notice-info"><p>Notifications will be ready soon. For now your leader will text you when you’re assigned.</p></div>`;
+            return `<div class="notice notice-info"><p>${T('Notifications will be ready soon. For now, open this app to see your duties.', 'Malapit nang gumana ang notifications. Sa ngayon, buksan ang app na ito para makita ang mga duty mo.')}</p></div>`;
         }
         if (Notification.permission === 'denied') {
-            return `<div class="notice notice-warn"><p>Notifications are blocked. To turn them on: open <strong>Settings › Notifications › Ushering</strong> and allow notifications.</p></div>`;
+            return `<div class="notice notice-warn"><p>${T('Notifications are blocked. To turn them on: open <strong>Settings › Notifications › Ushering</strong> and allow notifications.', 'Naka-block ang notifications. Para i-on: buksan ang <strong>Settings › Notifications › Ushering</strong> at payagan ang notifications.')}</p></div>`;
         }
         if (Notification.permission !== 'granted') {
-            return `<div class="notice notice-warn"><p>Turn on notifications to hear when you’re assigned.</p>
-                <button type="button" class="button button-block" data-act="notify">Turn on notifications</button></div>`;
+            return `<div class="notice notice-warn"><p>${T('Turn on notifications to hear when you’re assigned.', 'I-on ang notifications para malaman mo kapag na-assign ka.')}</p>
+                <button type="button" class="button button-block" data-act="notify">${T('Turn on notifications', 'I-on ang notifications')}</button></div>`;
         }
         return '';
     }
@@ -318,11 +342,11 @@
         const curNote = curPick && curPick !== 'Other' ? cur.slice(curPick.length + 2) : (curPick === 'Other' && cur !== 'Other' ? cur : '');
         return `
             <fieldset class="reasons">
-                <legend>Why can’t you serve?</legend>
-                ${REASONS.map((r, i) => `<label class="radio-row"><input type="radio" name="reason_pick" value="${esc(r)}" id="${prefix}-r${i}"${curPick === r ? ' checked' : ''}><span>${esc(r)}</span></label>`).join('')}
+                <legend>${T('Why can’t you serve?', 'Bakit hindi ka makakapag-serve?')}</legend>
+                ${REASONS.map((r, i) => `<label class="radio-row"><input type="radio" name="reason_pick" value="${esc(r)}" id="${prefix}-r${i}"${curPick === r ? ' checked' : ''}><span>${esc(reasonLabel(r))}</span></label>`).join('')}
             </fieldset>
-            <label for="${prefix}-note">Details (optional)</label>
-            <input id="${prefix}-note" class="text-input" type="text" name="note" maxlength="${NOTE_MAX}" value="${esc(curNote)}" autocomplete="off" placeholder="e.g. night shift">`;
+            <label for="${prefix}-note">${T('Details (optional)', 'Detalye (kung gusto mo)')}</label>
+            <input id="${prefix}-note" class="text-input" type="text" name="note" maxlength="${NOTE_MAX}" value="${esc(curNote)}" autocomplete="off" placeholder="${T('e.g. night shift', 'hal. night shift')}">`;
     }
 
     function reasonFrom(form) {
@@ -333,6 +357,18 @@
         if (!REASONS.includes(pick)) return null;
         if (pick === 'Other') return note || 'Other';
         return note ? pick + ': ' + note : pick;
+    }
+
+    function noteHtml(anchor) {
+        if (!note || note.anchor !== anchor) return '';
+        return `<p class="notice notice-${note.kind === 'danger' ? 'danger' : 'ok'} card-note" role="${note.kind === 'danger' ? 'alert' : 'status'}">${esc(note.text)}</p>`;
+    }
+
+    async function loadAnswers(info) {
+        const snap = await getQuiet(ensureFirebase().db.collection('availability').where('memberId', '==', info.memberId));
+        const map = new Map();
+        snap.forEach((d) => { const v = d.data(); map.set(Number(v.eventId), v); });
+        return map;
     }
 
     async function availabilityHtml(info) {
@@ -360,25 +396,31 @@
             const card = (e) => {
                 const a = answers.get(e.id);
                 const state = a ? (a.status === 'Unavailable' ? 'no' : 'yes') : 'none';
-                const pill = state === 'yes' ? '<span class="pill pill-ok">Available</span>'
-                    : (state === 'no' ? '<span class="pill pill-danger">Can’t serve</span>' : '<span class="pill pill-muted">Not answered</span>');
+                const pill = state === 'yes' ? `<span class="pill pill-ok">${T('Available', 'Makakapag-serve')}</span>`
+                    : (state === 'no' ? `<span class="pill pill-danger">${T('Can’t serve', 'Hindi makakapag-serve')}</span>` : `<span class="pill pill-muted">${T('Not answered', 'Wala pang sagot')}</span>`);
                 const locked = a && a.by === 'leader';
                 const p = 'av-' + e.id;
                 const when = [shortDate(e.date), timeText(e.start), e.venue].filter(Boolean).join(' · ');
+                const open = note && note.anchor === p && note.open;
+                const answerLine = state === 'yes'
+                    ? `<p class="answer is-yes">✓ ${T('Your answer: I can serve', 'Sagot mo: Makakapag-serve ako')}</p>`
+                    : (state === 'no' ? `<p class="answer is-no">✕ ${T('Your answer: I can’t serve', 'Sagot mo: Hindi ako makakapag-serve')}${a.reason ? ' · ' + esc(reasonLabel(a.reason)) : ''}</p>` : '');
                 return `
                 <li class="card avail-item" id="${p}">
                     <p class="duty-date">${esc(dayText(e.date))}</p>
                     <h3 class="duty-title">${esc(e.type || 'Service')} ${pill}</h3>
                     <p class="duty-when">${esc(when)}</p>
-                    ${a && a.status === 'Unavailable' && a.reason ? `<p class="avail-reason">Reason: ${esc(a.reason)}</p>` : ''}
-                    ${locked ? '<p class="avail-lock">Set by your leader. Talk to your leader if this needs to change.</p>' : `
+                    ${locked && a && a.status === 'Unavailable' && a.reason ? `<p class="avail-reason">${T('Reason:', 'Dahilan:')} ${esc(reasonLabel(a.reason))}</p>` : ''}
+                    ${locked ? `<p class="avail-lock">${T('Set by your leader. Talk to your leader if this needs to change.', 'Ang leader mo ang nag-set nito. Kausapin ang leader mo kung kailangang baguhin.')}</p>` : `
+                    ${answerLine}
+                    ${noteHtml(p)}
                     <div class="avail-actions">
-                        <button type="button" class="${state === 'yes' ? 'button' : 'button-secondary'} button-block" data-act="can-serve" data-event="${e.id}" aria-pressed="${state === 'yes'}">I can serve</button>
-                        <details class="avail-cant">
-                            <summary class="${state === 'no' ? 'button' : 'button-secondary'} button-block">${state === 'no' ? 'Change reason' : 'I can’t serve…'}</summary>
+                        ${state === 'yes' ? '' : `<button type="button" class="button-secondary button-block" data-act="can-serve" data-event="${e.id}" aria-pressed="false">${state === 'no' ? T('Change to: I can serve', 'Palitan: Makakapag-serve ako') : T('I can serve', 'Makakapag-serve ako')}</button>`}
+                        <details class="avail-cant"${open ? ' open' : ''}>
+                            <summary class="button-secondary button-block">${state === 'no' ? T('Change the reason', 'Palitan ang dahilan') : (state === 'yes' ? T('Change to: I can’t serve…', 'Palitan: Hindi ako makakapag-serve…') : T('I can’t serve…', 'Hindi ako makakapag-serve…'))}</summary>
                             <form class="form avail-form" data-form="cant" data-event="${e.id}" novalidate>
                                 ${reasonPicker(p, a && a.status === 'Unavailable' ? a.reason : '')}
-                                <button type="submit" class="button button-block">Send to my leaders</button>
+                                <button type="submit" class="button button-block">${T('Send to my leaders', 'Ipadala sa mga leader')}</button>
                             </form>
                         </details>
                     </div>`}
@@ -387,58 +429,61 @@
             const awayRow = (w) => `
                 <li class="card away-row">
                     <div><strong>${esc(shortDate(w.from))}${w.to !== w.from ? ' – ' + esc(shortDate(w.to)) : ''}</strong>
-                        <p class="help">${esc(w.reason || '')}</p></div>
-                    <button type="button" class="button-ghost" data-act="away-remove" data-id="${esc(w.id)}">Remove</button>
+                        <p class="help">${esc(reasonLabel(w.reason || ''))}</p></div>
+                    <button type="button" class="button-ghost" data-act="away-remove" data-id="${esc(w.id)}">${T('Remove', 'Alisin')}</button>
                 </li>`;
             return `
-                <h2 class="section" id="availability">Can you serve?</h2>
-                <p class="help">Tell your leaders ahead of time. They get a notification right away.</p>
-                ${events.length ? `<ul class="duties avail">${events.map(card).join('')}</ul>` : '<p class="empty">No upcoming services yet.</p>'}
-                <h2 class="section">Days you’re away</h2>
-                ${aways.length ? `<ul class="duties away">${aways.map(awayRow).join('')}</ul>` : '<p class="help">Going out of town? Add the days once and every service in them is marked “can’t serve”.</p>'}
-                <details class="card away-add">
-                    <summary class="button-secondary button-block">Add days I’m away</summary>
+                <h2 class="section" id="availability">${T('Can you serve?', 'Makakapag-serve ka ba?')}</h2>
+                <p class="help">${T('Tell your leaders ahead of time. They get a notification right away.', 'Sabihan ang mga leader mo nang maaga. Makakatanggap sila agad ng notification.')}</p>
+                ${events.length ? `<ul class="duties avail">${events.map(card).join('')}</ul>` : `<p class="empty">${T('No upcoming services yet.', 'Wala pang darating na service.')}</p>`}
+                <h2 class="section">${T('Days you’re away', 'Mga araw na wala ka')}</h2>
+                <div id="away-box">
+                ${noteHtml('away-box')}
+                ${aways.length ? `<ul class="duties away">${aways.map(awayRow).join('')}</ul>` : `<p class="help">${T('Going out of town? Add the days once and every service in them is marked “can’t serve”.', 'Aalis ka ba? Ilagay ang mga araw nang isang beses, at lahat ng service sa mga araw na iyon ay mamarkahang “hindi makakapag-serve”.')}</p>`}
+                <details class="card away-add"${note && note.anchor === 'away-box' && note.open ? ' open' : ''}>
+                    <summary class="button-secondary button-block">${T('Add days I’m away', 'Ilagay ang mga araw na wala ako')}</summary>
                     <form class="form avail-form" data-form="away" novalidate>
-                        <label for="away-from">From</label><input id="away-from" class="text-input" type="date" name="from" min="${today}" value="${today}" required>
-                        <label for="away-to">To</label><input id="away-to" class="text-input" type="date" name="to" min="${today}" value="${today}" required>
+                        <label for="away-from">${T('From', 'Mula')}</label><input id="away-from" class="text-input" type="date" name="from" min="${today}" value="${today}" required>
+                        <label for="away-to">${T('To', 'Hanggang')}</label><input id="away-to" class="text-input" type="date" name="to" min="${today}" value="${today}" required>
                         ${reasonPicker('away', '')}
-                        <button type="submit" class="button button-block">Send to my leaders</button>
+                        <button type="submit" class="button button-block">${T('Send to my leaders', 'Ipadala sa mga leader')}</button>
                     </form>
-                </details>`;
+                </details>
+                </div>`;
         } catch (error) {
             console.warn(error);
-            return `<h2 class="section">Can you serve?</h2><p class="notice notice-warn" role="status">${esc(plain(error))}</p>`;
+            return `<h2 class="section">${T('Can you serve?', 'Makakapag-serve ka ba?')}</h2><p class="notice notice-warn" role="status">${esc(plain(error))}</p>`;
         }
     }
 
     async function saveAnswer(info, eventId, status, reason) {
         const { db } = ensureFirebase();
-        if (!Number.isSafeInteger(eventId) || eventId <= 0) throw new Error('That service was not found.');
-        if (status === 'Unavailable' && !reason) throw new Error('Choose why you can’t serve.');
+        if (!Number.isSafeInteger(eventId) || eventId <= 0) throw new Error(T('That service was not found.', 'Hindi makita ang service na iyon.'));
+        if (status === 'Unavailable' && !reason) throw new Error(T('Choose why you can’t serve.', 'Pumili kung bakit hindi ka makakapag-serve.'));
         const ref = db.doc('availability/' + avId(eventId, info.memberId));
         const ev = await getQuiet(db.doc('events/' + eventId));
-        if (!ev.exists) throw new Error('That service was not found. Tap Refresh.');
+        if (!ev.exists) throw new Error(T('That service was not found. Tap Refresh.', 'Hindi makita ang service na iyon. Pindutin ang I-refresh.'));
         let old = null;
         try { old = await getQuiet(ref); } catch (_) { /* not answered yet */ }
-        if (old && old.exists && old.data().by === 'leader') throw new Error('Your leader already set this one. Talk to your leader if it needs to change.');
+        if (old && old.exists && old.data().by === 'leader') throw new Error(T('Your leader already set this one. Talk to your leader if it needs to change.', 'Na-set na ito ng leader mo. Kausapin ang leader mo kung kailangang baguhin.'));
         const e = ev.data();
         const online = await commit(ref.set({
             eventId, memberId: info.memberId, memberName: info.name || '', date: e.date, eventType: e.type || '',
             status, reason: status === 'Unavailable' ? reason : null, by: 'member', fromAway: null, at: ts(),
         }));
-        if (!online) return { kind: 'ok', text: 'Saved on this phone. It will be sent when you are online.' };
+        if (!online) return { kind: 'ok', text: T('Saved on this phone. It will be sent when you are online.', 'Na-save sa phone na ito. Ipapadala ito kapag may internet ka na.') };
         const sent = await callRelay('availability', avId(eventId, info.memberId));
-        return { kind: 'ok', text: sent.ok ? 'Sent to your leaders.' : 'Saved. Your leaders will see it in their app.' };
+        return { kind: 'ok', text: sent.ok ? T('Sent to your leaders.', 'Naipadala na sa mga leader mo.') : T('Saved. Your leaders will see it in their app.', 'Na-save. Makikita ito ng mga leader mo sa app nila.') };
     }
 
     async function saveAway(info, from, to, reason) {
         const re = /^\d{4}-\d{2}-\d{2}$/;
         to = to || from;
-        if (!re.test(from) || !re.test(to)) throw new Error('Choose the first and last day.');
-        if (to < from) throw new Error('The last day is before the first day.');
-        if (to < todayIso()) throw new Error('Those days are already over.');
-        if (addDays(from, MAX_AWAY_DAYS) < to) throw new Error('Choose ' + MAX_AWAY_DAYS + ' days or fewer.');
-        if (!reason) throw new Error('Choose why you can’t serve.');
+        if (!re.test(from) || !re.test(to)) throw new Error(T('Choose the first and last day.', 'Piliin ang unang araw at ang huling araw.'));
+        if (to < from) throw new Error(T('The last day is before the first day.', 'Mas maaga ang huling araw kaysa sa unang araw.'));
+        if (to < todayIso()) throw new Error(T('Those days are already over.', 'Tapos na ang mga araw na iyon.'));
+        if (addDays(from, MAX_AWAY_DAYS) < to) throw new Error(T('Choose ' + MAX_AWAY_DAYS + ' days or fewer.', 'Pumili ng ' + MAX_AWAY_DAYS + ' araw o mas kaunti.'));
+        if (!reason) throw new Error(T('Choose why you can’t serve.', 'Pumili kung bakit hindi ka makakapag-serve.'));
         const { db } = ensureFirebase();
         const awayRef = db.collection('away').doc();
         const [evSnap, mine] = await Promise.all([
@@ -459,22 +504,22 @@
             });
         });
         const online = await commit(batch.commit());
-        if (!online) return { kind: 'ok', text: 'Saved on this phone. It will be sent when you are online.' };
+        if (!online) return { kind: 'ok', text: T('Saved on this phone. It will be sent when you are online.', 'Na-save sa phone na ito. Ipapadala ito kapag may internet ka na.') };
         const sent = await callRelay('away', awayRef.id);
-        return { kind: 'ok', text: sent.ok ? 'Sent to your leaders.' : 'Saved. Your leaders will see it in their app.' };
+        return { kind: 'ok', text: sent.ok ? T('Sent to your leaders.', 'Naipadala na sa mga leader mo.') : T('Saved. Your leaders will see it in their app.', 'Na-save. Makikita ito ng mga leader mo sa app nila.') };
     }
 
     async function removeAway(info, id) {
-        if (!/^[A-Za-z0-9]{1,40}$/.test(id)) throw new Error('Not found.');
+        if (!/^[A-Za-z0-9]{1,40}$/.test(id)) throw new Error(T('Not found.', 'Hindi makita.'));
         const { db } = ensureFirebase();
         const away = await getQuiet(db.doc('away/' + id));
-        if (!away.exists || Number(away.data().memberId) !== Number(info.memberId)) throw new Error('Not found. Tap Refresh.');
+        if (!away.exists || Number(away.data().memberId) !== Number(info.memberId)) throw new Error(T('Not found. Tap Refresh.', 'Hindi makita. Pindutin ang I-refresh.'));
         const mine = await getQuiet(db.collection('availability').where('memberId', '==', info.memberId));
         const batch = db.batch();
         mine.forEach((d) => { const v = d.data(); if (v.fromAway === id && v.by === 'member') batch.delete(d.ref); });
         batch.delete(away.ref);
         const online = await commit(batch.commit());
-        return { kind: 'ok', text: online ? 'Removed.' : 'Removed on this phone. It will be sent when you are online.' };
+        return { kind: 'ok', text: online ? T('Removed.', 'Naalis na.') : T('Removed on this phone. It will be sent when you are online.', 'Naalis sa phone na ito. Ipapadala ito kapag may internet ka na.') };
     }
 
     /* ---------------------------------------------------------------- chat */
@@ -518,7 +563,7 @@
     async function messagesButton(info) {
         let n = 0;
         try { n = (await loadChats(myKey(info))).filter((c) => unreadOf(c, myKey(info))).length; } catch (_) { /* offline */ }
-        return `<a class="button-secondary button-block messages-button" href="#chats">Messages${n ? ` <span class="chat-badge" aria-label="${n} new">${n}</span>` : ''}</a>`;
+        return `<a class="button-secondary button-block messages-button" href="#chats">${T('Messages', 'Mga mensahe')}${n ? ` <span class="chat-badge" aria-label="${n} ${T('new', 'bago')}">${n}</span>` : ''}</a>`;
     }
 
     function stopLive() {
@@ -529,7 +574,7 @@
 
     async function chatsScreen(info) {
         stopLive();
-        render('<p class="loading">Loading messages…</p>');
+        render(`<p class="loading">${T('Loading messages…', 'Nilo-load ang mga mensahe…')}</p>`);
         const key = myKey(info);
         let chats = [];
         let problem = '';
@@ -544,37 +589,37 @@
         const nameOf = (c) => {
             const other = c.members.find((k) => k !== key);
             const p = people.find((x) => x.key === other);
-            return { other, name: (p && p.name) || (c.names && c.names[other]) || 'Someone' };
+            return { other, name: (p && p.name) || (c.names && c.names[other]) || T('Someone', 'Isang tao') };
         };
         const rows = chats.map((c) => {
             const { other, name } = nameOf(c);
             const unread = unreadOf(c, key);
-            const last = c.last ? (c.last.from === key ? 'You: ' : '') + c.last.text : '';
+            const last = c.last ? (c.last.from === key ? T('You: ', 'Ikaw: ') : '') + c.last.text : '';
             return `<li><a class="card chat-row${unread ? ' is-unread' : ''}" href="#chat=${esc(other)}">
                 <span class="chat-avatar" aria-hidden="true">${esc(initials(name))}</span>
-                <span class="chat-row-main"><strong>${esc(niceName(name))}</strong><span class="chat-last">${esc(last)}</span></span>
-                <span class="chat-time">${esc(clockText(millis(c.last && c.last.at)))}${unread ? '<span class="chat-dot" aria-label="New message"></span>' : ''}</span></a></li>`;
+                <span class="chat-row-main"><strong>${esc(niceName(name))}${/^l/.test(other) ? ` <span class="chat-role">Leader</span>` : ''}</strong><span class="chat-last">${esc(last)}</span></span>
+                <span class="chat-time">${esc(clockText(millis(c.last && c.last.at)))}${unread ? `<span class="chat-dot" aria-label="${T('New message', 'Bagong mensahe')}"></span>` : ''}</span></a></li>`;
         }).join('');
         const talked = new Set(chats.map((c) => nameOf(c).other));
         const pick = people.map((p) => `<li><a class="card chat-row chat-person" href="#chat=${esc(p.key)}" data-name="${esc(p.name.toLowerCase())}">
                 <span class="chat-avatar" aria-hidden="true">${esc(initials(p.name))}</span>
-                <span class="chat-row-main"><strong>${esc(niceName(p.name))}</strong><span class="chat-last">${p.kind === 'leader' ? 'Leader' : 'Usher'}${talked.has(p.key) ? ' · you have a chat' : ''}</span></span></a></li>`).join('');
+                <span class="chat-row-main"><strong>${esc(niceName(p.name))}${p.kind === 'leader' ? ` <span class="chat-role">Leader</span>` : ''}</strong><span class="chat-last">${p.kind === 'leader' ? 'Leader' : 'Usher'}${talked.has(p.key) ? T(' · you have a chat', ' · may usapan na kayo') : ''}</span></span></a></li>`).join('');
         render(`
-            <a class="back-link" href="#">‹ Your duties</a>
-            <h1 class="title">Messages</h1>
+            <a class="back-link" href="#">‹ ${T('Your duties', 'Mga duty mo')}</a>
+            <h1 class="title">${T('Messages', 'Mga mensahe')}</h1>
             ${problem ? `<p class="notice notice-danger" role="alert">${esc(problem)}</p>` : ''}
-            ${rows ? `<ul class="duties chat-list" aria-label="Chats">${rows}</ul>` : '<p class="empty">No messages yet. Start a chat below.</p>'}
             <details class="card chat-new"${rows ? '' : ' open'}>
-                <summary class="button-secondary button-block">New message</summary>
-                ${people.length ? `<label class="sr-only" for="chat-search">Search</label>
-                    <input id="chat-search" class="text-input" type="search" placeholder="Search by name" autocomplete="off">
+                <summary class="button-secondary button-block">${T('New message', 'Bagong mensahe')}</summary>
+                ${people.length ? `<label class="sr-only" for="chat-search">${T('Search', 'Hanapin')}</label>
+                    <input id="chat-search" class="text-input" type="search" placeholder="${T('Search by name', 'Hanapin ang pangalan')}" autocomplete="off">
                     <ul class="duties" id="chat-people">${pick}</ul>`
-                    : '<p class="help">Nobody to message yet. People show up here once they use the app (the leader’s phone updates the list when it publishes).</p>'}
-            </details>`);
+                    : `<p class="help">${T('Nobody to message yet. People show up here once they use the app (the leader’s phone updates the list when it publishes).', 'Wala pang puwedeng i-message. Lalabas dito ang mga tao kapag gumagamit na sila ng app.')}</p>`}
+            </details>
+            ${rows ? `<ul class="duties chat-list" aria-label="${T('Chats', 'Mga usapan')}">${rows}</ul>` : `<p class="empty">${T('No messages yet. Start a chat above.', 'Wala pang mensahe. Magsimula ng usapan sa itaas.')}</p>`}`);
     }
 
     function bubbles(list, key) {
-        if (!list.length) return '<li class="chat-empty">Say hello! Your message goes straight to their phone.</li>';
+        if (!list.length) return `<li class="chat-empty">${T('Say hello! Your message goes straight to their phone.', 'Mag-hello! Diretso sa phone nila ang mensahe mo.')}</li>`;
         let lastDay = '';
         return list.map((m) => {
             const ms = millis(m.at) || Date.now();
@@ -583,7 +628,7 @@
             lastDay = day;
             return `${sep}<li class="chat-msg${m.from === key ? ' is-mine' : ''}${m.pending ? ' is-pending' : ''}">
                 <p class="chat-text">${esc(m.text)}</p>
-                <span class="chat-meta">${esc(new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}${m.pending ? ' · sending…' : ''}</span></li>`;
+                <span class="chat-meta">${esc(new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}${m.pending ? T(' · sending…', ' · ipinapadala…') : ''}</span></li>`;
         }).join('');
     }
 
@@ -622,7 +667,7 @@
         const chatId = chatIdOf(key, other);
         if (live.chatId === chatId && document.getElementById('chat-log')) return;
         stopLive();
-        render('<p class="loading">Loading…</p>');
+        render(`<p class="loading">${T('Loading…', 'Naglo-load…')}</p>`);
         let people = [];
         let chat = null;
         try {
@@ -633,21 +678,21 @@
                 chat = snap.exists ? snap.data() : null;
             } catch (_) { /* no chat yet: reading a missing chat is refused */ }
         } catch (error) {
-            return render(`<a class="back-link" href="#chats">‹ Messages</a><p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
+            return render(`<a class="back-link" href="#chats">‹ ${T('Messages', 'Mga mensahe')}</a><p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
         }
         if (screen !== 'chat:' + other) return;
         const p = people.find((x) => x.key === other);
         const name = (p && p.name) || (chat && chat.names && chat.names[other]) || '';
         if (!name) { location.hash = '#chats'; return; }
         render(`
-            <a class="back-link" href="#chats">‹ Messages</a>
-            <h1 class="title chat-title">${esc(niceName(name))}</h1>
+            <div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
+                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}</div>
             <div class="chat-screen">
-                <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}" aria-live="polite" aria-label="Messages with ${esc(niceName(name))}"><li class="chat-empty">Loading…</li></ul>
+                <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}" aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
                 <form class="chat-form" id="chat-form" data-with="${esc(other)}" data-name="${esc(name)}">
-                    <label class="sr-only" for="chat-text">Message to ${esc(niceName(name))}</label>
-                    <textarea id="chat-text" name="text" rows="1" maxlength="${TEXT_MAX}" placeholder="Message" enterkeyhint="send" autocomplete="off"></textarea>
-                    <button type="submit" class="button chat-send">Send</button>
+                    <label class="sr-only" for="chat-text">${T('Message to', 'Mensahe kay')} ${esc(niceName(name))}</label>
+                    <textarea id="chat-text" name="text" rows="1" maxlength="${TEXT_MAX}" placeholder="${T('Message', 'Mensahe')}" enterkeyhint="send" autocomplete="off"></textarea>
+                    <button type="submit" class="button chat-send">${T('Send', 'Ipadala')}</button>
                 </form>
             </div>`);
         startLive(chatId, key);
@@ -684,7 +729,7 @@
             console.warn(error);
             if (!input.value) input.value = text;
             const log = document.getElementById('chat-log');
-            if (log) log.insertAdjacentHTML('beforeend', `<li class="chat-error" role="alert">Not sent: ${esc(plain(error))}</li>`);
+            if (log) log.insertAdjacentHTML('beforeend', `<li class="chat-error" role="alert">${T('Not sent: ', 'Hindi naipadala: ')}${esc(plain(error))}</li>`);
         }
     }
 
@@ -711,6 +756,8 @@
     /* ---------------------------------------------------------------- screens */
 
     function render(html) {
+        document.body.classList.toggle('is-sub', screen !== 'home' || !load());
+        document.documentElement.lang = lang() === 'tl' ? 'tl' : 'en';
         main.innerHTML = html;
         const first = main.querySelector('[autofocus]');
         if (first && !isIos()) first.focus();
@@ -740,32 +787,38 @@
     function joinScreen(problem, code) {
         const value = code || pendingCode;
         render(`
-            <h1 class="title">Join as an usher</h1>
-            <p>Enter the code your leader sent you. You only do this once on this phone.</p>
+            <h1 class="title">${T('Join as an usher', 'Sumali bilang usher')}</h1>
+            ${langSwitch()}
+            <p>${T('Enter the code your leader sent you. You only do this once on this phone.', 'Ilagay ang code na ipinadala ng leader mo. Isang beses mo lang ito gagawin sa phone na ito.')}</p>
             ${flashHtml()}
             ${problem ? `<p class="notice notice-danger" role="alert">${esc(problem)}</p>` : ''}
             <form id="join-form" class="form" novalidate>
                 <label for="code">Invite code</label>
                 <input id="code" name="code" class="code-input" type="text" value="${esc(value ? showCode(value) : '')}" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD-1234" enterkeyhint="go" autofocus${problem ? ' aria-invalid="true"' : ''}>
-                <button type="submit" class="button button-block">Join</button>
+                <button type="submit" class="button button-block">${T('Join', 'Sumali')}</button>
             </form>
-            <p class="help">Joining needs the internet. After that your duties also show offline.</p>`);
+            <p class="help">${T('Joining needs the internet. After that your duties also show offline.', 'Kailangan ng internet para sumali. Pagkatapos, makikita mo ang mga duty mo kahit offline.')}</p>`);
     }
 
-    function dutyCard(a, events, today) {
+    function dutyCard(a, events, today, answers, leaderKey) {
         const ev = events.get(a.eventId);
         const cancelled = a.eventStatus === 'Cancelled' || (ev && ev.status === 'Cancelled');
         const team = ev && Array.isArray(ev.roster) ? ev.roster.filter((r) => r.memberId !== a.memberId) : [];
-        const pill = cancelled ? '<span class="pill pill-danger">Cancelled</span>'
-            : a.status === 'Served' ? '<span class="pill pill-ok">Served</span>'
-                : a.status === 'Did Not Serve' ? '<span class="pill pill-danger">Did not serve</span>' : '';
+        const pill = cancelled ? `<span class="pill pill-danger">${T('Cancelled', 'Kanselado')}</span>`
+            : a.status === 'Served' ? `<span class="pill pill-ok">${T('Served', 'Nakapag-serve')}</span>`
+                : a.status === 'Did Not Serve' ? `<span class="pill pill-danger">${T('Did not serve', 'Hindi nakapag-serve')}</span>` : '';
         const when = [shortDate(a.date), timeText(a.start), a.venue].filter(Boolean).join(' · ');
+        /* 1.11 (review N1): assigned, but the usher said they can't come. */
+        const answer = answers && answers.get(Number(a.eventId));
+        const conflict = !cancelled && a.status === 'Assigned' && answer && answer.status === 'Unavailable';
         return `
-            <li class="card duty${cancelled ? ' is-cancelled' : ''}${a.date === today ? ' is-today' : ''}">
+            <li class="card duty${cancelled ? ' is-cancelled' : ''}${a.date === today ? ' is-today' : ''}${conflict ? ' has-conflict' : ''}">
                 <p class="duty-date">${esc(dayText(a.date))}</p>
                 <h3 class="duty-title">${esc(a.role)} ${pill}</h3>
                 <p class="duty-when">${esc(a.eventType)} · ${esc(when)}</p>
-                ${team.length ? `<p class="duty-team"><span>With:</span> ${team.map((t) => `${esc(String(t.name || '').split(',')[0])} <span class="duty-team-role">(${esc(t.role)})</span>`).join(', ')}</p>` : ''}
+                ${team.length ? `<p class="duty-team"><span>${T('With:', 'Kasama:')}</span> ${team.map((t) => `${esc(String(t.name || '').split(',')[0])} <span class="duty-team-role">(${esc(t.role)})</span>`).join(', ')}</p>` : ''}
+                ${conflict ? `<div class="conflict" role="note"><p>⚠ ${T('You said you can’t serve on this day. Your leader still needs to find someone to take your place.', 'Sinabi mong hindi ka makakapag-serve sa araw na ito. Kailangan ka pang palitan ng leader mo.')}</p>
+                    <a class="button-secondary button-block" href="${leaderKey ? '#chat=' + esc(leaderKey) : '#chats'}">${T('Message my leader', 'I-message ang leader ko')}</a></div>` : ''}
             </li>`;
     }
 
@@ -777,15 +830,17 @@
         let body;
         try {
             const { auth, ready } = ensureFirebase();
-            await withTimeout(ready, NET_MS, 'The schedule could not be loaded. Check the internet connection.');
+            await withTimeout(ready, NET_MS, T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
             const user = auth.currentUser;
             if (!user || user.uid !== info.uid) {
                 save(null);
-                flash = { kind: 'danger', text: 'This phone was signed out of the schedule. Ask your leader for a new code.' };
+                flash = { kind: 'danger', text: T('This phone was signed out of the schedule. Ask your leader for a new code.', 'Na-sign out ang phone na ito sa schedule. Humingi sa leader mo ng bagong code.') };
                 return joinScreen();
             }
             savePushToken(info, false).catch((e) => console.warn(e));
-            const [{ duties, events, fromCache }, avail, messages] = await Promise.all([loadDuties(info), availabilityHtml(info), messagesButton(info)]);
+            const [{ duties, events, fromCache }, avail, messages, answers, people] = await Promise.all([loadDuties(info), availabilityHtml(info), messagesButton(info),
+                loadAnswers(info).catch(() => new Map()), loadDirectory()]);
+            const lead = people.find((p) => p.kind === 'leader');
             messagesHtml = messages;
             availHtml = avail;
             const today = todayIso();
@@ -793,16 +848,16 @@
             const upcoming = duties.filter((d) => d.date >= today).sort((a, b) => key(a).localeCompare(key(b)));
             const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
             body = `
-                ${fromCache ? '<p class="help offline">Offline: showing your duties from the last time you were online.</p>' : ''}
-                <h2 class="section">Your duties</h2>
-                ${upcoming.length ? `<ul class="duties">${upcoming.map((d) => dutyCard(d, events, today)).join('')}</ul>`
-                    : '<p class="empty">You have no upcoming duties. You’ll be told when your leader assigns you.</p>'}
-                ${past.length ? `<details class="past"><summary>Earlier duties</summary><ul class="duties">${past.map((d) => dutyCard(d, events, today)).join('')}</ul></details>` : ''}`;
+                ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
+                <h2 class="section">${T('Your duties', 'Mga duty mo')}</h2>
+                ${upcoming.length ? `<ul class="duties">${upcoming.map((d) => dutyCard(d, events, today, answers, lead ? lead.key : '')).join('')}</ul>`
+                    : `<p class="empty">${T('You have no upcoming duties. You’ll be told when your leader assigns you.', 'Wala ka pang darating na duty. Sasabihan ka kapag na-assign ka ng leader mo.')}</p>`}
+                ${past.length ? `<details class="past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="duties">${past.map((d) => dutyCard(d, events, today)).join('')}</ul></details>` : ''}`;
         } catch (error) {
             console.warn(error);
             if (error && error.code === 'permission-denied' && await usherRemoved(info.uid)) {
                 save(null);
-                flash = { kind: 'danger', text: 'Your leader removed this phone from the schedule. Ask for a new code to join again.' };
+                flash = { kind: 'danger', text: T('Your leader removed this phone from the schedule. Ask for a new code to join again.', 'Inalis ng leader mo ang phone na ito sa schedule. Humingi ng bagong code para makasali ulit.') };
                 return joinScreen();
             }
             body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
@@ -811,21 +866,22 @@
         const name = String(info.name || '').split(',').reverse().join(' ').trim();
         render(`
             <h1 class="title">Hi${name ? ', ' + esc(name) : ''}!</h1>
+            ${langSwitch()}
             ${flashHtml()}
             ${notifyBox()}
             ${messagesHtml}
             ${body}
             ${availHtml}
             <div class="foot">
-                <button type="button" class="button-secondary button-block" data-act="refresh">Refresh</button>
+                <button type="button" class="button-secondary button-block" data-act="refresh">${T('Refresh', 'I-refresh')}</button>
                 ${installBox()}
-                <button type="button" class="button-ghost button-block" data-act="leave">Leave the schedule</button>
-                <p class="help version">Version ${esc(APP_VERSION.replace('web-', ''))} · updates by itself when it opens with internet</p>
+                <button type="button" class="button-ghost button-block" data-act="leave">${T('Leave the schedule', 'Umalis sa schedule')}</button>
+                <p class="help version">Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}</p>
             </div>`);
     }
 
     async function leave(info) {
-        if (!window.confirm('This phone will stop showing your duties and getting notifications. You will need a new code from your leader to join again.')) return;
+        if (!window.confirm(T('This phone will stop showing your duties and getting notifications. You will need a new code from your leader to join again.', 'Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Kailangan mo ng bagong code mula sa leader para makasali ulit.'))) return;
         try {
             const { auth, db } = ensureFirebase();
             if (auth.currentUser) {
@@ -837,7 +893,7 @@
         }
         save(null);
         try { localStorage.removeItem(TOKEN_KEY); } catch (_) { /* ignore */ }
-        flash = { kind: 'ok', text: 'You left the schedule on this phone.' };
+        flash = { kind: 'ok', text: T('You left the schedule on this phone.', 'Umalis ka na sa schedule sa phone na ito.') };
         joinScreen();
     }
 
@@ -863,23 +919,25 @@
     /* ---------------------------------------------------------------- events */
 
     /** Runs one availability change, then shows the duties again with the result. */
-    async function availAction(el, label, job) {
+    async function availAction(el, label, job, anchor) {
         const info = load();
         if (!info || busy) return;
         busy = true;
         el.disabled = true;
         el.textContent = label;
         try {
-            flash = await job(info);
+            const r = await job(info);
+            note = Object.assign({ anchor, open: false }, r);
         } catch (error) {
             console.warn(error);
-            flash = { kind: 'danger', text: plain(error) };
+            note = { anchor, kind: 'danger', text: plain(error), open: /why|bakit/i.test(plain(error)) || anchor === 'away-box' };
         } finally {
             busy = false;
         }
         await homeScreen(info);
-        const top = main.querySelector('.notice[role="status"], .notice[role="alert"]');
-        if (top && top.scrollIntoView) top.scrollIntoView({ block: 'center' });
+        const box = document.getElementById(anchor);
+        note = null;
+        if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center' });
     }
 
     main.addEventListener('submit', async (e) => {
@@ -891,11 +949,11 @@
             const button = form.querySelector('button[type="submit"]');
             if (kind === 'cant') {
                 const eventId = Number(form.getAttribute('data-event'));
-                return availAction(button, 'Sending…', (info) => saveAnswer(info, eventId, 'Unavailable', reason));
+                return availAction(button, T('Sending…', 'Ipinapadala…'), (info) => saveAnswer(info, eventId, 'Unavailable', reason), 'av-' + eventId);
             }
             const from = form.querySelector('[name="from"]').value;
             const to = form.querySelector('[name="to"]').value;
-            return availAction(button, 'Sending…', (info) => saveAway(info, from, to, reason));
+            return availAction(button, T('Sending…', 'Ipinapadala…'), (info) => saveAway(info, from, to, reason), 'away-box');
         }
         if (e.target.id === 'chat-form') {
             e.preventDefault();
@@ -908,15 +966,15 @@
         if (busy) return;
         const input = e.target.querySelector('#code');
         const code = normalizeCode(input.value);
-        if (code.length !== 8) return joinScreen('Enter the 8-letter code from your leader.', code);
+        if (code.length !== 8) return joinScreen(T('Enter the 8-letter code from your leader.', 'Ilagay ang 8-letrang code mula sa leader mo.'), code);
         const button = e.target.querySelector('button');
         busy = true;
         button.disabled = true;
-        button.textContent = 'Joining…';
+        button.textContent = T('Joining…', 'Sumasali…');
         try {
             await joinWithCode(code);
             pendingCode = '';
-            flash = { kind: 'ok', text: 'Welcome! Your duties will show here.' };
+            flash = { kind: 'ok', text: T('Welcome! Your duties will show here.', 'Welcome! Dito lalabas ang mga duty mo.') };
             await homeScreen(load());
         } catch (error) {
             console.warn(error);
@@ -931,6 +989,10 @@
         if (!el || busy) return;
         const act = el.getAttribute('data-act');
         const info = load();
+        if (act === 'lang') {
+            try { localStorage.setItem(LANG_KEY, el.getAttribute('data-lang') === 'en' ? 'en' : 'tl'); } catch (_) { /* private mode */ }
+            return show();
+        }
         if (act === 'skip-install') {
             try { sessionStorage.setItem('usher-skip-install', '1'); } catch (_) { /* ignore */ }
             return joinScreen();
@@ -942,7 +1004,7 @@
         if (!info) return show();
         if (act === 'refresh') {
             el.disabled = true;
-            el.textContent = 'Refreshing…';
+            el.textContent = T('Refreshing…', 'Nire-refresh…');
             return homeScreen(info);
         }
         if (act === 'leave') return leave(info);
@@ -957,15 +1019,15 @@
             } catch (e) { console.warn(e); }
             return homeScreen(info);
         }
-        if (act === 'can-serve') return availAction(el, 'Sending…', (i) => saveAnswer(i, Number(el.getAttribute('data-event')), 'Available', null));
+        if (act === 'can-serve') return availAction(el, T('Sending…', 'Ipinapadala…'), (i) => saveAnswer(i, Number(el.getAttribute('data-event')), 'Available', null), 'av-' + el.getAttribute('data-event'));
         if (act === 'away-remove') {
-            if (!window.confirm('Remove these days? Your leaders will see you as not answered again for those days.')) return;
-            return availAction(el, 'Removing…', (i) => removeAway(i, el.getAttribute('data-id')));
+            if (!window.confirm(T('Remove these days? Your leaders will see you as not answered again for those days.', 'Alisin ang mga araw na ito? Makikita ka ulit ng mga leader na walang sagot sa mga araw na iyon.'))) return;
+            return availAction(el, T('Removing…', 'Inaalis…'), (i) => removeAway(i, el.getAttribute('data-id')), 'away-box');
         }
         if (act === 'notify') {
             busy = true;
             el.disabled = true;
-            el.textContent = 'Turning on…';
+            el.textContent = T('Turning on…', 'Ina-on…');
             try {
                 await turnOnNotifications(info);
             } catch (error) {
