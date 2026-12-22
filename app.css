@@ -158,3 +158,8 @@ body.is-sub .band-heart { width: 28px; margin: 0; }
 .deadline { margin: .5rem 0 0; }
 .proxy { margin: .75rem 0; }
 .proxy p { margin: 0 0 .75rem; }
+/* web-1.14: find a replacement. */
+.proxy { display: grid; gap: .75rem; }
+.proxy p { margin: 0; }
+.proxy .button-secondary { color: var(--text); }
+.proxy-named > form { margin-top: .75rem; }

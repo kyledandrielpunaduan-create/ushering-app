@@ -8,11 +8,13 @@
  * they can serve (availability/{eventId}_{memberId}, away/{id}) and chat with one other
  * person (chats/{a}__{b}); the leaders / the other person get a notification through the
  * relay (Cloudflare Worker) whose address the leader saved in config/relay.
+ * Since web-1.14, on the service day: find someone to take my place (proxies/{assignmentId}),
+ * in the app or with a Messenger link that ends in #proxy=<assignmentId>.
  */
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.13';
+    const APP_VERSION = 'web-1.14';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -378,7 +380,7 @@
         return map;
     }
 
-    async function availabilityHtml(info) {
+    async function availabilityHtml(info, duties) {
         try {
             const { db } = ensureFirebase();
             const today = todayIso();
@@ -413,10 +415,10 @@
                 const late = nowLocal() >= e.date + ' 00:00:00';
                 const deadlineLine = state !== 'no' && !late && e.date <= addDays(today, 6)
                     ? `<p class="help deadline">${T(`Can’t serve? Tell your leaders by ${esc(shortDate(addDays(e.date, -1)))}, 11:59 PM. On the service day itself, you find your own replacement.`, `Hindi makakapag-serve? Sabihan ang mga leader hanggang ${esc(shortDate(addDays(e.date, -1)))}, 11:59 PM. Sa mismong araw ng service, ikaw na ang maghahanap ng kapalit.`)}</p>` : '';
-                const proxyText = T(`Hi! I can’t serve at the ${e.type || 'service'} (${when}). Can you take my place in ushering? Please tell me so I can tell our Director. Thank you!`,
-                    `Hi! Hindi ako makakapag-serve sa ${e.type || 'service'} (${when}). Puwede ka bang pumalit sa akin sa ushering? Sabihan mo ako para masabi ko kay Direc. Salamat!`);
-                const proxyBox = late ? `<div class="notice-warn proxy"><p>${T('It’s already the service day. If you have a post and back out now, find your own replacement (proxy) and tell the Director who it is.', 'Araw na ng service. Kung may post ka at magba-back out ka ngayon, ikaw na ang maghahanap ng kapalit (proxy), at sabihan ang Director kung sino.')}</p>
-                    <button type="button" class="button-secondary button-block" data-act="proxy" data-text="${esc(proxyText)}">${T('Ask someone to take my place', 'Maghanap ng kapalit')}</button></div>` : '';
+                /* web-1.14: the request itself is in the duty card; here only the way to it. */
+                const duty = (duties || []).find((d) => Number(d.eventId) === e.id && d.status === 'Assigned');
+                const proxyBox = duty && late && inWindow(e.date, e.start) ? `<div class="notice notice-warn proxy"><p>${T('It’s already the service day and you have a post. If you back out now, find your own replacement.', 'Araw na ng service at may post ka. Kung magba-back out ka ngayon, ikaw na ang maghahanap ng kapalit.')}</p>
+                    <button type="button" class="button-secondary button-block" data-act="proxy-go" data-id="${esc(duty.id)}">${T('Go to Find a replacement', 'Pumunta sa Hanap ng kapalit')}</button></div>` : '';
                 const answerLine = state === 'yes'
                     ? `<p class="answer is-yes">✓ ${T('Your answer: I can serve', 'Sagot mo: Makakapag-serve ako')}</p>`
                     : (state === 'no' ? `<p class="answer is-no">✕ ${T('Your answer: I can’t serve', 'Sagot mo: Hindi ako makakapag-serve')}${a.reason ? ' · ' + esc(reasonLabel(a.reason)) : ''}</p>` : '');
@@ -538,6 +540,193 @@
         batch.delete(away.ref);
         const online = await commit(batch.commit());
         return { kind: 'ok', text: online ? T('Removed.', 'Naalis na.') : T('Removed on this phone. It will be sent when you are online.', 'Naalis sa phone na ito. Ipapadala ito kapag may internet ka na.') };
+    }
+
+    /* ---------------------------------------------------------------- replacements (web-1.14) */
+
+    /*
+     * Same as the Android usher app (online-proxy.js): on the service day, until it starts, a member
+     * who backs out finds their own replacement. proxies/{assignmentId}: open -> accepted (first joined
+     * member) or named (someone from Messenger, a leader confirms) -> done. The post stays theirs until then.
+     */
+    const PROXY_ID = /^[0-9]{1,20}$/;
+    let wantedProxy = '';
+    const inWindow = (date, start) => date === todayIso() && (!start || nowLocal().slice(11, 16) < String(start).slice(0, 5));
+    const whenOf = (d) => [shortDate(d.date), timeText(d.start), d.venue].filter(Boolean).join(' · ');
+    const proxyRef = (id) => ensureFirebase().db.doc('proxies/' + id);
+    const fromServer = (path) => withTimeout(ensureFirebase().db.doc(path).get({ source: 'server' }), NET_MS);
+
+    /** Today's requests by assignment id; null = the online rules don't have them yet. */
+    async function loadProxies() {
+        const map = new Map();
+        try {
+            (await getQuiet(ensureFirebase().db.collection('proxies').where('date', '==', todayIso()))).forEach((d) => map.set(d.id, Object.assign({ id: d.id }, d.data())));
+        } catch (error) {
+            console.warn(error);
+            return null;
+        }
+        return map;
+    }
+
+    function proxyShare(r, withLink) {
+        const p = [r.role, r.eventType, whenOf(r)].join(' · ');
+        const link = withLink ? location.origin + location.pathname + '#proxy=' + r.id : '';
+        const text = T(`Hi! I can’t serve today: ${p}. Can you take my place?${link ? ` Tap this to accept: ${link}` : ' Please tell me if you can. Thank you!'}`,
+            `Hi! Hindi ako makakapag-serve ngayon: ${p}. Puwede ka bang pumalit sa akin?${link ? ` Pindutin ito para tanggapin: ${link}` : ' Sabihan mo ako kung puwede ka. Salamat!'}`);
+        return `<button type="button" class="button-secondary button-block" data-act="proxy" data-text="${esc(text)}">${T('Share in Messenger', 'I-share sa Messenger')}</button>`;
+    }
+    const proxyButton = (act, id, label, cls) => `<button type="button" class="${cls} button-block" data-act="proxy-${act}" data-id="${esc(id)}">${label}</button>`;
+
+    /** Inside my duty on the service day. '' when it doesn't apply. */
+    function proxyBoxHtml(duty, requests) {
+        if (duty.status !== 'Assigned' || duty.eventStatus === 'Cancelled' || !inWindow(duty.date, duty.start)) return '';
+        const id = String(duty.id);
+        const r = requests && requests.get(id);
+        const status = r ? r.status : '';
+        const said = noteHtml('proxy-' + id);
+        const cancel = proxyButton('cancel', id, T('Never mind, I can serve', 'Huwag na, makakapag-serve ako'), 'button-ghost');
+        const by = r ? esc(niceName(r.proxyName)) : '';
+        let html;
+        if (!requests) {
+            html = `<p>${T('Can’t come today? You find your own replacement, and tell the Director who it is.', 'Hindi makakapunta ngayon? Ikaw ang maghahanap ng kapalit, at sabihan ang Director kung sino.')}</p>
+                ${proxyShare(duty, false)}`;
+        } else if (status === 'open') {
+            html = `<p><strong>${T('Looking for a replacement', 'Naghahanap ng kapalit')}</strong></p>
+                ${r.declined ? `<p>${T(`${esc(niceName(r.declined))} was not confirmed. Find someone else.`, `Hindi nakumpirma si ${esc(niceName(r.declined))}. Maghanap ng iba.`)}</p>` : ''}
+                <p>${T('The post is still yours until someone accepts.', 'Sa iyo pa rin ang post hangga’t walang tumatanggap.')}</p>
+                ${said}
+                ${proxyShare(r, true)}
+                <details class="proxy-named"${note && note.anchor === 'proxy-' + id && note.open ? ' open' : ''}><summary class="button-secondary button-block">${T('I found someone', 'May nahanap na ako')}</summary>
+                    <form class="form" data-form="proxy-name" data-id="${esc(id)}" novalidate>
+                        <p class="help">${T('For someone who agreed in Messenger but is not on the app. Your Director confirms it.', 'Para sa pumayag sa Messenger pero wala sa app. Ang Director ang magkukumpirma.')}</p>
+                        <label for="proxy-name-${esc(id)}">${T('Who will take your place?', 'Sino ang papalit sa iyo?')}</label>
+                        <input id="proxy-name-${esc(id)}" class="text-input" type="text" name="name" maxlength="80" autocomplete="off">
+                        <button type="submit" class="button button-block">${T('Send to my Director', 'Ipadala sa Director')}</button>
+                    </form></details>
+                ${cancel}`;
+        } else if (status === 'named') {
+            html = `<p><strong>${T(`Waiting for your Director to confirm ${by}`, `Hinihintay ang kumpirmasyon ng Director kay ${by}`)}</strong></p>
+                <p>${T('The post is still yours until it is confirmed.', 'Sa iyo pa rin ang post hangga’t hindi nakukumpirma.')}</p>
+                ${said}${proxyButton('open', id, T('Look for someone else', 'Maghanap ng iba'), 'button-secondary')}${cancel}`;
+        } else if (status === 'accepted' || status === 'done') {
+            html = `<p><strong>${T(`${by} is taking your place.`, `Si ${by} ang papalit sa iyo.`)}</strong></p>
+                <p>${T('Your Director was told. You don’t need to do anything else.', 'Nasabihan na ang Director. Wala ka nang kailangang gawin.')}</p>${said}`;
+        } else {
+            html = `<p>${T('Can’t come today? It is already the service day, so you find your own replacement.', 'Hindi makakapunta ngayon? Araw na ng service, kaya ikaw ang maghahanap ng kapalit.')}</p>
+                ${said}${status === 'closed' ? proxyShare(r, false) : proxyButton('open', id, T('Find a replacement', 'Hanap ng kapalit'), 'button-secondary')}`;
+        }
+        return `<div class="notice notice-${status === 'accepted' || status === 'done' ? 'ok' : 'warn'} proxy" role="note" id="proxy-${esc(id)}">${html}</div>`;
+    }
+
+    /** Other members' requests, and the ones this member accepted. */
+    function proxyListHtml(info, requests, duties) {
+        if (!requests) return '';
+        const me = Number(info.memberId);
+        const busyIn = new Set(duties.filter((d) => d.status === 'Assigned' || d.status === 'Served').map((d) => Number(d.eventId)));
+        const cards = [];
+        for (const r of requests.values()) {
+            const taken = Number(r.proxyId) === me && (r.status === 'accepted' || r.status === 'done');
+            if (taken && busyIn.has(Number(r.eventId))) continue;
+            const title = `<p class="duty-date">${T('Today', 'Ngayong araw')}</p><h3 class="duty-title">${esc(r.role)}</h3><p class="duty-when">${esc(r.eventType)} · ${esc(whenOf(r))}</p>`;
+            const said = noteHtml('proxy-' + r.id);
+            const who = esc(niceName(r.memberName));
+            if (taken) {
+                cards.push(`<li class="card duty" id="proxy-${esc(r.id)}">${title}<p class="answer is-yes">✓ ${T(`You are taking the place of ${who}. Thank you!`, `Ikaw ang papalit kay ${who}. Salamat!`)}</p>${said}</li>`);
+            } else if (Number(r.memberId) !== me && r.status === 'open' && inWindow(r.date, r.start)) {
+                cards.push(`<li class="card duty has-conflict" id="proxy-${esc(r.id)}">${title}
+                    <p>${T(`${who} can’t come. Can you take their place?`, `Hindi makakapunta si ${who}. Puwede ka bang pumalit?`)}</p>${said}
+                    ${busyIn.has(Number(r.eventId)) ? `<p class="help">${T('You already have a post in this service.', 'May post ka na sa service na ito.')}</p>` : proxyButton('accept', r.id, T('Yes, I will take it', 'Oo, ako ang papalit'), 'button')}</li>`);
+            } else if (wantedProxy === r.id && Number(r.memberId) !== me) {
+                cards.push(`<li class="card duty" id="proxy-${esc(r.id)}">${title}${said}<p>${T('This one is settled already. Thank you for checking!', 'Ayos na ito, may kapalit na o hindi na kailangan. Salamat sa pagtingin!')}</p></li>`);
+            }
+        }
+        const gone = wantedProxy && !requests.has(wantedProxy) ? `<p class="help">${T('That request is over.', 'Tapos na ang request na iyon.')}</p>` : '';
+        return cards.length || gone ? `<h2 class="section">${T('Replacement needed', 'Kailangan ng kapalit')}</h2>${gone}${cards.length ? `<ul class="duties">${cards.join('')}</ul>` : ''}` : '';
+    }
+
+    /** One change of a request; the refusal of the rules in plain words. → { kind, text } */
+    async function proxyAct(act, info, id, name) {
+        if (!PROXY_ID.test(id)) throw new Error(T('Not found.', 'Hindi makita.'));
+        /* The card stays on the page with the result, also when the request is over. */
+        if (act === 'accept') wantedProxy = id;
+        try {
+            return { kind: 'ok', text: await proxyJobs[act](info, id, name) };
+        } catch (error) {
+            if (error && error.code === 'permission-denied') throw new Error(T('That can’t be changed any more. It may be settled already, or the service day is over.', 'Hindi na ito mababago. Baka ayos na, o tapos na ang araw ng service.'));
+            throw error;
+        }
+    }
+    const proxyJobs = {
+        async open(info, id) {
+            const [duty, old] = await Promise.all([fromServer('assignments/' + id), fromServer('proxies/' + id)]);
+            if (!duty.exists || Number(duty.data().memberId) !== Number(info.memberId) || duty.data().status !== 'Assigned') throw new Error(T('This post is no longer yours.', 'Hindi na sa iyo ang post na ito.'));
+            const a = duty.data();
+            if (!inWindow(a.date, a.start)) throw new Error(T('This is only for the service day, before it starts.', 'Para lang ito sa araw ng service, bago magsimula.'));
+            await withTimeout(old.exists ? proxyRef(id).update({ status: 'open', proxyName: null, declined: null, at: ts() }) : proxyRef(id).set({
+                assignmentId: Number(id), eventId: a.eventId, date: a.date, start: a.start, eventType: a.eventType, venue: a.venue, role: a.role,
+                memberId: a.memberId, memberName: info.name, status: 'open', proxyId: null, proxyName: null, declined: null, at: ts(),
+            }), NET_MS);
+            const sent = await callRelay('proxy', id);
+            return sent.ok ? T('Sent. Your Director and the free members were told. You can also share it in Messenger.', 'Naipadala na sa Director at sa mga libreng member. Puwede mo rin itong i-share sa Messenger.')
+                : T('Saved. Share it in Messenger too, so they see it right away.', 'Na-save. I-share mo rin sa Messenger para makita nila agad.');
+        },
+        async cancel(info, id) {
+            await withTimeout(proxyRef(id).update({ status: 'cancelled', proxyName: null, declined: null, at: ts() }), NET_MS);
+            await callRelay('proxy', id);
+            return T('OK, the post is still yours. Your Director was told.', 'Sige, sa iyo pa rin ang post. Nasabihan ang Director.');
+        },
+        async name(info, id, name) {
+            if (!name) throw new Error(T('Type the name of who will take your place.', 'Ilagay ang pangalan ng papalit sa iyo.'));
+            await withTimeout(proxyRef(id).update({ status: 'named', proxyName: name, declined: null, at: ts() }), NET_MS);
+            await callRelay('proxy', id);
+            return T('Sent to your Director.', 'Naipadala na sa Director.');
+        },
+        async accept(info, id) {
+            const { db } = ensureFirebase();
+            const late = () => new Error(T('Someone else already took it. Thank you!', 'May nauna nang tumanggap. Salamat!'));
+            const snap = await fromServer('proxies/' + id);
+            if (!snap.exists || snap.data().status !== 'open') throw late();
+            const r = snap.data();
+            if (!inWindow(r.date, r.start)) throw new Error(T('The service has already started.', 'Nagsimula na ang service.'));
+            const mine = await withTimeout(db.collection('assignments').where('memberId', '==', info.memberId).get({ source: 'server' }), NET_MS);
+            let has = false;
+            mine.forEach((d) => { const a = d.data(); if (Number(a.eventId) === Number(r.eventId) && a.status === 'Assigned') has = true; });
+            if (has) throw new Error(T('You already have a post in this service.', 'May post ka na sa service na ito.'));
+            const old = (await loadAnswers(info).catch(() => new Map())).get(Number(r.eventId));
+            try {
+                await withTimeout(db.runTransaction(async (t) => {
+                    const now = await t.get(proxyRef(id));
+                    if (!now.exists || now.data().status !== 'open') throw late();
+                    t.update(proxyRef(id), { status: 'accepted', proxyId: Number(info.memberId), proxyName: info.name, declined: null, at: ts() });
+                    /* Their earlier "can't serve" answer no longer holds (unless a leader set it). */
+                    if (old && old.by === 'member' && old.status === 'Unavailable') {
+                        t.set(db.doc('availability/' + avId(r.eventId, info.memberId)), {
+                            eventId: Number(r.eventId), memberId: Number(info.memberId), memberName: info.name || '', date: r.date, eventType: r.eventType || '',
+                            status: 'Available', reason: null, by: 'member', fromAway: null, at: ts(),
+                        });
+                    }
+                }), 20000);
+            } catch (error) {
+                if (error && error.code === 'permission-denied') throw late();
+                throw error;
+            }
+            await callRelay('proxy', id);
+            return T('Thank you! Your Director and the member were told.', 'Salamat! Nasabihan na ang Director at ang papalitan mo.');
+        },
+    };
+
+    /** A Messenger link opened where nobody is joined: Android opens its app, an iPhone its Home Screen app. */
+    function proxyLinkScreen() {
+        const android = /Android/i.test(navigator.userAgent);
+        render(`
+            <h1 class="title">${T('Replacement needed', 'Kailangan ng kapalit')}</h1>
+            ${langSwitch()}
+            <p>${T('A member can’t serve today and is asking if you can take their place.', 'May member na hindi makakapag-serve ngayon at nagtatanong kung puwede kang pumalit.')}</p>
+            ${android ? `<a class="button button-block" href="intent://kapalit/${wantedProxy}#Intent;scheme=ushering;package=com.usheringministry.app;end">${T('Open in the Ushering app', 'Buksan sa Ushering app')}</a>
+                <p class="help">${T('If nothing opens, open the Ushering app yourself. The request is on top.', 'Kung walang bumukas, ikaw na ang magbukas ng Ushering app. Nasa itaas ang request.')}</p>`
+        : `<p class="notice notice-info">${T('Open <strong>Ushering</strong> from your Home Screen. The request is on top.', 'Buksan ang <strong>Ushering</strong> sa Home Screen mo. Nasa itaas ang request.')}</p>`}
+            <button type="button" class="button-secondary button-block" data-act="proxy-join">${T('I have an invite code', 'May invite code ako')}</button>
+            <p class="help">${T('Not on the app? Reply in Messenger that you can. Your Director will confirm it.', 'Wala sa app? Mag-reply sa Messenger na puwede ka. Ang Director ang magkukumpirma.')}</p>`);
     }
 
     /* ---------------------------------------------------------------- chat */
@@ -913,17 +1102,20 @@
             <p class="help">${T('Joining needs the internet. After that your duties also show offline.', 'Kailangan ng internet para sumali. Pagkatapos, makikita mo ang mga duty mo kahit offline.')}</p>`);
     }
 
-    function dutyCard(a, events, today, answers, leaderKey) {
+    function dutyCard(a, events, today, answers, leaderKey, requests) {
         const ev = events.get(a.eventId);
         const cancelled = a.eventStatus === 'Cancelled' || (ev && ev.status === 'Cancelled');
         const team = ev && Array.isArray(ev.roster) ? ev.roster.filter((r) => r.memberId !== a.memberId) : [];
         const pill = cancelled ? `<span class="pill pill-danger">${T('Cancelled', 'Kanselado')}</span>`
             : a.status === 'Served' ? `<span class="pill pill-ok">${T('Served', 'Nakapag-serve')}</span>`
-                : a.status === 'Did Not Serve' ? `<span class="pill pill-danger">${T('Did not serve', 'Hindi nakapag-serve')}</span>` : '';
+                : a.status === 'Did Not Serve' ? `<span class="pill pill-danger">${T('Did not serve', 'Hindi nakapag-serve')}</span>`
+                    : a.status === 'Replaced' ? `<span class="pill pill-muted">${T('Replaced', 'May pumalit na')}</span>` : '';
         const when = [shortDate(a.date), timeText(a.start), a.venue].filter(Boolean).join(' · ');
         /* 1.11 (review N1): assigned, but the usher said they can't come. */
         const answer = answers && answers.get(Number(a.eventId));
-        const conflict = !cancelled && a.status === 'Assigned' && answer && answer.status === 'Unavailable';
+        /* web-1.14: on the service day the member finds their own replacement, right here. */
+        const proxy = !cancelled && requests !== undefined ? proxyBoxHtml(a, requests) : '';
+        const conflict = !proxy && !cancelled && a.status === 'Assigned' && answer && answer.status === 'Unavailable';
         return `
             <li class="card duty${cancelled ? ' is-cancelled' : ''}${a.date === today ? ' is-today' : ''}${conflict ? ' has-conflict' : ''}">
                 <p class="duty-date">${esc(dayText(a.date))}</p>
@@ -932,6 +1124,7 @@
                 ${team.length ? `<p class="duty-team"><span>${T('With:', 'Kasama:')}</span> ${team.map((t) => `${esc(String(t.name || '').split(',')[0])} <span class="duty-team-role">(${esc(t.role)})</span>`).join(', ')}</p>` : ''}
                 ${conflict ? `<div class="conflict" role="note"><p>⚠ ${T('You said you can’t serve on this day. Your leader still needs to find someone to take your place.', 'Sinabi mong hindi ka makakapag-serve sa araw na ito. Kailangan ka pang palitan ng leader mo.')}</p>
                     <a class="button-secondary button-block" href="${leaderKey ? '#chat=' + esc(leaderKey) : '#chats'}">${T('Message my leader', 'I-message ang leader ko')}</a></div>` : ''}
+                ${proxy}
             </li>`;
     }
 
@@ -951,8 +1144,9 @@
                 return joinScreen();
             }
             savePushToken(info, false).catch((e) => console.warn(e));
-            const [{ duties, events, fromCache }, avail, messages, answers, people] = await Promise.all([loadDuties(info), availabilityHtml(info), messagesButton(info),
-                loadAnswers(info).catch(() => new Map()), loadDirectory()]);
+            const dutiesJob = loadDuties(info);
+            const [{ duties, events, fromCache }, avail, messages, answers, people, requests] = await Promise.all([dutiesJob, dutiesJob.then((x) => availabilityHtml(info, x.duties)), messagesButton(info),
+                loadAnswers(info).catch(() => new Map()), loadDirectory(), loadProxies()]);
             const lead = people.find((p) => p.kind === 'leader');
             messagesHtml = messages;
             availHtml = avail;
@@ -962,8 +1156,9 @@
             const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
             body = `
                 ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
+                ${proxyListHtml(info, requests, duties)}
                 <h2 class="section">${T('Your duties', 'Mga duty mo')}</h2>
-                ${upcoming.length ? `<ul class="duties">${upcoming.map((d) => dutyCard(d, events, today, answers, lead ? lead.key : '')).join('')}</ul>`
+                ${upcoming.length ? `<ul class="duties">${upcoming.map((d) => dutyCard(d, events, today, answers, lead ? lead.key : '', requests)).join('')}</ul>`
                     : `<p class="empty">${T('You have no upcoming duties. You’ll be told when your leader assigns you.', 'Wala ka pang darating na duty. Sasabihan ka kapag na-assign ka ng leader mo.')}</p>`}
                 ${past.length ? `<details class="past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="duties">${past.map((d) => dutyCard(d, events, today)).join('')}</ul></details>` : ''}`;
         } catch (error) {
@@ -991,6 +1186,10 @@
                 <button type="button" class="button-ghost button-block" data-act="leave">${T('Leave the schedule', 'Umalis sa schedule')}</button>
                 <p class="help version">Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}</p>
             </div>`);
+        const wanted = wantedProxy && document.getElementById('proxy-' + wantedProxy);
+        if (wanted) wanted.scrollIntoView({ block: 'center' });
+        /* Opened once: the next refresh shows the page from the top. */
+        if (wantedProxy) { wantedProxy = ''; if (/^#proxy=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
     }
 
     async function leave(info) {
@@ -1020,11 +1219,14 @@
 
     function show() {
         const info = load();
+        const link = /^#proxy=([0-9]{1,20})$/.exec(location.hash || '');
+        if (link) wantedProxy = link[1];
         screen = info ? screenFromHash() : 'home';
         if (info && screen === 'chats') return chatsScreen(info);
         if (info && screen.startsWith('chat:')) return chatScreen(info, screen.slice(5));
         if (info) return homeScreen(info);
         stopLive();
+        if (link) return proxyLinkScreen();
         if (isIos() && !isStandalone() && !sessionStorage.getItem('usher-skip-install')) return installScreen();
         return joinScreen();
     }
@@ -1043,7 +1245,7 @@
             note = Object.assign({ anchor, open: false }, r);
         } catch (error) {
             console.warn(error);
-            note = { anchor, kind: 'danger', text: plain(error), open: /why|bakit/i.test(plain(error)) || anchor === 'away-box' };
+            note = { anchor, kind: 'danger', text: plain(error), open: /why|bakit/i.test(plain(error)) || anchor === 'away-box' || /^proxy-/.test(anchor) };
         } finally {
             busy = false;
         }
@@ -1067,6 +1269,12 @@
             const from = form.querySelector('[name="from"]').value;
             const to = form.querySelector('[name="to"]').value;
             return availAction(button, T('Sending…', 'Ipinapadala…'), (info) => saveAway(info, from, to, reason), 'away-box');
+        }
+        if (kind === 'proxy-name') {
+            e.preventDefault();
+            const id = e.target.getAttribute('data-id');
+            const name = e.target.querySelector('[name="name"]').value.trim().slice(0, 80);
+            return availAction(e.target.querySelector('button[type="submit"]'), T('Sending…', 'Ipinapadala…'), (info) => proxyAct('name', info, id, name), 'proxy-' + id);
         }
         if (e.target.id === 'chat-form') {
             e.preventDefault();
@@ -1112,6 +1320,15 @@
             try { await navigator.clipboard.writeText(text); el.textContent = T('Copied. Paste it in Messenger.', 'Nakopya na. I-paste sa Messenger.'); } catch (_) { /* nothing more to do */ }
             return;
         }
+        if (act === 'proxy-go') {
+            const box = document.getElementById('proxy-' + el.getAttribute('data-id'));
+            if (box) box.scrollIntoView({ block: 'center' });
+            return;
+        }
+        if (act === 'proxy-join') {
+            history.replaceState(null, '', location.pathname + location.search);
+            return show();
+        }
         if (act === 'lang') {
             try { localStorage.setItem(LANG_KEY, el.getAttribute('data-lang') === 'en' ? 'en' : 'tl'); } catch (_) { /* private mode */ }
             return show();
@@ -1141,6 +1358,14 @@
                 if (choice && choice.outcome === 'accepted') flash = { kind: 'ok', text: 'Installed. Open “Ushering” from your desktop or Start menu next time.' };
             } catch (e) { console.warn(e); }
             return homeScreen(info);
+        }
+        if (/^proxy-(open|cancel|accept)$/.test(act)) {
+            const id = el.getAttribute('data-id');
+            const job = act.slice(6);
+            const ask = job === 'open' ? T('Look for a replacement? Everyone on the app who is free gets a notification, and your Director is told. The post stays yours until someone accepts.', 'Maghanap ng kapalit? Makakatanggap ng notification ang mga libreng member na nasa app, at sasabihan ang Director. Sa iyo pa rin ang post hangga’t walang tumatanggap.')
+                : job === 'accept' ? T('Take this post? You will serve today.', 'Ikaw ang papalit? Magse-serve ka ngayong araw.') : '';
+            if (ask && !window.confirm(ask)) return;
+            return availAction(el, T('Sending…', 'Ipinapadala…'), (i) => proxyAct(job, i, id), 'proxy-' + id);
         }
         if (act === 'can-serve') return availAction(el, T('Sending…', 'Ipinapadala…'), (i) => saveAnswer(i, Number(el.getAttribute('data-event')), 'Available', null), 'av-' + el.getAttribute('data-event'));
         if (act === 'away-remove') {

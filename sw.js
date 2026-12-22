@@ -4,7 +4,7 @@
  *  - shows a notification for every push (Web Push through FCM) from the leader's phone or
  *    the relay (chat messages, a leader changing your answer); tapping it opens that screen.
  */
-const CACHE = 'ushering-web-6';
+const CACHE = 'ushering-web-7';
 const FILES = [
     './', 'index.html', 'app.css', 'app.js', 'config.js', 'manifest.webmanifest',
     'logo-heart.png', 'icon-180.png', 'icon-192.png', 'icon-512.png',
@@ -53,6 +53,8 @@ function readPush(event) {
 function hashFor(route) {
     const m = /^usher\/chat\?with=([ml][A-Za-z0-9]{1,40})$/.exec(String(route || ''));
     if (m) return '#chat=' + m[1];
+    const p = /^usher\/home\?proxy=([0-9]{1,20})$/.exec(String(route || ''));
+    if (p) return '#proxy=' + p[1];
     if (route === 'usher/chats') return '#chats';
     return '';
 }
