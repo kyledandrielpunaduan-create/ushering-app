@@ -117,3 +117,5 @@ details > summary::-webkit-details-marker { display: none; }
 .chat-form textarea { flex: 1; font: inherit; resize: none; padding: 10px 12px; border: 2px solid var(--border); border-radius: 20px; background: var(--surface); color: var(--text); min-height: 46px; max-height: 140px; }
 .chat-send { min-height: 46px; border-radius: 20px; }
 .messages-button { text-decoration: none; color: var(--text); }
+.install-box { margin-top: 14px; }
+.version { text-align: center; margin-top: 14px; font-size: .82rem; }
