@@ -119,3 +119,37 @@ details > summary::-webkit-details-marker { display: none; }
 .messages-button { text-decoration: none; color: var(--text); }
 .install-box { margin-top: 14px; }
 .version { text-align: center; margin-top: 14px; font-size: .82rem; }
+
+/* --- 1.11 review: usher screens (N1-N5, N12) --- */
+/* N5: bigger text for older ushers. */
+.help { font-size: 1rem; }
+.pill { font-size: .875rem; padding: 3px 10px; }
+.duty-date { font-size: .9rem; }
+.chat-meta, .chat-day { font-size: .85rem; }
+.radio-row { min-height: 52px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); margin: 0 0 8px !important; }
+.radio-row:has(input:checked) { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); font-weight: 600 !important; }
+.radio-row input { width: 24px; height: 24px; }
+/* Language switch. */
+.lang { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.lang-label { color: var(--muted); }
+.lang-btn { min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; }
+.lang-btn[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--surface); }
+/* N3: the answer as a sentence. */
+.answer { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; font-weight: 700; }
+.answer.is-yes { background: var(--ok-soft); color: var(--ok); }
+.answer.is-no { background: var(--danger-soft); color: var(--danger); }
+/* N2: the result inside the card. */
+.card-note { margin: 10px 0 0; }
+/* N1: assigned but said they can't serve. */
+.duty.has-conflict { border-color: var(--danger-border); }
+.conflict { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--danger-soft); color: var(--danger); }
+.conflict p { margin: 0; font-weight: 600; }
+.conflict .button-secondary { color: var(--text); }
+/* N4: leader tag. */
+.chat-role { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pink-soft); color: var(--text); font-size: .8rem; font-weight: 700; vertical-align: 2px; }
+/* N12: a slim band on every screen but the home screen; the chat name sits next to the back arrow. */
+body.is-sub .band { display: flex; align-items: center; justify-content: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 8px) 16px 8px; }
+body.is-sub .band-heart { width: 28px; margin: 0; }
+.chat-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.chat-head .back-link { font-size: 1.8rem; line-height: 1; padding: 4px 10px 4px 0; text-decoration: none; }
+.chat-head .chat-title { margin: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
