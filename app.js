@@ -12,7 +12,8 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.8';
+    const APP_VERSION = 'web-1.9';
+    const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
     const DAYS_AHEAD = 60;
@@ -31,6 +32,7 @@
     let pendingCode = '';
     let busy = false;
     let screen = 'home';
+    let installPrompt = null;
 
     /* ---------------------------------------------------------------- helpers */
 
@@ -686,6 +688,26 @@
         }
     }
 
+    /* ---------------------------------------------------------------- install and updates */
+
+    /*
+     * Chrome or Edge on a computer (and Android Chrome) can install the web app: it gets its own
+     * icon and window, keeps the same sign-in (same browser storage), and loads the newest files
+     * each time it opens with internet (sw.js is network-first). No new invite is ever needed.
+     */
+    function installBox() {
+        if (isStandalone() || isIos() || !installPrompt) return '';
+        return `<div class="notice notice-info install-box"><p><strong>Install on this computer or phone.</strong> You get an Ushering icon that opens straight to your duties and updates by itself.</p>
+            <button type="button" class="button button-block" data-act="install">Install the app</button></div>`;
+    }
+
+    /** Once per new version: say it was updated (the sign-in and duties stay). */
+    function versionNotice() {
+        let last = null;
+        try { last = localStorage.getItem(VERSION_KEY); localStorage.setItem(VERSION_KEY, APP_VERSION); } catch (_) { /* private mode */ }
+        if (last !== APP_VERSION && (last || load()) && !flash) flash = { kind: 'ok', text: 'The app was updated to version ' + APP_VERSION.replace('web-', '') + '. You are still joined.' };
+    }
+
     /* ---------------------------------------------------------------- screens */
 
     function render(html) {
@@ -796,7 +818,9 @@
             ${availHtml}
             <div class="foot">
                 <button type="button" class="button-secondary button-block" data-act="refresh">Refresh</button>
+                ${installBox()}
                 <button type="button" class="button-ghost button-block" data-act="leave">Leave the schedule</button>
+                <p class="help version">Version ${esc(APP_VERSION.replace('web-', ''))} · updates by itself when it opens with internet</p>
             </div>`);
     }
 
@@ -922,6 +946,17 @@
             return homeScreen(info);
         }
         if (act === 'leave') return leave(info);
+        if (act === 'install') {
+            const prompt = installPrompt;
+            if (!prompt) return;
+            installPrompt = null;
+            try {
+                prompt.prompt();
+                const choice = await prompt.userChoice;
+                if (choice && choice.outcome === 'accepted') flash = { kind: 'ok', text: 'Installed. Open “Ushering” from your desktop or Start menu next time.' };
+            } catch (e) { console.warn(e); }
+            return homeScreen(info);
+        }
         if (act === 'can-serve') return availAction(el, 'Sending…', (i) => saveAnswer(i, Number(el.getAttribute('data-event')), 'Available', null));
         if (act === 'away-remove') {
             if (!window.confirm('Remove these days? Your leaders will see you as not answered again for those days.')) return;
@@ -997,7 +1032,31 @@
         pendingCode = normalizeCode(m[1]).slice(0, 8);
         try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { /* ignore */ }
     }
-    if ('serviceWorker' in navigator) serviceWorker().catch((e) => console.warn(e));
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        installPrompt = e;
+        if (screen === 'home' && load() && !main.querySelector('.install-box') && !main.querySelector('details[open]')) homeScreen(load());
+    });
+    window.addEventListener('appinstalled', () => {
+        installPrompt = null;
+        const box = main.querySelector('.install-box');
+        if (box) box.remove();
+    });
+
+    /* A new sw.js takes over by itself (skipWaiting + claim); then reload once so every file is the new one. */
+    let reloading = false;
+    if ('serviceWorker' in navigator) {
+        const hadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!hadController || reloading || busy || (screen.startsWith('chat:') && main.querySelector('#chat-text') && main.querySelector('#chat-text').value)) return;
+            reloading = true;
+            location.reload();
+        });
+        serviceWorker().then((reg) => {
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+        }).catch((e) => console.warn(e));
+    }
+    versionNotice();
     show();
 
     window.UsherWeb = { version: APP_VERSION, show };
