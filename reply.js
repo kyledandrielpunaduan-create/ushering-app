@@ -158,13 +158,15 @@
         }
 
         /** Posts that others declined: "who can take it?". wanted = the one a notification or link opened. */
-        function callList(data, duties, wanted) {
+        function callList(data, duties, wanted, known) {
             if (!data) return '';
             const me = meId();
             const busy = new Set(duties.filter((d) => d.status === 'Assigned' || d.status === 'Served').map((d) => Number(d.eventId)));
             const cards = [];
             for (const c of Array.from(data.calls.values()).sort((a, b) => a.date.localeCompare(b.date))) {
                 const mine = !!(c.willing && c.willing['m' + me]);
+                /* 1.21.1: a service the leader deleted. */
+                if (known && !known.has(Number(c.eventId))) continue;
                 if (Number(c.memberId) === me || !early(c) || (c.status !== 'open' && !mine) || (busy.has(Number(c.eventId)) && String(wanted) !== c.id)) continue;
                 const head = `<p class="${C.date}">${esc(env.dayText(c.date))}</p><h3 class="${C.title}">${esc(c.role)}</h3><p class="${C.when}">${esc(c.eventType)} · ${esc(env.when(c))}</p>`;
                 const who = esc(env.nice(c.memberName));
