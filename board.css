@@ -30,7 +30,7 @@
     border: 2px solid var(--bd-frame);
     border-radius: var(--bd-radius);
     padding: 16px 16px 12px;
-    margin: 0 0 16px;
+    margin: 14px 0 16px;
     box-shadow: 0 6px 0 -2px var(--bd-pink);
 }
 .bd-kicker {
@@ -217,6 +217,95 @@
     vertical-align: middle;
 }
 .bd-tag-no { background: var(--bd-no-soft); border-color: var(--bd-no); color: var(--bd-no); }
+.bd-tag-ok { background: var(--bd-ok-soft); border-color: var(--bd-ok); color: var(--bd-ok); }
+
+/* 1.17.1: the line-up, highlighted at the top of the board: every post with who serves there. */
+.bd-roster {
+    margin: 0 0 12px;
+    padding: 10px 12px 6px;
+    border-radius: 12px;
+    background: var(--bd-pink-soft);
+    border: 2px solid var(--bd-pink);
+    color: var(--bd-text);
+}
+.bd-roster.is-short { border-style: dashed; }
+.bd-roster-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 4px;
+}
+.bd-roster-title {
+    font-family: var(--bd-display);
+    font-weight: 700;
+    font-size: 1rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.bd-roster-count { font-weight: 700; color: var(--bd-muted); }
+.bd-roster .bd-none { margin: 2px 0 6px; }
+.bd-slots { list-style: none; margin: 0; padding: 0; }
+.bd-slot {
+    display: grid;
+    grid-template-columns: minmax(88px, 36%) 1fr;
+    gap: 8px;
+    align-items: start;
+    padding: 7px 0;
+    border-top: 1px solid rgba(0, 0, 0, .08);
+}
+.bd-slot:first-child { border-top: 0; }
+.bd-slot-role { font-weight: 700; padding-top: 3px; }
+.bd-slot-names { display: flex; flex-wrap: wrap; gap: 6px; }
+.bd-roster .bd-person {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px 3px 3px;
+    border-radius: 999px;
+    background: var(--bd-surface);
+    border: 1px solid var(--bd-border);
+    font-weight: 600;
+    font-size: .95rem;
+}
+.bd-roster .bd-person.is-me { background: var(--bd-frame); border-color: var(--bd-frame); color: var(--bd-surface); }
+.bd-roster .bd-person.is-open { background: transparent; border: 1px dashed var(--bd-no); color: var(--bd-no); font-weight: 700; }
+.bd-roster .bd-person.is-open { padding: 3px 10px; }
+.bd-face {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: none;
+    background: var(--bd-surface-2);
+}
+.bd-face-i {
+    display: inline-grid;
+    place-items: center;
+    font-size: .72rem;
+    font-weight: 700;
+    color: var(--bd-muted);
+    border: 1px solid var(--bd-border);
+}
+.bd-ans {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    font-size: .75rem;
+    font-weight: 800;
+    flex: none;
+}
+.bd-person[data-tone="ok"] .bd-ans { background: var(--bd-ok); color: #fff; }
+.bd-person[data-tone="no"] .bd-ans { background: var(--bd-no); color: #fff; }
+.bd-person[data-tone="no"] { border-color: var(--bd-no); }
+.bd-person[data-tone="wait"] .bd-ans { background: var(--bd-wait-soft); color: var(--bd-wait); border: 1px solid var(--bd-wait); }
+.bd-roster .bd-person.is-me .bd-face-i { background: transparent; color: var(--bd-surface); border-color: var(--bd-surface); }
+.bd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.bd-roster-legend { margin: 4px 0 4px; font-size: .8rem; color: var(--bd-muted); }
+.bd-slot.is-mine .bd-slot-role::before { content: "★ "; color: var(--bd-frame); }
+.bd-day .bd-roster { margin-bottom: 4px; padding: 8px 10px 4px; border-width: 1px; }
 
 /* --------------------------------------------------------------- schedule */
 

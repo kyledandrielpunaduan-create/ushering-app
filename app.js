@@ -14,7 +14,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.17';
+    const APP_VERSION = 'web-1.17.1';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1192,9 +1192,12 @@
     const NEWS_MAX = 30;
     const inboxStore = () => B.store(localStorage, 'usher-web-inbox');
     let bellCount = 0;
+    /* web-1.17.1: small copies of the members' photos, shared by the leader phone (config/faces). */
+    let faces = {};
     function bctx(info) {
         return {
             T, esc, today: todayIso(), me: info ? Number(info.memberId) : 0,
+            face: (id) => faces['m' + id] || '',
             links: { schedule: '#schedule', news: '#news', inbox: '#inbox', home: '#', proxy: (id) => '#proxy=' + id, chat: (k) => '#chat=' + k },
         };
     }
@@ -1229,11 +1232,13 @@
     async function loadShared() {
         const { db } = ensureFirebase();
         const today = todayIso();
-        const [evSnap, boardSnap, newsSnap] = await Promise.all([
+        const [evSnap, boardSnap, newsSnap, facesSnap] = await Promise.all([
             getQuiet(db.collection('events').where('date', '>=', today).where('date', '<=', addDays(today, B.SCHEDULE_DAYS)).orderBy('date').limit(40)).catch(() => null),
             getQuiet(db.collection('board').where('date', '>=', today).limit(40)).catch(() => null),
             getQuiet(db.collection('announcements').orderBy('at', 'desc').limit(NEWS_MAX)).catch(() => null),
+            getQuiet(db.doc('config/faces')).catch(() => null),
         ]);
+        if (facesSnap && facesSnap.exists) faces = (facesSnap.data() || {}).faces || {};
         return {
             events: docsOf(evSnap).map((e) => Object.assign(e, { id: Number(e.id) })),
             boards: new Map(docsOf(boardSnap).map((b) => [Number(b.id), b])),
@@ -1286,13 +1291,12 @@
         let shared = { events: [], boards: new Map(), news: [] };
         try { shared = await loadShared(); } catch (error) { console.warn(error); }
         const c = bctx(info);
-        const next = B.nextEvent(shared.events, c.today);
+        homeShared = B.homeSig(shared.events, info.memberId);
         const allEvents = new Map(events);
         for (const e of shared.events) if (!allEvents.has(e.id)) allEvents.set(e.id, e);
         const feed = await memberFeed(info, { duties, events: allEvents, requests, answers, news: shared.news });
         bellCount = inboxStore().unread(feed);
-        const action = `<div class="bd-actions"><a class="button-secondary" href="#schedule">${T('Full schedule (4 weeks)', 'Buong schedule (4 linggo)')}</a></div>`;
-        return B.newsCard(c, shared.news) + B.boardCard(c, next, next ? shared.boards.get(next.id) : null, { action });
+        return B.newsCard(c, shared.news) + homeCard(info, shared.events, shared.boards, requests);
     }
 
     function subHead(title) {
@@ -1447,7 +1451,25 @@
      * confirmed. The listener covers my duties and today's requests; the page is drawn again only
      * when they differ from what it shows, and never while something is being typed or sent.
      */
-    const watch = { key: '', unsubs: [], duties: null, requests: null, shown: '', tried: '', timer: null };
+    const watch = { key: '', unsubs: [], duties: null, requests: null, events: null, boards: null, shown: '', tried: '', timer: null };
+    /* web-1.17.1: what the duty cards and questions take from the services ('' = not heard yet). */
+    let homeShared = '';
+    const sharedSig = () => (watch.events && B ? B.homeSig(watch.events, load().memberId) : '');
+
+    function homeCard(info, events, boards, requests) {
+        const c = bctx(info);
+        const next = B.nextEvent(events, c.today);
+        const v = B.withProxies(next, next ? boards.get(Number(next.id)) : null, requests);
+        const action = `<div class="bd-actions"><a class="button-secondary" href="#schedule">${T('Full schedule (4 weeks)', 'Buong schedule (4 linggo)')}</a></div>`;
+        return B.boardCard(c, v.ev, v.board, { action });
+    }
+
+    /** The open home page heard a change: only the board is drawn again, from what it heard. */
+    function redrawBoard(info) {
+        const el = main.querySelector('.bd-card');
+        if (!B || !el || !watch.events || !watch.boards) return;
+        B.swapCard(el, homeCard(info, watch.events, new Map(watch.boards.map((b) => [Number(b.id), b])), watch.requests));
+    }
     let homeSeq = 0;
     let homeJob = null;
     let homeLoading = false;
@@ -1460,7 +1482,7 @@
     function stopWatch() {
         watch.unsubs.forEach((off) => { try { off(); } catch (_) { /* gone */ } });
         clearTimeout(watch.timer);
-        Object.assign(watch, { key: '', unsubs: [], duties: null, requests: null, timer: null });
+        Object.assign(watch, { key: '', unsubs: [], duties: null, requests: null, events: null, boards: null, timer: null });
     }
 
     function startWatch(info) {
@@ -1478,9 +1500,18 @@
             console.warn(error);
             if (watch.key === key) stopWatch();
         });
+        /* web-1.17.1: the line-up and the board, the same queries as loadShared(). */
+        const today = todayIso();
+        const follow = (query, name) => query.onSnapshot({ includeMetadataChanges: true }, (snap) => {
+            if (watch.key !== key || snap.metadata.fromCache) return;
+            watch[name] = snap.docs.map((d) => Object.assign({}, d.data(), { id: Number(d.id) }));
+            checkHome();
+        }, (error) => { console.warn(error); });
         watch.unsubs = [
             listen(db.collection('assignments').where('memberId', '==', info.memberId), 'duties'),
-            listen(db.collection('proxies').where('date', '==', todayIso()), 'requests'),
+            listen(db.collection('proxies').where('date', '==', today), 'requests'),
+            follow(db.collection('events').where('date', '>=', today).where('date', '<=', addDays(today, B ? B.SCHEDULE_DAYS : 28)).orderBy('date').limit(40), 'events'),
+            follow(db.collection('board').where('date', '>=', today).limit(40), 'boards'),
         ];
     }
 
@@ -1491,8 +1522,11 @@
         clearTimeout(watch.timer);
         watch.timer = null;
         if (screen !== 'home' || !load() || !watch.duties || !watch.requests) return;
-        const now = dutySig(watch.duties) + '\n\n' + requestSig(new Map(watch.requests.map((r) => [r.id, r])));
-        if (now === watch.shown || now === watch.tried) return;
+        /* The board has no fields to type in: drawn at once, unless the whole page is loading. */
+        if (!homeLoading) redrawBoard(load());
+        const shared = sharedSig();
+        const now = dutySig(watch.duties) + '\n\n' + requestSig(new Map(watch.requests.map((r) => [r.id, r]))) + '\n\n' + shared;
+        if (now === watch.shown + '\n\n' + (shared ? homeShared : '') || now === watch.tried) return;
         if (busy || homeLoading || isTyping()) {
             watch.timer = setTimeout(checkHome, 1500);
             return;
