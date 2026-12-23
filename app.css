@@ -211,3 +211,5 @@ body.is-sub .band::after { display: none; }
 .duty.is-today .pill-danger { background: #fbd5d1; color: #6b1610; }
 .duty.is-today .conflict { background: #fbd5d1; color: #6b1610; }
 .duty.is-today .button-ghost { color: var(--on-frame); }
+/* web-1.18: parts only the wide layout (desktop.css) shows. */
+.wide-only { display: none; }
