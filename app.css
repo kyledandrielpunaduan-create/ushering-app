@@ -221,4 +221,4 @@ body.is-sub .band::after { display: none; }
 .ask-chips .button-secondary { max-width: 100%; }
 .ask-error { align-self: stretch; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 12px; }
 .messages-button + .messages-button { margin-top: 0; }
-.ask-screen { height: calc(100vh - 340px); height: calc(100dvh - 340px); }
+.ask-screen { height: calc(100vh - 285px); height: calc(100dvh - 285px); }
