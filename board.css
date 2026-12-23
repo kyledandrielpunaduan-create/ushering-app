@@ -253,6 +253,7 @@
     align-items: start;
     padding: 7px 0;
     border-top: 1px solid rgba(0, 0, 0, .08);
+    border-top-color: color-mix(in srgb, var(--bd-text) 16%, transparent);
 }
 .bd-slot:first-child { border-top: 0; }
 .bd-slot-role { font-weight: 700; padding-top: 3px; }
@@ -268,7 +269,8 @@
     font-weight: 600;
     font-size: .95rem;
 }
-.bd-roster .bd-person.is-me { background: var(--bd-frame); border-color: var(--bd-frame); color: var(--bd-surface); }
+/* Text and surface swapped, so the member's own name stands out in light and in dark mode. */
+.bd-roster .bd-person.is-me { background: var(--bd-text); border-color: var(--bd-text); color: var(--bd-surface); }
 .bd-roster .bd-person.is-open { background: transparent; border: 1px dashed var(--bd-no); color: var(--bd-no); font-weight: 700; }
 .bd-roster .bd-person.is-open { padding: 3px 10px; }
 .bd-face {
@@ -297,14 +299,14 @@
     font-weight: 800;
     flex: none;
 }
-.bd-person[data-tone="ok"] .bd-ans { background: var(--bd-ok); color: #fff; }
-.bd-person[data-tone="no"] .bd-ans { background: var(--bd-no); color: #fff; }
+.bd-person[data-tone="ok"] .bd-ans { background: var(--bd-ok); color: var(--bd-surface); }
+.bd-person[data-tone="no"] .bd-ans { background: var(--bd-no); color: var(--bd-surface); }
 .bd-person[data-tone="no"] { border-color: var(--bd-no); }
 .bd-person[data-tone="wait"] .bd-ans { background: var(--bd-wait-soft); color: var(--bd-wait); border: 1px solid var(--bd-wait); }
 .bd-roster .bd-person.is-me .bd-face-i { background: transparent; color: var(--bd-surface); border-color: var(--bd-surface); }
 .bd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .bd-roster-legend { margin: 4px 0 4px; font-size: .8rem; color: var(--bd-muted); }
-.bd-slot.is-mine .bd-slot-role::before { content: "★ "; color: var(--bd-frame); }
+.bd-slot.is-mine .bd-slot-role::before { content: "★ "; color: var(--bd-text); }
 .bd-day .bd-roster { margin-bottom: 4px; padding: 8px 10px 4px; border-width: 1px; }
 
 /* --------------------------------------------------------------- schedule */
@@ -322,7 +324,7 @@
     padding: 12px 14px;
     margin: 0 0 12px;
 }
-.bd-day.is-mine { border: 2px solid var(--bd-frame); }
+.bd-day.is-mine { border: 2px solid var(--bd-text); }
 .bd-day.is-cancelled { opacity: .7; }
 .bd-day-when { margin: 0; color: var(--bd-muted); font-size: .9rem; }
 .bd-day-title { margin: 2px 0 6px; font-family: var(--bd-display); font-size: 1.1rem; }
