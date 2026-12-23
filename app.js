@@ -983,7 +983,11 @@
         live.cardOff = db.collection('proxies').where('date', '==', todayIso()).onSnapshot((snap) => {
             const box = document.getElementById('chat-request');
             if (!box || box.dataset.with !== other) return;
+            /* web-1.15.1: the cards take room from the messages: stay on the newest one, unless the member scrolled up. */
+            const log = document.getElementById('chat-log');
+            const atEnd = !!log && log.scrollHeight - log.scrollTop - log.clientHeight < 120;
             box.innerHTML = requestCards(info, other, snap.docs.map((d) => Object.assign({ id: d.id }, d.data())));
+            if (atEnd) log.scrollTop = log.scrollHeight;
         }, (error) => { console.warn(error); });
     }
 
