@@ -13,11 +13,12 @@
  * Since web-1.18, on a computer (window 1024 px or wider) the same screens get a wide layout:
  * a menu on the left, chats beside the open chat, a calendar for the days away. The look is in
  * desktop.css, which a phone does not apply; the parts here that need it check wide.matches.
+ * Since web-1.19 the AI helper (#ask, ask.js) answers questions through the relay, when it is on.
  */
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.18';
+    const APP_VERSION = 'web-1.19';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -293,12 +294,16 @@
 
     /* ---------------------------------------------------------------- relay */
 
+    async function relayAddress() {
+        const snap = await withTimeout(ensureFirebase().db.doc('config/relay').get(), 8000);
+        return snap.exists ? String(snap.data().url || '').trim().replace(/\/+$/, '') : '';
+    }
+
     /** Asks the relay (Cloudflare Worker) to send a notification. Never throws: → { ok, ... } */
     async function callRelay(type, id, extra) {
         try {
-            const { auth, db } = ensureFirebase();
-            const snap = await withTimeout(db.doc('config/relay').get(), 8000);
-            const url = snap.exists ? String(snap.data().url || '').trim().replace(/\/+$/, '') : '';
+            const { auth } = ensureFirebase();
+            const url = await relayAddress();
             if (!url) return { ok: false, error: 'no-relay' };
             const user = auth.currentUser;
             if (!user) return { ok: false, error: 'not-signed-in' };
@@ -1382,6 +1387,7 @@
         chats: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
         news: '<path d="M4 10v4h4l8 5V5L8 10zM19.5 9.5v5"/>',
         inbox: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+        ask: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.6v.1"/>',
     };
     const viewNow = () => (location.hash === '#availability' ? 'availability' : 'home');
     function placeRail() {
@@ -1400,6 +1406,7 @@
             + item('availability', '#availability', T('Can you serve?', 'Puwede ka ba?'), 0)
             + item('chats', '#chats', T('Messages', 'Mga mensahe'), chatCount)
             + (B ? item('news', '#news', T('Announcements', 'Mga anunsyo'), 0) + item('inbox', '#inbox', T('Notifications', 'Mga abiso'), bellCount) : '')
+            + (helperOn ? item('ask', '#ask', T('AI helper', 'AI helper'), 0) : '')
             + `<p class="rail-who">${esc(niceName(info.name))}</p>`;
         nav.setAttribute('aria-label', T('Menu', 'Menu'));
         if (nav.railHtml === html && nav.firstChild) return;
@@ -1484,6 +1491,33 @@
         const feed = await memberFeed(info, { duties, events: allEvents, requests, answers, news: shared.news });
         bellCount = inboxStore().unread(feed);
         return { news: B.newsCard(c, shared.news), board: homeCard(info, shared.events, shared.boards, requests) };
+    }
+
+    /* web-1.19: the AI helper. Shown only when the relay has it turned on. */
+    const helper = window.AskCore ? window.AskCore.create({
+        T, esc, lang, leader: () => false, relayUrl: relayAddress,
+        idToken: async () => { const user = ensureFirebase().auth.currentUser; return user ? user.getIdToken() : ''; },
+        sendLabel: () => T('Ask', 'Itanong'),
+    }) : null;
+    let helperOn = false;
+    function askEntry() {
+        return helperOn ? `<a class="button-secondary button-block messages-button" href="#ask">${T('Ask the AI helper', 'Magtanong sa AI helper')}</a>` : '';
+    }
+    async function askScreen(info) {
+        stopLive();
+        const head = subHead(T('AI helper', 'AI helper'));
+        render(head + '<p class="loading">…</p>');
+        try {
+            await withTimeout(ensureFirebase().ready, NET_MS);
+        } catch (error) {
+            if (screen === 'ask') render(head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
+            return;
+        }
+        if (screen !== 'ask') return;
+        render(`<div class="ask-page">${head}${helper.html(myKey(info))}</div>`);
+        const log = document.getElementById('chat-log');
+        log.scrollTop = log.scrollHeight;
+        helper.ready().then((on) => { helperOn = on; placeRail(); });
     }
 
     function subHead(title) {
@@ -1777,7 +1811,8 @@
             shown = dutySig(duties) + '\n\n' + requestSig(requests);
             if (requests) startWatch(info);
             const lead = people.find((p) => p.kind === 'leader');
-            messagesHtml = messages;
+            if (helper) helperOn = await helper.ready();
+            messagesHtml = messages + askEntry();
             availHtml = avail;
             const today = todayIso();
             const key = (d) => d.date + (d.start || '');
@@ -1849,6 +1884,7 @@
             console.warn(e);
         }
         stopWatch();
+        if (helper) helper.clear();
         save(null);
         try { localStorage.removeItem(TOKEN_KEY); } catch (_) { /* ignore */ }
         flash = { kind: 'ok', text: T('You left the schedule on this phone.', 'Umalis ka na sa schedule sa phone na ito.') };
@@ -1859,7 +1895,7 @@
     function screenFromHash() {
         const h = location.hash || '';
         if (h === '#chats') return 'chats';
-        if (h === '#schedule' || h === '#news' || h === '#inbox') return h.slice(1);
+        if (h === '#schedule' || h === '#news' || h === '#inbox' || (h === '#ask' && helper)) return h.slice(1);
         const c = /^#chat=([ml][A-Za-z0-9]{1,40})$/.exec(h);
         return c ? 'chat:' + c[1] : 'home';
     }
@@ -1873,6 +1909,7 @@
         if (info && B && screen === 'schedule') return scheduleScreen(info);
         if (info && B && screen === 'news') return newsScreen(info);
         if (info && B && screen === 'inbox') return inboxScreen(info);
+        if (info && screen === 'ask') return askScreen(info);
         if (info && screen.startsWith('chat:')) return chatScreen(info, screen.slice(5));
         if (info) return homeScreen(info);
         stopLive();
@@ -1959,6 +1996,11 @@
             const id = e.target.getAttribute('data-id');
             const name = e.target.querySelector('[name="name"]').value.trim().slice(0, 80);
             return availAction(e.target.querySelector('button[type="submit"]'), T('Sending…', 'Ipinapadala…'), (info) => proxyAct('name', info, id, name), 'proxy-' + id);
+        }
+        if (e.target.matches('[data-ask-form]')) {
+            e.preventDefault();
+            helper.send(e.target.querySelector('textarea').value);
+            return;
         }
         if (e.target.id === 'chat-form') {
             e.preventDefault();

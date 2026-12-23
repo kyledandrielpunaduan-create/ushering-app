@@ -213,3 +213,12 @@ body.is-sub .band::after { display: none; }
 .duty.is-today .button-ghost { color: var(--on-frame); }
 /* web-1.18: parts only the wide layout (desktop.css) shows. */
 .wide-only { display: none; }
+
+/* --- 1.19 AI helper --- */
+.ask-note { margin: 0 0 8px; color: var(--muted); font-size: .95rem; }
+#ask-left { font-weight: 700; }
+.ask-chips { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ask-chips .button-secondary { max-width: 100%; }
+.ask-error { align-self: stretch; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 12px; }
+.messages-button + .messages-button { margin-top: 0; }
+.ask-screen { height: calc(100vh - 340px); height: calc(100dvh - 340px); }

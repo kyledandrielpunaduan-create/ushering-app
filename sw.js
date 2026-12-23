@@ -4,9 +4,9 @@
  *  - shows a notification for every push (Web Push through FCM) from the leader's phone or
  *    the relay (chat messages, a leader changing your answer); tapping it opens that screen.
  */
-const CACHE = 'ushering-web-15';
+const CACHE = 'ushering-web-16';
 const FILES = [
-    './', 'index.html', 'app.css', 'board.css', 'desktop.css', 'app.js', 'board.js', 'config.js', 'manifest.webmanifest',
+    './', 'index.html', 'app.css', 'board.css', 'desktop.css', 'app.js', 'board.js', 'ask.js', 'config.js', 'manifest.webmanifest',
     'logo-heart.png', 'icon-180.png', 'icon-192.png', 'icon-512.png',
     'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js',
     'vendor/firebase-firestore-compat.js', 'vendor/firebase-messaging-compat.js',
@@ -14,7 +14,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', (event) => {
-    event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+    event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -27,7 +27,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
     const req = event.request;
     if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-    event.respondWith(fetch(req).then((res) => {
+    event.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
         if (res && res.ok) {
             const copy = res.clone();
             caches.open(CACHE).then((c) => c.put(req, copy));
