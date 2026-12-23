@@ -13,12 +13,13 @@
  * Since web-1.18, on a computer (window 1024 px or wider) the same screens get a wide layout:
  * a menu on the left, chats beside the open chat, a calendar for the days away. The look is in
  * desktop.css, which a phone does not apply; the parts here that need it check wide.matches.
- * Since web-1.19 the AI helper (#ask, ask.js) answers questions through the relay, when it is on.
+ * Since web-1.19 the AI helper (#ask, ask.js) answers questions through the relay, when it is on;
+ * since web-1.20 the common ones are answered here, from the schedule, also offline.
  */
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.19';
+    const APP_VERSION = 'web-1.20';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1498,6 +1499,7 @@
         T, esc, lang, leader: () => false, relayUrl: relayAddress,
         idToken: async () => { const user = ensureFirebase().auth.currentUser; return user ? user.getIdToken() : ''; },
         sendLabel: () => T('Ask', 'Itanong'),
+        facts: () => { const info = load(); return info && B ? window.AskCore.memberFacts(ensureFirebase().db, info.memberId, todayIso(), nowLocal().slice(11, 16)) : null; },
     }) : null;
     let helperOn = false;
     function askEntry() {
