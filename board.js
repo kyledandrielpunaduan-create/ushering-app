@@ -9,7 +9,7 @@
  * Data shapes:
  *   board/{eventId}   { eventId, date, type, start, venue, status, people: { m<id>: { n, s, by } } }
  *                     s = 'Available' | 'Unavailable' | null (no answer); by = 'member' | 'leader' | 'list' | null
- *   events/{id}       { type, date, start, end, venue, status, roster: [{ memberId, name, role }] }
+ *   events/{id}       { type, date, start, end, venue, status, roster: [{ memberId, name, role }], slots: [{ role, need }] (1.17.1) }
  *   announcements/{id} { title, body, by, at, pinned }
  */
 (function (root) {
@@ -114,19 +114,84 @@
         }).join('')}</ul>`;
     }
 
-    function lineup(ctx, ev) {
+    /**
+     * 1.17.1: the posts of a service, each with the people assigned and how many it needs.
+     * ev.slots = [{ role, need }] (from the leader app 1.17.1 on); without it, the posts come from the roster.
+     */
+    function posts(ev) {
         const roster = ev && Array.isArray(ev.roster) ? ev.roster : [];
-        if (!roster.length) return `<p class="bd-none">${ctx.T('No one is assigned yet.', 'Wala pang naka-assign.')}</p>`;
+        const slots = ev && Array.isArray(ev.slots) ? ev.slots : [];
         const byRole = new Map();
-        for (const r of roster) {
-            const role = String(r.role || '');
-            if (!byRole.has(role)) byRole.set(role, []);
-            byRole.get(role).push(r);
+        const get = (role) => {
+            if (!byRole.has(role)) byRole.set(role, { role, need: 0, people: [] });
+            return byRole.get(role);
+        };
+        for (const s of slots) get(String(s.role || '')).need += Math.max(0, Math.floor(Number(s.need) || 0));
+        for (const r of roster) get(String(r.role || '')).people.push(r);
+        const list = [...byRole.values()];
+        for (const p of list) p.need = Math.max(p.need, p.people.length);
+        return { list, known: slots.length > 0 };
+    }
+
+    /** Only pictures the app made itself: a JPEG/PNG data URL or this page's blob URL. */
+    function safeFace(src) {
+        const v = String(src || '');
+        return /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v) || /^blob:[^"'<>\s]+$/.test(v) ? v : '';
+    }
+
+    /** "Pun-aduan, Kyle G." → "KP"; "Maria Santos" → "MS". */
+    function initials(name) {
+        const text = String(name || '').trim();
+        if (!text) return '?';
+        let words;
+        if (text.includes(',')) {
+            const i = text.indexOf(',');
+            words = [text.slice(i + 1).trim().split(/\s+/)[0], text.slice(0, i).trim().split(/\s+/)[0]];
+        } else {
+            const parts = text.split(/\s+/).filter((w) => w && !/^\S\.$/.test(w));
+            words = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts;
         }
-        return `<dl class="bd-lineup">${[...byRole.entries()].map(([role, list]) => `<div class="bd-post"><dt>${ctx.esc(role)}</dt><dd>${list.map((r) => {
-            const mine = ctx.me && Number(r.memberId) === Number(ctx.me);
-            return `<span class="bd-person${mine ? ' is-me' : ''}">${ctx.esc(mine ? ctx.T('You', 'Ikaw') : niceName(r.name))}</span>`;
-        }).join(', ')}</dd></div>`).join('')}</dl>`;
+        return words.filter(Boolean).map((w) => w.charAt(0)).join('').toUpperCase() || '?';
+    }
+
+    /** The line-up, highlighted: every post with who serves there, empty places marked. */
+    function lineup(ctx, ev, opts) {
+        const o = opts || {};
+        const T = ctx.T;
+        const { list, known } = posts(ev);
+        const filled = list.reduce((n, p) => n + p.people.length, 0);
+        const need = list.reduce((n, p) => n + p.need, 0) || (o.required || 0);
+        const short = Math.max(0, need - filled);
+        const status = !known && !o.required ? ''
+            : short ? `<span class="bd-tag bd-tag-no">${T(`${short} open`, `Kulang ${short}`)}</span>`
+                : (need ? `<span class="bd-tag bd-tag-ok">✓ ${T('Complete', 'Kumpleto')}</span>` : '');
+        const head = `<p class="bd-roster-head"><span class="bd-roster-title">${T('Line-up', 'Line-up')}</span>
+            <span class="bd-roster-count">${filled}${need ? '/' + need : ''}</span>${status}</p>`;
+        if (!list.length) return `<div class="bd-roster is-empty">${head}<p class="bd-none">${T('No one is assigned yet.', 'Wala pang naka-assign.')}</p></div>`;
+        const rows = list.map((p) => {
+            const open = p.need - p.people.length;
+            const mine = p.people.some((r) => ctx.me && Number(r.memberId) === Number(ctx.me));
+            const names = p.people.map((r) => {
+                const me = ctx.me && Number(r.memberId) === Number(ctx.me);
+                /* 1.17.1: photo (or initials) and the person's own answer for this service. */
+                const entry = o.board && o.board.people ? o.board.people['m' + Number(r.memberId)] : null;
+                const ans = !o.board || !o.board.people ? null
+                    : entry && entry.s === 'Available' ? ['ok', '✓', T('Can serve', 'Puwede')]
+                        : entry && entry.s === 'Unavailable' ? ['no', '✕', T('Can’t serve', 'Hindi puwede')]
+                            : ['wait', '?', T('No answer yet', 'Wala pang sagot')];
+                const src = typeof ctx.face === 'function' ? safeFace(ctx.face(Number(r.memberId))) : '';
+                const face = src ? `<img class="bd-face" src="${ctx.esc(src)}" alt="">`
+                    : `<span class="bd-face bd-face-i" aria-hidden="true">${ctx.esc(initials(r.name))}</span>`;
+                return `<span class="bd-person${me ? ' is-me' : ''}"${ans ? ` data-tone="${ans[0]}"` : ''}>${face}<span class="bd-person-name">${ctx.esc(me ? T('You', 'Ikaw') : niceName(r.name))}</span>${ans
+                    ? `<span class="bd-ans" title="${ctx.esc(ans[2])}"><span aria-hidden="true">${ans[1]}</span><span class="bd-sr"> ${ctx.esc(ans[2])}</span></span>` : ''}</span>`;
+            });
+            for (let i = 0; i < open; i += 1) names.push(`<span class="bd-person is-open">${T('Open', 'Bakante')}</span>`);
+            return `<li class="bd-slot${p.people.length ? '' : ' is-empty'}${open > 0 ? ' is-short' : ''}${mine ? ' is-mine' : ''}">
+                <span class="bd-slot-role">${ctx.esc(p.role || T('Post', 'Post'))}</span><span class="bd-slot-names">${names.join('')}</span></li>`;
+        }).join('');
+        const legend = o.board && o.board.people && !o.noLegend
+            ? `<p class="bd-roster-legend">✓ ${T('can serve', 'puwede')} · ✕ ${T('can’t serve', 'hindi puwede')} · ? ${T('no answer yet', 'wala pang sagot')}</p>` : '';
+        return `<div class="bd-roster${short ? ' is-short' : ''}">${head}<ul class="bd-slots">${rows}</ul>${legend}</div>`;
     }
 
     function whenLine(ctx, ev) {
@@ -146,13 +211,13 @@
                 <p class="bd-none">${T('No coming service yet.', 'Wala pang darating na service.')}</p></section>`;
         }
         const g = groups(board, ctx.me);
-        const roster = Array.isArray(ev.roster) ? ev.roster : [];
         const has = !!(board && board.people && Object.keys(board.people).length);
         const stat = (n, label, tone, glyph) => `<li class="bd-stat" data-tone="${tone}"><span class="bd-stat-n">${n}</span><span class="bd-stat-l"><span aria-hidden="true">${glyph}</span> ${label}</span></li>`;
         return `<section class="bd-card" aria-labelledby="bd-title-${ctx.esc(String(ev.id))}">
             <p class="bd-kicker"><span class="bd-live" aria-hidden="true"></span>${ctx.esc(o.title || T('Live board · next service', 'Live board · susunod na service'))}</p>
             <h2 class="bd-title" id="bd-title-${ctx.esc(String(ev.id))}">${ctx.esc(ev.type || T('Service', 'Service'))}</h2>
             <p class="bd-when">${whenLine(ctx, ev)}</p>
+            ${lineup(ctx, ev, { required: o.required, board })}
             ${has ? `<ul class="bd-stats">
                 ${stat(g.yes.length, T('Can serve', 'Puwede'), 'ok', '✓')}
                 ${stat(g.no.length, T('Can’t serve', 'Hindi puwede'), 'no', '✕')}
@@ -162,7 +227,6 @@
             <details class="bd-group"${o.reasons && g.no.length ? ' open' : ''}><summary>${T('Can’t serve', 'Hindi puwede')} (${g.no.length})</summary>${chips(ctx, g.no, { reasons: o.reasons })}</details>
             <details class="bd-group"><summary>${T('No answer yet', 'Wala pang sagot')} (${g.none.length})</summary>${chips(ctx, g.none)}</details>`
         : `<p class="bd-none">${T('The board shows here once your leader’s app publishes this service.', 'Lalabas dito ang board kapag na-publish na ng app ng leader ang service na ito.')}</p>`}
-            <details class="bd-group bd-lineup-group"${o.compact ? '' : ' open'}><summary>${T('Line-up', 'Line-up')} (${roster.length}${o.required ? '/' + o.required : ''})</summary>${lineup(ctx, ev)}</details>
             ${o.action || ''}
         </section>`;
     }
@@ -186,7 +250,7 @@
             return `<li class="bd-day${cancelled ? ' is-cancelled' : ''}${mine ? ' is-mine' : ''}">
                 <p class="bd-day-when">${whenLine(ctx, ev)}</p>
                 <h3 class="bd-day-title">${ctx.esc(ev.type || 'Service')}${cancelled ? ` <span class="bd-tag bd-tag-no">${T('Cancelled', 'Kanselado')}</span>` : ''}${mine ? ` <span class="bd-tag">${T('You serve', 'May duty ka')}</span>` : ''}</h3>
-                ${cancelled ? '' : counts + lineup(ctx, ev)}
+                ${cancelled ? '' : counts + lineup(ctx, ev, { board, noLegend: true })}
             </li>`;
         }).join('')}</ul>`;
     }
@@ -336,8 +400,59 @@
         });
     }
 
+    /**
+     * 1.17.1: a member who accepted to take a post shows in the line-up at once, also before a leader's
+     * phone has recorded it in the schedule. requests: today's proxies/ docs (an array or a Map).
+     */
+    function withProxies(ev, board, requests) {
+        const list = requests ? Array.from(typeof requests.values === 'function' ? requests.values() : requests) : [];
+        if (!ev || !Array.isArray(ev.roster)) return { ev, board };
+        let people = board && board.people;
+        const roster = ev.roster.map((x) => {
+            const r = list.find((q) => q.status === 'accepted' && Number(q.eventId) === Number(ev.id) && q.proxyId
+                && Number(q.memberId) === Number(x.memberId) && String(q.role || '') === String(x.role || ''));
+            if (!r) return x;
+            const key = 'm' + Number(r.proxyId);
+            if (people) people = Object.assign({}, people, { [key]: { n: r.proxyName || '', s: 'Available', by: 'member' } });
+            return { memberId: Number(r.proxyId), name: r.proxyName || '', role: x.role };
+        });
+        return { ev: Object.assign({}, ev, { roster }), board: people ? Object.assign({}, board, { people }) : board };
+    }
+
+    /**
+     * 1.17.1: the parts of the services that the rest of the home page shows (its duty cards and questions).
+     * Only when this changes is the whole page loaded again; the board itself is redrawn from what the
+     * page already heard, so an answer costs one read on each open screen and not a full load.
+     */
+    function homeSig(events, me) {
+        return (events || []).map((e) => {
+            const roster = Array.isArray(e.roster) ? e.roster : [];
+            const mine = roster.some((r) => Number(r.memberId) === Number(me));
+            return JSON.stringify([Number(e.id), e.date, e.start || null, e.venue || '', e.status, e.type || '',
+                mine ? roster.map((r) => [Number(r.memberId), r.role]) : 0]);
+        }).sort().join('\n');
+    }
+
+    /** Puts the new card in the place of the old one; what was opened stays open, and focus stays. */
+    function swapCard(el, html) {
+        if (!el || el.boardHtml === html) return;
+        const box = document.createElement('template');
+        box.innerHTML = html.trim();
+        const next = box.content.firstElementChild;
+        if (!next) return;
+        next.boardHtml = html;
+        const parts = (x) => Array.from(x.querySelectorAll('details'));
+        const stops = (x) => Array.from(x.querySelectorAll('summary, a'));
+        const before = parts(el);
+        const after = parts(next);
+        if (before.length === after.length) after.forEach((d, i) => { d.open = before[i].open; });
+        const at = stops(el).indexOf(document.activeElement);
+        el.replaceWith(next);
+        if (at >= 0 && stops(next)[at]) stops(next)[at].focus({ preventScroll: true });
+    }
+
     root.BoardCore = {
-        SCHEDULE_DAYS, ms, addDays, niceName, dateText, timeText, agoText, groups, nextEvent,
+        SCHEDULE_DAYS, ms, addDays, niceName, dateText, timeText, agoText, groups, nextEvent, homeSig, withProxies, swapCard, safeFace, initials,
         boardCard, scheduleHtml, newsCard, newsListHtml, sortNews, store, usherFeed, inboxHtml, bellHtml, setBell,
     };
 }(typeof window !== 'undefined' ? window : globalThis));
