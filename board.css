@@ -218,6 +218,8 @@
 }
 .bd-tag-no { background: var(--bd-no-soft); border-color: var(--bd-no); color: var(--bd-no); }
 .bd-tag-ok { background: var(--bd-ok-soft); border-color: var(--bd-ok); color: var(--bd-ok); }
+/* 1.21.1: filled, but not everyone has accepted */
+.bd-tag-wait { background: var(--bd-wait-soft); border-color: var(--bd-wait); color: var(--bd-wait); }
 
 /* 1.17.1: the line-up, highlighted at the top of the board: every post with who serves there. */
 .bd-roster {
@@ -402,11 +404,11 @@
 .bd-compose textarea { min-height: 110px; }
 .bd-news-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 
-/* Web app: the bell at the top right of the band. */
-.band { position: relative; }
-.band .band-bell { position: absolute; top: calc(env(safe-area-inset-top) + 10px); right: max(8px, calc((100% - 560px) / 2 + 8px)); color: var(--on-frame, #fff); }
-body.is-sub .band .band-bell { top: 50%; transform: translateY(-50%); margin-top: calc(env(safe-area-inset-top) / 2); }
-.band .band-bell .bd-bell-count { box-shadow: 0 0 0 2px var(--frame, #262224); }
-.band .band-bell[aria-current="page"] { background: rgba(255, 255, 255, .14); }
-.bd-page-head { margin: 0 0 4px; }
-.bd-page-head .back-link { padding-left: 0; padding-right: 0; }
+/* Android app: the bell at the right end of the member band, and in the leader's top bar. */
+.usher-band .usher-band-bell { margin-left: auto; color: inherit; }
+.usher-band .usher-band-bell .bd-bell-count { box-shadow: 0 0 0 2px var(--frame, #262224); }
+.topbar-meta .topbar-bell { width: var(--tap, 44px); height: var(--tap, 44px); color: inherit; }
+.topbar-meta .topbar-bell .bd-bell-count { box-shadow: 0 0 0 2px var(--color-surface, #fff); }
+.bd-pin-row { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 8px 0; }
+.bd-pin-row input { width: 22px; height: 22px; accent-color: var(--color-primary, #262224); }
+.bd-compose { display: grid; gap: 6px; margin-bottom: 20px; }

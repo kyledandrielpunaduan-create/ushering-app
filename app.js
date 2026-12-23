@@ -19,7 +19,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.21';
+    const APP_VERSION = 'web-1.21.1';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1351,6 +1351,8 @@
             events: docsOf(evSnap).map((e) => Object.assign(e, { id: Number(e.id) })),
             boards: new Map(docsOf(boardSnap).map((b) => [Number(b.id), b])),
             news: docsOf(newsSnap),
+            /* The services that exist; null when they could not be read. */
+            known: evSnap ? new Set(docsOf(evSnap).map((e) => Number(e.id))) : null,
         };
     }
 
@@ -1376,7 +1378,7 @@
         const chats = await unreadChatList(info);
         return B.usherFeed(bctx(info), {
             me: info.memberId, duties: src.duties, events: src.events, requests: src.requests ? Array.from(src.requests.values()) : [],
-            chats, news: src.news, answers: src.answers, calls,
+            chats, news: src.news, answers: src.answers, calls, known: src.known,
         }, inboxStore());
     }
 
@@ -1503,9 +1505,9 @@
         homeShared = B.homeSig(shared.events, info.memberId);
         const allEvents = new Map(events);
         for (const e of shared.events) if (!allEvents.has(e.id)) allEvents.set(e.id, e);
-        const feed = await memberFeed(info, { duties, events: allEvents, requests, answers, news: shared.news });
+        const feed = await memberFeed(info, { duties, events: allEvents, requests, answers, news: shared.news, known: shared.known });
         bellCount = inboxStore().unread(feed);
-        return { news: B.newsCard(c, shared.news), board: homeCard(info, shared.events, shared.boards, requests) };
+        return { news: B.newsCard(c, shared.news), board: homeCard(info, shared.events, shared.boards, requests), known: shared.known || null };
     }
 
     /* web-1.19: the AI helper. Shown only when the relay has it turned on. */
@@ -1579,7 +1581,7 @@
             const [{ duties, events }, shared, answers, requests] = await Promise.all([loadDuties(info), loadShared(), loadAnswers(info).catch(() => new Map()), loadProxies()]);
             const all = new Map(events);
             for (const e of shared.events) if (!all.has(e.id)) all.set(e.id, e);
-            const feed = await memberFeed(info, { duties, events: all, requests, answers, news: shared.news });
+            const feed = await memberFeed(info, { duties, events: all, requests, answers, news: shared.news, known: shared.known });
             const st = inboxStore();
             body = B.inboxHtml(bctx(info), feed, st);
             st.markAll(feed.map((i) => i.key));
@@ -1873,8 +1875,8 @@
                 <div class="home-news">${top.news}</div>
                 <div class="home-board">${top.board}</div>
                 <div class="home-duties">
-                ${proxyListHtml(info, requests, duties, people, replies)}
-                ${replier ? replier.callList(replies, duties, wantedProxy) : ''}
+                ${proxyListHtml(info, requests && B ? B.liveRequests(requests, top.known) : requests, duties, people, replies)}
+                ${replier ? replier.callList(replies, duties, wantedProxy, top.known) : ''}
                 <h2 class="section">${T('Your duties', 'Mga duty mo')}</h2>
                 ${upcoming.length ? `<ul class="duties">${upcoming.map((d) => dutyCard(d, events, today, answers, lead ? lead.key : '', requests, people, true, replies)).join('')}</ul>`
                     : `<p class="empty">${T('You have no upcoming duties. You’ll be told when your leader assigns you.', 'Wala ka pang darating na duty. Sasabihan ka kapag na-assign ka ng leader mo.')}</p>`}

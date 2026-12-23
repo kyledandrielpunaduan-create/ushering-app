@@ -80,6 +80,18 @@
 
     /* ------------------------------------------------------------- board */
 
+    /**
+     * 1.21.1: a person's answer on a board: 'Available' | 'Unavailable' | null. "Mark everyone as Available" and
+     * "Copy answers" of the leader app (by: 'list') only make people assignable: nobody said they can serve.
+     */
+    const answerOf = (v) => (!v || (v.s === 'Available' && v.by === 'list') ? null : v.s || null);
+
+    /** 1.21.1: only the requests of services that still exist. known = Set of event ids, null = not known. */
+    function liveRequests(requests, known) {
+        const all = requests ? Array.from(typeof requests.values === 'function' ? requests.values() : requests) : [];
+        return new Map(all.filter((r) => !known || known.has(Number(r.eventId))).map((r) => [String(r.id), r]));
+    }
+
     /** → { yes: [{id, name, me}], no: [...], none: [...] }, each sorted by name. */
     function groups(board, me) {
         const out = { yes: [], no: [], none: [] };
@@ -88,8 +100,9 @@
             if (!/^m\d+$/.test(key) || !v) continue;
             const id = Number(key.slice(1));
             const item = { id, name: niceName(v.n) || '?', me: !!me && id === Number(me), by: v.by || null };
-            if (v.s === 'Available') out.yes.push(item);
-            else if (v.s === 'Unavailable') out.no.push(item);
+            const s = answerOf(v);
+            if (s === 'Available') out.yes.push(item);
+            else if (s === 'Unavailable') out.no.push(item);
             else out.none.push(item);
         }
         const byName = (a, b) => (a.me !== b.me ? (a.me ? -1 : 1) : a.name.localeCompare(b.name));
@@ -162,9 +175,22 @@
         const filled = list.reduce((n, p) => n + p.people.length, 0);
         const need = list.reduce((n, p) => n + p.need, 0) || (o.required || 0);
         const short = Math.max(0, need - filled);
+        const has = !!(o.board && o.board.people);
+        /* The word of the person on that post. A leader's mark is not their own word: they still have to accept. */
+        const word = (r) => {
+            const v = has ? o.board.people['m' + Number(r.memberId)] : null;
+            const s = answerOf(v);
+            return s === 'Available' && v.by !== 'member' ? null : s;
+        };
+        const everyone = has ? list.flatMap((p) => p.people.map(word)) : [];
+        const no = everyone.filter((s) => s === 'Unavailable').length;
+        const wait = everyone.filter((s) => !s).length;
         const status = !known && !o.required ? ''
             : short ? `<span class="bd-tag bd-tag-no">${T(`${short} open`, `Kulang ${short}`)}</span>`
-                : (need ? `<span class="bd-tag bd-tag-ok">✓ ${T('Complete', 'Kumpleto')}</span>` : '');
+                /* 1.21.1: every place has a name, but "Complete" only when everyone there accepted. */
+                : no ? `<span class="bd-tag bd-tag-no">${T(`${no} to replace`, `${no} papalitan`)}</span>`
+                    : wait ? `<span class="bd-tag bd-tag-wait">${T(`${wait} no answer yet`, `${wait} wala pang sagot`)}</span>`
+                        : (need ? `<span class="bd-tag bd-tag-ok">✓ ${T('Complete', 'Kumpleto')}</span>` : '');
         const head = `<p class="bd-roster-head"><span class="bd-roster-title">${T('Line-up', 'Line-up')}</span>
             <span class="bd-roster-count">${filled}${need ? '/' + need : ''}</span>${status}</p>`;
         if (!list.length) return `<div class="bd-roster is-empty">${head}<p class="bd-none">${T('No one is assigned yet.', 'Wala pang naka-assign.')}</p></div>`;
@@ -174,10 +200,10 @@
             const names = p.people.map((r) => {
                 const me = ctx.me && Number(r.memberId) === Number(ctx.me);
                 /* 1.17.1: photo (or initials) and the person's own answer for this service. */
-                const entry = o.board && o.board.people ? o.board.people['m' + Number(r.memberId)] : null;
-                const ans = !o.board || !o.board.people ? null
-                    : entry && entry.s === 'Available' ? ['ok', '✓', T('Can serve', 'Puwede')]
-                        : entry && entry.s === 'Unavailable' ? ['no', '✕', T('Can’t serve', 'Hindi puwede')]
+                const said = word(r);
+                const ans = !has ? null
+                    : said === 'Available' ? ['ok', '✓', T('Can serve', 'Puwede')]
+                        : said === 'Unavailable' ? ['no', '✕', T('Can’t serve', 'Hindi puwede')]
                             : ['wait', '?', T('No answer yet', 'Wala pang sagot')];
                 const src = typeof ctx.face === 'function' ? safeFace(ctx.face(Number(r.memberId))) : '';
                 const face = src ? `<img class="bd-face" src="${ctx.esc(src)}" alt="">`
@@ -349,7 +375,7 @@
                 items.push({ key, at: st.firstSeen(key), icon: '🔁', title: T('Someone took your post', 'May pumalit sa post mo'), text: `${a.role || ''} · ${a.eventType || ''} · ${when}`, href: ctx.links.home });
             }
         }
-        for (const r of src.requests || []) {
+        for (const r of liveRequests(src.requests, src.known).values()) {
             if (!r || r.date !== ctx.today) continue;
             const mineReq = Number(r.memberId) === me;
             if (mineReq && (r.status === 'accepted' || r.status === 'done') && r.proxyName) {
@@ -363,7 +389,7 @@
         /* 1.21: someone declined a post before the service day. calls/ docs, see reply-core.js. */
         const posts = new Set((src.duties || []).filter((d) => d.status === 'Assigned' || d.status === 'Served').map((d) => Number(d.eventId)));
         for (const c of src.calls || []) {
-            if (!c || c.status !== 'open' || Number(c.memberId) === me || posts.has(Number(c.eventId)) || (c.willing && c.willing['m' + me])) continue;
+            if (!c || (src.known && !src.known.has(Number(c.eventId))) || c.status !== 'open' || Number(c.memberId) === me || posts.has(Number(c.eventId)) || (c.willing && c.willing['m' + me])) continue;
             items.push({ key: `call:${c.id}`, at: ms(c.at), icon: '🙋', title: T(`Who can take the place of ${niceName(c.memberName)}?`, `Sino ang puwedeng pumalit kay ${niceName(c.memberName)}?`), text: `${c.role || ''} · ${c.eventType || ''} · ${dateText(ctx, c.date)}`, href: ctx.links.proxy(c.id) });
         }
         for (const c of src.chats || []) {
@@ -459,6 +485,6 @@
 
     root.BoardCore = {
         SCHEDULE_DAYS, ms, addDays, niceName, dateText, timeText, agoText, groups, nextEvent, homeSig, withProxies, swapCard, safeFace, initials,
-        boardCard, scheduleHtml, newsCard, newsListHtml, sortNews, store, usherFeed, inboxHtml, bellHtml, setBell,
+        boardCard, scheduleHtml, newsCard, newsListHtml, sortNews, store, usherFeed, liveRequests, inboxHtml, bellHtml, setBell,
     };
 }(typeof window !== 'undefined' ? window : globalThis));
