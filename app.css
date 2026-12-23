@@ -219,6 +219,8 @@ body.is-sub .band::after { display: none; }
 #ask-left { font-weight: 700; }
 .ask-chips { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .ask-chips .button-secondary { max-width: 100%; }
+.ask-source { margin: 4px 0 0; color: var(--muted); font-size: .85rem; }
+.ask-more { display: block; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .ask-error { align-self: stretch; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 12px; }
 .messages-button + .messages-button { margin-top: 0; }
 .ask-screen { height: calc(100vh - 285px); height: calc(100dvh - 285px); }
