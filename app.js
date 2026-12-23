@@ -14,7 +14,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.15.1';
+    const APP_VERSION = 'web-1.16';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
