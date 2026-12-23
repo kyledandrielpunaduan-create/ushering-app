@@ -1,0 +1,186 @@
+/*
+ * web-1.18: the wide layout for a computer (index.html loads this file with
+ * media="(min-width: 1024px)", so a phone never applies it). Same colours, fonts and parts as
+ * app.css and board.css; only the arrangement changes: a menu on the left, the line-up drawn as
+ * the visitor's way from the door to the seats, chats beside the open chat, a calendar.
+ */
+.wide-only { display: block; }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+
+/* ---------------------------------------------------------- menu on the left */
+body.is-joined .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; }
+body.is-joined .band,
+body.is-joined.is-sub .band { position: sticky; top: 0; height: 100vh; display: flex; flex-flow: row wrap; align-content: flex-start; align-items: center; justify-content: flex-start; gap: 0 12px; padding: 28px 16px 20px; overflow-y: auto; text-align: left; }
+body.is-joined .band::after { display: none; }
+body.is-joined .band-heart,
+body.is-joined.is-sub .band-heart { width: 48px; margin: 0 0 0 10px; }
+body.is-joined .band-brand,
+body.is-joined.is-sub .band-brand { width: min-content; font-size: 1.3rem; line-height: 1.05; }
+body.is-joined .band .band-bell { display: none; }
+.rail { flex: 1 1 100%; margin-top: 28px; }
+body:not(.is-joined) .rail { display: none; }
+.rail a { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 4px; padding: 0 12px; border-radius: 12px; color: var(--on-frame-muted); font-weight: 600; text-decoration: none; }
+.rail svg { flex: none; }
+.rail a:hover { background: rgba(255, 255, 255, .1); color: var(--on-frame); }
+.rail a[aria-current="page"] { background: var(--pink); color: #262224; }
+.rail a:focus-visible { outline-color: var(--pink); }
+.rail-count { margin-left: auto; min-width: 24px; padding: 0 7px; border-radius: 12px; background: #d3101d; color: #fff; font-size: .85rem; font-weight: 700; line-height: 24px; text-align: center; }
+.rail-who { margin: 20px 10px 0; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .16); color: var(--on-frame); font-weight: 700; }
+
+/* --------------------------------------------------------------- page */
+body.is-joined .main { max-width: 1440px; padding: 32px 40px 48px; }
+.is-joined .main > .title, .home-head > .title, .chat-side > .title { font-size: 2.2rem; line-height: 1.15; }
+.is-joined .bd-page-head { display: none; }
+.is-joined .button-block { width: auto; }
+.button, .button-secondary, .button-ghost { white-space: nowrap; }
+a.button, .button-secondary { text-decoration: none; }
+.button-secondary:hover { border-color: var(--text); }
+.is-joined .main > .notice { max-width: 760px; }
+
+/* --------------------------------------------------------------- home */
+/* Rows: greeting, problem or offline note, board, duties beside question and announcement, answers, foot. */
+.home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(4, auto) 1fr auto auto; gap: 0 24px; align-items: start; }
+.home > * { grid-column: 1 / -1; min-width: 0; }
+.home > * + * { margin-top: 24px; }
+.home-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.home-head > .title, .home-head > .lang { margin: 0; }
+.home-head > .notice { flex: 1 1 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.home-head > .notice p { margin: 0; }
+.home-head > .notice .button { margin: 0; }
+.home-head > .messages-button { display: none; }
+.home > .notice, .home > .offline { grid-row: 2; margin-bottom: 0; }
+.home > .home-avail { grid-row: 6; }
+.home-board { grid-row: 3; }
+.home > .home-duties { grid-column: 1; grid-row: 4 / span 2; }
+.home > .home-ask { grid-column: 2; grid-row: 4; }
+.home > .home-news { grid-column: 2; grid-row: 5; }
+.home-duties > .section:first-child, .home-ask > .section { margin-top: 0; }
+.home-ask { padding: 24px; }
+.home-news:empty, .home-board:empty { display: none; }
+.home-news .bd-news-card { margin: 0; padding: 24px 24px 12px; border-left: 0; }
+.duty { padding: 20px 24px; }
+.duty-answer { margin: 14px 0 0; }
+.duty-answer .answer { display: block; margin: 0 0 10px; }
+.home > .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; grid-row: 7; margin: 24px 0 0; padding-top: 20px; border-top: 1px solid var(--border); }
+.foot .button-block { margin: 0; }
+.foot .version { margin: 0 0 0 auto; }
+.foot .install-box { margin: 0; }
+/* "Can you serve?" in the menu: the same screen, only the questions. */
+body:not(.view-answers) .home-avail { display: none; }
+.view-answers .home-news, .view-answers .home-board, .view-answers .home-duties, .view-answers .home-ask { display: none; }
+
+/* --------------------------------------------------- the board, on the page itself */
+.home-board .bd-card { margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.home-board .bd-kicker { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--ok); }
+.home-board .bd-title { font-size: 2.6rem; line-height: 1.1; }
+.home-board .bd-when { margin: 6px 0 20px; font-size: 1.25rem; }
+.home-board .bd-roster { margin: 0 0 24px; padding: 24px 28px 20px; border: 0; border-radius: 24px; }
+.home-board .bd-roster-head { gap: 12px; margin: 0 0 16px; }
+.home-board .bd-roster-title { font-size: 1.4rem; text-transform: none; letter-spacing: -.015em; }
+.home-board .bd-roster-count { font-size: 1.25rem; color: inherit; }
+.home-board .bd-tag { font-size: .9rem; padding: 3px 10px; }
+.home-board .bd-roster-legend { margin: 16px 0 0; font-size: .95rem; }
+.home-board .bd-slots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 20px; }
+.home-board .bd-slot { position: relative; display: block; padding: 56px 0 0; border: 0; }
+/* The way from the door to the seats: one stop for each post. */
+.home-board .bd-slot::before { content: ""; position: absolute; top: 15px; left: 0; right: -20px; height: 6px; background: var(--pink); }
+.home-board .bd-slot:first-child::before { border-radius: 3px 0 0 3px; }
+.home-board .bd-slot:last-child::before { right: 0; border-radius: 0 3px 3px 0; }
+.home-board .bd-slot::after { content: ""; position: absolute; top: 7px; left: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--surface); border: 5px solid var(--text); }
+.home-board .bd-slot.is-mine::after { top: 1px; width: 34px; height: 34px; border-width: 8px; background: var(--pink); }
+.home-board .bd-slot.is-mine .bd-slot-role::before { content: none; }
+.home-board .bd-slot-role { display: block; padding: 0 0 10px; font-family: var(--font-display); font-size: 1.15rem; }
+.home-board .bd-slot-names { display: grid; gap: 8px; }
+.home-board .bd-roster .bd-person { display: flex; gap: 12px; min-height: 64px; padding: 9px 14px 9px 10px; border-radius: 14px; border-width: 1px; font-size: 1rem; line-height: 1.2; }
+.home-board .bd-person-name { min-width: 0; overflow-wrap: anywhere; }
+.home-board .bd-ans { margin-left: auto; width: 24px; height: 24px; font-size: .85rem; }
+.home-board .bd-face { width: 44px; height: 44px; font-size: .95rem; }
+.home-board .bd-roster .bd-person.is-open { justify-content: center; padding: 9px 14px; border-width: 2px; }
+/* A small laptop: the answer sits on the photo, so the name keeps its room. */
+@media (max-width: 1279px) {
+    .home-board .bd-slots { gap: 14px; }
+    .home-board .bd-slot::before { right: -14px; }
+    .home-board .bd-slot-role { min-height: 58px; font-size: 1.05rem; }
+    .home-board .bd-roster { padding: 20px 20px 16px; }
+    .home-board .bd-roster .bd-person { position: relative; gap: 10px; padding: 9px 8px; }
+    .home-board .bd-face { flex: none; width: 38px; height: 38px; }
+    .home-board .bd-roster .bd-ans { position: absolute; left: 32px; bottom: 4px; width: 20px; height: 20px; margin: 0; }
+}
+/* More posts than fit in one row: plain cards that wrap, without the line. */
+.home-board .bd-slots:has(> :nth-child(6)) { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.home-board .bd-slots:has(> :nth-child(6)) .bd-slot { padding-top: 0; }
+.home-board .bd-slots:has(> :nth-child(6)) .bd-slot::before, .home-board .bd-slots:has(> :nth-child(6)) .bd-slot::after { content: none; }
+/* Who can serve: the three answers beside each other, names in view. */
+.home-board .bd-card { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px; }
+.home-board .bd-card > * { grid-column: 1 / -1; }
+.home-board .bd-card > .bd-group { grid-column: auto; padding: 8px 20px 12px; background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); }
+.home-board .bd-stats { gap: 20px; margin: 0; }
+.home-board .bd-stat { display: flex; align-items: baseline; gap: 10px; padding: 12px 20px; border-radius: var(--radius) var(--radius) 0 0; text-align: left; }
+.home-board .bd-stat-l { font-size: 1.05rem; }
+.home-board .bd-group > summary { min-height: 36px; font-size: .95rem; color: var(--muted); }
+.home-board .bd-name { font-size: 1rem; }
+.home-board .bd-actions { margin-top: 16px; }
+
+/* ------------------------------------------------------- can you serve? */
+/* The menu link opens the page at its top. */
+#availability { scroll-margin-top: 100vh; }
+.home-avail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr); gap: 24px 32px; align-items: start; }
+.home-avail > :only-child, .home-avail > .notice, .home-avail > .section { grid-column: 1 / -1; }
+.home-avail .section { margin: 0 0 8px; font-size: 1.4rem; }
+.avail-item { padding: 20px 24px; }
+.reasons .radio-row input { flex: none; margin: 0; }
+.avail-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 14px; }
+.avail-actions .button-block { margin-top: 0; }
+.avail-cant[open] { flex: 1 1 100%; }
+.avail-cant > summary { width: fit-content !important; }
+.reasons { display: flex; flex-wrap: wrap; gap: 8px; }
+.reasons legend { float: left; width: 100%; }
+.reasons .radio-row { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0 !important; padding: 0 16px 0 12px; }
+.away-add { margin-top: 12px; padding: 20px 24px; }
+.away-add[data-auto] > summary { display: none; }
+.away-add input[type="date"] { max-width: 220px; }
+.cal { margin-bottom: 18px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-family: var(--font-display); font-size: 1.15rem; }
+.cal-nav { width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-wd { padding: 6px 0; text-align: center; font-size: .88rem; font-weight: 600; color: var(--muted); }
+.cal-day { min-height: 44px; padding: 0; border: 2px solid transparent; border-radius: 12px; background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.cal-day:hover:not(:disabled), .cal-nav:hover:not(:disabled) { border-color: var(--text); }
+.cal-day.is-today { background: var(--surface-2); }
+.cal-day.is-on { background: var(--primary); color: var(--on-primary); }
+
+/* ------------------------------------------------------------- schedule */
+.is-joined .bd-schedule { margin-top: 20px; }
+.is-joined .bd-day { display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 0 28px; margin: 0 0 14px; padding: 18px 24px; }
+.is-joined .bd-day > * { grid-column: 1; }
+.is-joined .bd-day-when { font-size: 1rem; }
+.is-joined .bd-day-title { font-size: 1.3rem; }
+.is-joined .bd-day .bd-counts { flex-direction: column; gap: 2px; font-size: .95rem; }
+.is-joined .bd-day > .bd-roster { grid-column: 2; grid-row: 1 / span 3; margin: 0; padding: 12px 16px; border: 0; }
+.is-joined .bd-day .bd-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 16px; }
+.is-joined .bd-day .bd-slot { display: block; padding: 0; border: 0; }
+.is-joined .bd-day .bd-slot-role { display: block; padding: 0 0 6px; }
+.is-joined .bd-day .bd-slot-names { flex-direction: column; align-items: flex-start; }
+
+/* ------------------------------------- announcements and notifications */
+.is-joined .bd-news, .is-joined .bd-inbox { max-width: 760px; margin-top: 12px; }
+.bd-inbox-item a:hover { background: var(--surface-2); border-radius: 12px; }
+
+/* ------------------------------------------------------------- messages */
+.chat-two { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 24px; height: calc(100vh - 80px); min-height: 480px; }
+.chat-side { min-height: 0; overflow-y: auto; padding: 3px; }
+.chat-side > .title { margin-top: 0; }
+.chat-side .button-block { width: 100%; }
+.chat-new { margin: 0 0 14px; }
+.chat-new #chat-people { max-height: 40vh; overflow-y: auto; }
+.chat-row { border-color: transparent; background: none; border-radius: 14px; }
+.chat-row:hover { background: var(--surface-2); }
+.chat-row[aria-current="page"] { background: var(--pink-soft); border-color: var(--pink); }
+.chat-main { display: flex; flex-direction: column; min-height: 0; padding: 20px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.chat-pick { margin: auto; }
+.chat-main .chat-head { flex-wrap: wrap; gap: 4px 8px; padding-bottom: 14px; margin: 0; border-bottom: 1px solid var(--border); }
+.chat-main .chat-head .back-link { display: none; }
+.chat-main .chat-about { flex: 1 1 100%; margin: 0; color: var(--muted); }
+.chat-main .chat-screen { flex: 1; height: auto; min-height: 0; padding-top: 12px; }
+.chat-main .chat-msg { max-width: min(75%, 600px); }
+.chat-main .chat-msg:not(.is-mine) { background: var(--surface-2); }
