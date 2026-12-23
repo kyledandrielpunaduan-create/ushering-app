@@ -4,12 +4,13 @@
  *  - shows a notification for every push (Web Push through FCM) from the leader's phone or
  *    the relay (chat messages, a leader changing your answer); tapping it opens that screen.
  */
-const CACHE = 'ushering-web-10';
+const CACHE = 'ushering-web-12';
 const FILES = [
-    './', 'index.html', 'app.css', 'app.js', 'config.js', 'manifest.webmanifest',
+    './', 'index.html', 'app.css', 'board.css', 'app.js', 'board.js', 'config.js', 'manifest.webmanifest',
     'logo-heart.png', 'icon-180.png', 'icon-192.png', 'icon-512.png',
     'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js',
     'vendor/firebase-firestore-compat.js', 'vendor/firebase-messaging-compat.js',
+    'fonts/bricolage-grotesque.woff2', 'fonts/figtree.woff2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -56,6 +57,8 @@ function hashFor(route) {
     const p = /^usher\/home\?proxy=([0-9]{1,20})$/.exec(String(route || ''));
     if (p) return '#proxy=' + p[1];
     if (route === 'usher/chats') return '#chats';
+    /* web-1.17: an announcement opens the announcements. */
+    if (route === 'usher/news') return '#news';
     return '';
 }
 

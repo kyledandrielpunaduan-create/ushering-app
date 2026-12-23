@@ -14,7 +14,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.15.1';
+    const APP_VERSION = 'web-1.17';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -492,6 +492,7 @@
             status, reason: status === 'Unavailable' ? reason : null, by: 'member', fromAway: null, at: ts(),
         }));
         if (!online) return { kind: 'ok', text: T('Saved on this phone. It will be sent when you are online.', 'Na-save sa phone na ito. Ipapadala ito kapag may internet ka na.') };
+        await markMine(info, [eventId], status);
         const sent = await callRelay('availability', avId(eventId, info.memberId));
         return { kind: 'ok', text: sent.ok ? T('Sent to your leaders.', 'Naipadala na sa mga leader mo.') : T('Saved. Your leaders will see it in their app.', 'Na-save. Makikita ito ng mga leader mo sa app nila.') };
     }
@@ -513,6 +514,7 @@
         const locked = new Set();
         mine.forEach((d) => { const v = d.data(); if (v.by === 'leader') locked.add(Number(v.eventId)); });
         const batch = db.batch();
+        const marked = [];
         batch.set(awayRef, { memberId: info.memberId, memberName: info.name || '', from, to, reason, at: ts() });
         evSnap.forEach((d) => {
             const v = d.data();
@@ -522,9 +524,11 @@
                 eventId, memberId: info.memberId, memberName: info.name || '', date: v.date, eventType: v.type || '',
                 status: 'Unavailable', reason, by: 'member', fromAway: awayRef.id, at: ts(),
             });
+            marked.push(eventId);
         });
         const online = await commit(batch.commit());
         if (!online) return { kind: 'ok', text: T('Saved on this phone. It will be sent when you are online.', 'Na-save sa phone na ito. Ipapadala ito kapag may internet ka na.') };
+        await markMine(info, marked, 'Unavailable');
         const sent = await callRelay('away', awayRef.id);
         return { kind: 'ok', text: sent.ok ? T('Sent to your leaders.', 'Naipadala na sa mga leader mo.') : T('Saved. Your leaders will see it in their app.', 'Na-save. Makikita ito ng mga leader mo sa app nila.') };
     }
@@ -536,9 +540,11 @@
         if (!away.exists || Number(away.data().memberId) !== Number(info.memberId)) throw new Error(T('Not found. Tap Refresh.', 'Hindi makita. Pindutin ang I-refresh.'));
         const mine = await getQuiet(db.collection('availability').where('memberId', '==', info.memberId));
         const batch = db.batch();
-        mine.forEach((d) => { const v = d.data(); if (v.fromAway === id && v.by === 'member') batch.delete(d.ref); });
+        const cleared = [];
+        mine.forEach((d) => { const v = d.data(); if (v.fromAway === id && v.by === 'member') { batch.delete(d.ref); cleared.push(Number(v.eventId)); } });
         batch.delete(away.ref);
         const online = await commit(batch.commit());
+        if (online) await markMine(info, cleared, null);
         return { kind: 'ok', text: online ? T('Removed.', 'Naalis na.') : T('Removed on this phone. It will be sent when you are online.', 'Naalis sa phone na ito. Ipapadala ito kapag may internet ka na.') };
     }
 
@@ -1173,6 +1179,176 @@
 
     /* ---------------------------------------------------------------- install and updates */
 
+
+    /* ---------------------------------------------------------------- live board (web-1.17) */
+
+    /*
+     * Same as the Android app (online-board.js, with the shared board.js): the live board of the next
+     * service (names and answers, no reasons), the schedule of the next 4 weeks, the leaders'
+     * announcements and the notification bell. board/{eventId} is published by the leader's phone;
+     * this phone changes only the member's own entry, right after an answer.
+     */
+    const B = window.BoardCore;
+    const NEWS_MAX = 30;
+    const inboxStore = () => B.store(localStorage, 'usher-web-inbox');
+    let bellCount = 0;
+    function bctx(info) {
+        return {
+            T, esc, today: todayIso(), me: info ? Number(info.memberId) : 0,
+            links: { schedule: '#schedule', news: '#news', inbox: '#inbox', home: '#', proxy: (id) => '#proxy=' + id, chat: (k) => '#chat=' + k },
+        };
+    }
+    const docsOf = (snap) => {
+        const out = [];
+        if (snap) snap.forEach((d) => out.push(Object.assign({ id: d.id }, d.data())));
+        return out;
+    };
+
+    /** After an answer: the member's own entry on each service's board. Best effort. */
+    async function markMine(info, eventIds, status) {
+        if (!B || !eventIds || !eventIds.length) return;
+        const { db } = ensureFirebase();
+        const key = 'm' + Number(info.memberId);
+        await Promise.all(eventIds.slice(0, 40).map(async (eventId) => {
+            try {
+                const ref = db.doc('board/' + Number(eventId));
+                const snap = await withTimeout(ref.get(), 8000);
+                if (!snap.exists) return;
+                const old = (snap.data().people || {})[key];
+                if (old && old.by === 'leader') return;
+                const n = String((old && old.n) || info.name || 'Member').slice(0, 80);
+                await withTimeout(ref.update({ ['people.' + key]: status ? { n, s: status, by: 'member' } : { n, s: null, by: null } }), 8000);
+            } catch (error) {
+                /* Older rules or no board yet: the leader's phone puts the answer there when it publishes. */
+                console.warn(error);
+            }
+        }));
+    }
+
+    /** Coming services, their boards and the announcements. Older rules: no board, no announcements. */
+    async function loadShared() {
+        const { db } = ensureFirebase();
+        const today = todayIso();
+        const [evSnap, boardSnap, newsSnap] = await Promise.all([
+            getQuiet(db.collection('events').where('date', '>=', today).where('date', '<=', addDays(today, B.SCHEDULE_DAYS)).orderBy('date').limit(40)).catch(() => null),
+            getQuiet(db.collection('board').where('date', '>=', today).limit(40)).catch(() => null),
+            getQuiet(db.collection('announcements').orderBy('at', 'desc').limit(NEWS_MAX)).catch(() => null),
+        ]);
+        return {
+            events: docsOf(evSnap).map((e) => Object.assign(e, { id: Number(e.id) })),
+            boards: new Map(docsOf(boardSnap).map((b) => [Number(b.id), b])),
+            news: docsOf(newsSnap),
+        };
+    }
+
+    async function unreadChatList(info) {
+        const key = myKey(info);
+        try {
+            const chats = (await loadChats(key)).filter((c) => unreadOf(c, key));
+            if (!chats.length) return [];
+            const people = await loadDirectory();
+            return chats.map((c) => {
+                const other = c.members.find((k) => k !== key) || '';
+                const p = people.find((x) => x.key === other);
+                return { id: c.id, other, unread: true, name: niceName((p && p.name) || (c.names && c.names[other]) || 'Member'), text: c.last && c.last.text, at: c.last && c.last.at };
+            });
+        } catch (_) {
+            return [];
+        }
+    }
+
+    /** src = { duties, events (Map), requests (Map), answers (Map), news } */
+    async function memberFeed(info, src) {
+        const chats = await unreadChatList(info);
+        return B.usherFeed(bctx(info), {
+            me: info.memberId, duties: src.duties, events: src.events, requests: src.requests ? Array.from(src.requests.values()) : [],
+            chats, news: src.news, answers: src.answers,
+        }, inboxStore());
+    }
+
+    /** The bell in the band, when joined. */
+    function placeBell() {
+        const band = document.querySelector('.band');
+        if (!band || !B) return;
+        let bell = band.querySelector('.bd-bell');
+        if (!load()) { if (bell) bell.remove(); return; }
+        if (!bell) {
+            band.insertAdjacentHTML('beforeend', B.bellHtml(bctx(load()), bellCount, 'band-bell'));
+            bell = band.querySelector('.bd-bell');
+        }
+        B.setBell(document, bctx(load()), bellCount);
+        if (screen === 'inbox') bell.setAttribute('aria-current', 'page'); else bell.removeAttribute('aria-current');
+    }
+
+    /** Home screen parts: the newest announcement and the live board; also counts the bell. */
+    async function boardTop(info, duties, events, requests, answers) {
+        if (!B) return '';
+        let shared = { events: [], boards: new Map(), news: [] };
+        try { shared = await loadShared(); } catch (error) { console.warn(error); }
+        const c = bctx(info);
+        const next = B.nextEvent(shared.events, c.today);
+        const allEvents = new Map(events);
+        for (const e of shared.events) if (!allEvents.has(e.id)) allEvents.set(e.id, e);
+        const feed = await memberFeed(info, { duties, events: allEvents, requests, answers, news: shared.news });
+        bellCount = inboxStore().unread(feed);
+        const action = `<div class="bd-actions"><a class="button-secondary" href="#schedule">${T('Full schedule (4 weeks)', 'Buong schedule (4 linggo)')}</a></div>`;
+        return B.newsCard(c, shared.news) + B.boardCard(c, next, next ? shared.boards.get(next.id) : null, { action });
+    }
+
+    function subHead(title) {
+        return `<p class="bd-page-head"><a class="button-ghost back-link" href="#">← ${T('Back to my duties', 'Bumalik sa mga duty ko')}</a></p>
+            <h1 class="title">${esc(title)}</h1>`;
+    }
+
+    async function scheduleScreen(info) {
+        stopLive();
+        render(subHead(T('Schedule', 'Schedule')) + '<p class="loading">…</p>');
+        let body;
+        try {
+            await withTimeout(ensureFirebase().ready, NET_MS);
+            const shared = await loadShared();
+            body = `<p class="help">${T('Every service of the next 4 weeks, who serves where, and how many can serve.', 'Lahat ng service sa susunod na 4 na linggo, kung sino ang naka-assign, at ilan ang puwede.')}</p>`
+                + B.scheduleHtml(bctx(info), shared.events, shared.boards);
+        } catch (error) {
+            body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
+        }
+        if (screen === 'schedule') render(subHead(T('Schedule', 'Schedule')) + body);
+    }
+
+    async function newsScreen(info) {
+        stopLive();
+        render(subHead(T('Announcements', 'Mga anunsyo')) + '<p class="loading">…</p>');
+        let body;
+        try {
+            await withTimeout(ensureFirebase().ready, NET_MS);
+            const shared = await loadShared();
+            body = B.newsListHtml(bctx(info), shared.news);
+        } catch (error) {
+            body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
+        }
+        if (screen === 'news') render(subHead(T('Announcements', 'Mga anunsyo')) + body);
+    }
+
+    async function inboxScreen(info) {
+        stopLive();
+        render(subHead(T('Notifications', 'Mga abiso')) + '<p class="loading">…</p>');
+        let body;
+        try {
+            await withTimeout(ensureFirebase().ready, NET_MS);
+            const [{ duties, events }, shared, answers, requests] = await Promise.all([loadDuties(info), loadShared(), loadAnswers(info).catch(() => new Map()), loadProxies()]);
+            const all = new Map(events);
+            for (const e of shared.events) if (!all.has(e.id)) all.set(e.id, e);
+            const feed = await memberFeed(info, { duties, events: all, requests, answers, news: shared.news });
+            const st = inboxStore();
+            body = B.inboxHtml(bctx(info), feed, st);
+            st.markAll(feed.map((i) => i.key));
+            bellCount = 0;
+        } catch (error) {
+            body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
+        }
+        if (screen === 'inbox') render(subHead(T('Notifications', 'Mga abiso')) + body);
+    }
+
     /*
      * Chrome or Edge on a computer (and Android Chrome) can install the web app: it gets its own
      * icon and window, keeps the same sign-in (same browser storage), and loads the newest files
@@ -1197,6 +1373,7 @@
         document.body.classList.toggle('is-sub', screen !== 'home' || !load());
         document.documentElement.lang = lang() === 'tl' ? 'tl' : 'en';
         main.innerHTML = html;
+        placeBell();
         const first = main.querySelector('[autofocus]');
         if (first && !isIos()) first.focus();
     }
@@ -1369,6 +1546,8 @@
             const dutiesJob = loadDuties(info);
             const [{ duties, events, fromCache }, avail, messages, answers, people, requests] = await Promise.all([dutiesJob, dutiesJob.then((x) => availabilityHtml(info, x.duties)), messagesButton(info),
                 loadAnswers(info).catch(() => new Map()), loadDirectory(), loadProxies()]);
+            /* web-1.17: the newest announcement and the live board of the next service. */
+            const top = await boardTop(info, duties, events, requests, answers).catch((e) => { console.warn(e); return ''; });
             shown = dutySig(duties) + '\n\n' + requestSig(requests);
             if (requests) startWatch(info);
             const lead = people.find((p) => p.kind === 'leader');
@@ -1380,6 +1559,7 @@
             const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
             body = `
                 ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
+                ${top}
                 ${proxyListHtml(info, requests, duties, people)}
                 <h2 class="section">${T('Your duties', 'Mga duty mo')}</h2>
                 ${upcoming.length ? `<ul class="duties">${upcoming.map((d) => dutyCard(d, events, today, answers, lead ? lead.key : '', requests, people)).join('')}</ul>`
@@ -1440,6 +1620,7 @@
     function screenFromHash() {
         const h = location.hash || '';
         if (h === '#chats') return 'chats';
+        if (h === '#schedule' || h === '#news' || h === '#inbox') return h.slice(1);
         const c = /^#chat=([ml][A-Za-z0-9]{1,40})$/.exec(h);
         return c ? 'chat:' + c[1] : 'home';
     }
@@ -1450,6 +1631,9 @@
         if (link) openedLink(link[1]);
         screen = info ? screenFromHash() : 'home';
         if (info && screen === 'chats') return chatsScreen(info);
+        if (info && B && screen === 'schedule') return scheduleScreen(info);
+        if (info && B && screen === 'news') return newsScreen(info);
+        if (info && B && screen === 'inbox') return inboxScreen(info);
         if (info && screen.startsWith('chat:')) return chatScreen(info, screen.slice(5));
         if (info) return homeScreen(info);
         stopLive();
@@ -1689,7 +1873,7 @@
 
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible' || !load() || busy) return;
-        if (screen === 'home' && !main.querySelector('details[open]')) homeScreen(load());
+        if (screen === 'home' && !main.querySelector('details[open]:not(.bd-group)')) homeScreen(load());
         else if (screen === 'chats') chatsScreen(load());
         else if (screen.startsWith('chat:') && live.chatId) {
             const last = main.querySelector('#chat-log .chat-msg:last-child');
@@ -1716,7 +1900,7 @@
     window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         installPrompt = e;
-        if (screen === 'home' && load() && !main.querySelector('.install-box') && !main.querySelector('details[open]')) homeScreen(load());
+        if (screen === 'home' && load() && !main.querySelector('.install-box') && !main.querySelector('details[open]:not(.bd-group)')) homeScreen(load());
     });
     window.addEventListener('appinstalled', () => {
         installPrompt = null;
