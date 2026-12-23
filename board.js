@@ -360,6 +360,12 @@
                 items.push({ key: `pxtook:${r.id}`, at: ms(r.at), icon: '🤝', title: T('You’re the replacement', 'Ikaw ang kapalit'), text: `${r.role || ''} · ${r.eventType || ''} · ${timeText(r.start)}`, href: ctx.links.home });
             }
         }
+        /* 1.21: someone declined a post before the service day. calls/ docs, see reply-core.js. */
+        const posts = new Set((src.duties || []).filter((d) => d.status === 'Assigned' || d.status === 'Served').map((d) => Number(d.eventId)));
+        for (const c of src.calls || []) {
+            if (!c || c.status !== 'open' || Number(c.memberId) === me || posts.has(Number(c.eventId)) || (c.willing && c.willing['m' + me])) continue;
+            items.push({ key: `call:${c.id}`, at: ms(c.at), icon: '🙋', title: T(`Who can take the place of ${niceName(c.memberName)}?`, `Sino ang puwedeng pumalit kay ${niceName(c.memberName)}?`), text: `${c.role || ''} · ${c.eventType || ''} · ${dateText(ctx, c.date)}`, href: ctx.links.proxy(c.id) });
+        }
         for (const c of src.chats || []) {
             if (!c.unread) continue;
             items.push({ key: `chat:${c.id}:${ms(c.at)}`, at: ms(c.at), icon: '💬', title: T('Message from ', 'Message mula kay ') + (c.name || ''), text: String(c.text || '').slice(0, 120), href: ctx.links.chat(c.other) });

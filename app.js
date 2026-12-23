@@ -19,7 +19,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.20.1';
+    const APP_VERSION = 'web-1.21';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -302,6 +302,13 @@
 
     /** Asks the relay (Cloudflare Worker) to send a notification. Never throws: → { ok, ... } */
     async function callRelay(type, id, extra) {
+        /* web-1.21: a message to many phones goes in parts (the relay's free plan has a limit for each call). */
+        const first = await callRelayOnce(type, id, extra);
+        let sent = first;
+        for (let n = 0; sent.ok && sent.next && n < 10; n += 1) sent = await callRelayOnce(type, id, Object.assign({}, extra, { part: sent.next }));
+        return first;
+    }
+    async function callRelayOnce(type, id, extra) {
         try {
             const { auth } = ensureFirebase();
             const url = await relayAddress();
@@ -394,7 +401,7 @@
         return map;
     }
 
-    async function availabilityHtml(info, duties) {
+    async function availabilityHtml(info, duties, replies) {
         try {
             const { db } = ensureFirebase();
             const today = todayIso();
@@ -416,7 +423,10 @@
             awaySnap.forEach((d) => { const v = d.data(); if (v.to >= today) aways.push(Object.assign({ id: d.id }, v)); });
             aways.sort((a, b) => a.from.localeCompare(b.from));
 
-            unanswered = events.filter((e) => !answers.has(e.id)).length;
+            /* web-1.21: with a post there, the answer is given once, on the duty card (reply.js). */
+            const onDuty = (e) => (replier ? replier.answeredOnDuty((duties || []).find((d) => Number(d.eventId) === e.id && d.status === 'Assigned'), replies) : '');
+            const told = (e) => { const d = replies && (duties || []).find((x) => Number(x.eventId) === e.id && x.status === 'Assigned'); return !!d && replies.replies.has(String(d.id)); };
+            unanswered = events.filter((e) => !answers.has(e.id) && !told(e)).length;
 
             const card = (e) => {
                 const a = answers.get(e.id);
@@ -435,6 +445,7 @@
                 const duty = (duties || []).find((d) => Number(d.eventId) === e.id && d.status === 'Assigned');
                 const proxyBox = duty && late && inWindow(e.date, e.start) ? `<div class="notice notice-warn proxy"><p>${T('It’s already the service day and you have a post. If you back out now, find your own replacement.', 'Araw na ng service at may post ka. Kung magba-back out ka ngayon, ikaw na ang maghahanap ng kapalit.')}</p>
                     <button type="button" class="button-secondary button-block" data-act="proxy-go" data-id="${esc(duty.id)}">${T('Go to Find a replacement', 'Pumunta sa Hanap ng kapalit')}</button></div>` : '';
+                const there = onDuty(e);
                 const answerLine = state === 'yes'
                     ? `<p class="answer is-yes">✓ ${T('Your answer: I can serve', 'Sagot mo: Makakapag-serve ako')}</p>`
                     : (state === 'no' ? `<p class="answer is-no">✕ ${T('Your answer: I can’t serve', 'Sagot mo: Hindi ako makakapag-serve')}${a.reason ? ' · ' + esc(reasonLabel(a.reason)) : ''}</p>` : '');
@@ -443,8 +454,8 @@
                     <p class="duty-date">${esc(dayText(e.date))}</p>
                     <h3 class="duty-title">${esc(e.type || 'Service')} ${pill}</h3>
                     <p class="duty-when">${esc(when)}</p>
-                    ${locked && a && a.status === 'Unavailable' && a.reason ? `<p class="avail-reason">${T('Reason:', 'Dahilan:')} ${esc(reasonLabel(a.reason))}</p>` : ''}
-                    ${locked ? `<p class="avail-lock">${T('Set by your leader. Talk to your leader if this needs to change.', 'Ang leader mo ang nag-set nito. Kausapin ang leader mo kung kailangang baguhin.')}</p>` : `
+                    ${there || (locked && a && a.status === 'Unavailable' && a.reason ? `<p class="avail-reason">${T('Reason:', 'Dahilan:')} ${esc(reasonLabel(a.reason))}</p>` : '')}
+                    ${there ? '' : locked ? `<p class="avail-lock">${T('Set by your leader. Talk to your leader if this needs to change.', 'Ang leader mo ang nag-set nito. Kausapin ang leader mo kung kailangang baguhin.')}</p>` : `
                     ${answerLine}
                     ${deadlineLine}
                     ${state === 'no' ? proxyBox : ''}
@@ -685,7 +696,7 @@
     }
 
     /** Other members' requests, and the ones this member accepted. */
-    function proxyListHtml(info, requests, duties, people) {
+    function proxyListHtml(info, requests, duties, people, replies) {
         if (!requests) return '';
         const me = Number(info.memberId);
         const busyIn = new Set(duties.filter((d) => d.status === 'Assigned' || d.status === 'Served').map((d) => Number(d.eventId)));
@@ -708,7 +719,9 @@
                 cards.push(`<li class="card duty" id="proxy-${esc(r.id)}">${title}${said}<p>${T('This one is settled already. Thank you for checking!', 'Ayos na ito, may kapalit na o hindi na kailangan. Salamat sa pagtingin!')}</p></li>`);
             }
         }
-        const gone = wantedProxy && !requests.has(wantedProxy) ? `<p class="help">${T('That request is over.', 'Tapos na ang request na iyon.')}</p>` : '';
+        /* web-1.21: the same link also opens a call before the service day, or my own duty (reply.js). */
+        const elsewhere = duties.some((d) => String(d.id) === String(wantedProxy)) || (replies && replies.calls.has(String(wantedProxy)));
+        const gone = wantedProxy && !elsewhere && !requests.has(wantedProxy) ? `<p class="help">${T('That request is over.', 'Tapos na ang request na iyon.')}</p>` : '';
         return cards.length || gone ? `<h2 class="section">${T('Replacement needed', 'Kailangan ng kapalit')}</h2>${gone}${cards.length ? `<ul class="duties">${cards.join('')}</ul>` : ''}` : '';
     }
 
@@ -1359,10 +1372,11 @@
 
     /** src = { duties, events (Map), requests (Map), answers (Map), news } */
     async function memberFeed(info, src) {
+        const calls = replier ? await replier.feedCalls() : [];
         const chats = await unreadChatList(info);
         return B.usherFeed(bctx(info), {
             me: info.memberId, duties: src.duties, events: src.events, requests: src.requests ? Array.from(src.requests.values()) : [],
-            chats, news: src.news, answers: src.answers,
+            chats, news: src.news, answers: src.answers, calls,
         }, inboxStore());
     }
 
@@ -1643,7 +1657,7 @@
             <p class="help">${T('Joining needs the internet. After that your duties also show offline.', 'Kailangan ng internet para sumali. Pagkatapos, makikita mo ang mga duty mo kahit offline.')}</p>`);
     }
 
-    function dutyCard(a, events, today, answers, leaderKey, requests, people, coming) {
+    function dutyCard(a, events, today, answers, leaderKey, requests, people, coming, replies) {
         const ev = events.get(a.eventId);
         const cancelled = a.eventStatus === 'Cancelled' || (ev && ev.status === 'Cancelled');
         const team = ev && Array.isArray(ev.roster) ? ev.roster.filter((r) => r.memberId !== a.memberId) : [];
@@ -1655,7 +1669,11 @@
         /* 1.11 (review N1): assigned, but the usher said they can't come. */
         const answer = answers && answers.get(Number(a.eventId));
         /* web-1.14: on the service day the member finds their own replacement, right here. */
-        const proxy = !cancelled && requests !== undefined ? proxyBoxHtml(a, requests, { people, leaderKey, inEvent: new Set((ev && Array.isArray(ev.roster) ? ev.roster : []).map((x) => Number(x.memberId))) }) : '';
+        const inEvent = new Set((ev && Array.isArray(ev.roster) ? ev.roster : []).map((x) => Number(x.memberId)));
+        /* web-1.21: before that day they accept or decline it (reply.js). */
+        const reply = replier && !cancelled && requests !== undefined ? replier.dutyBox(a, replies, answers,
+            people.filter((p) => p.kind !== 'leader' && Number(p.key.slice(1)) !== Number(a.memberId) && !inEvent.has(Number(p.key.slice(1))))) : '';
+        const proxy = reply || (!cancelled && requests !== undefined ? proxyBoxHtml(a, requests, { people, leaderKey, inEvent }) : '');
         const conflict = !proxy && !cancelled && a.status === 'Assigned' && answer && answer.status === 'Unavailable';
         return `
             <li class="card duty${cancelled ? ' is-cancelled' : ''}${a.date === today ? ' is-today' : ''}${conflict ? ' has-conflict' : ''}">
@@ -1678,7 +1696,7 @@
      * confirmed. The listener covers my duties and today's requests; the page is drawn again only
      * when they differ from what it shows, and never while something is being typed or sent.
      */
-    const watch = { key: '', unsubs: [], duties: null, requests: null, events: null, boards: null, shown: '', tried: '', timer: null };
+    const watch = { key: '', unsubs: [], duties: null, requests: null, replies: null, calls: null, events: null, boards: null, shown: '', tried: '', timer: null };
     /* web-1.17.1: what the duty cards and questions take from the services ('' = not heard yet). */
     let homeShared = '';
     const sharedSig = () => (watch.events && B ? B.homeSig(watch.events, load().memberId) : '');
@@ -1709,10 +1727,10 @@
     function stopWatch() {
         watch.unsubs.forEach((off) => { try { off(); } catch (_) { /* gone */ } });
         clearTimeout(watch.timer);
-        Object.assign(watch, { key: '', unsubs: [], duties: null, requests: null, events: null, boards: null, timer: null });
+        Object.assign(watch, { key: '', unsubs: [], duties: null, requests: null, replies: null, calls: null, events: null, boards: null, timer: null });
     }
 
-    function startWatch(info) {
+    function startWatch(info, withReplies) {
         const key = info.uid + '|' + todayIso();
         if (watch.key === key) return;
         stopWatch();
@@ -1739,7 +1757,8 @@
             listen(db.collection('proxies').where('date', '==', today), 'requests'),
             follow(db.collection('events').where('date', '>=', today).where('date', '<=', addDays(today, B ? B.SCHEDULE_DAYS : 28)).orderBy('date').limit(40), 'events'),
             follow(db.collection('board').where('date', '>=', today).limit(40), 'boards'),
-        ];
+        ].concat(withReplies ? [listen(replier.mineQuery(db), 'replies'), listen(replier.callsQuery(db), 'calls')] : []);
+        watch.withReplies = withReplies;
     }
 
     const isTyping = () => Array.from(main.querySelectorAll('input, textarea, select')).some((el) => el === document.activeElement
@@ -1748,13 +1767,13 @@
     function checkHome() {
         clearTimeout(watch.timer);
         watch.timer = null;
-        if (screen !== 'home' || !load() || !watch.duties || !watch.requests) return;
+        if (screen !== 'home' || !load() || !watch.duties || !watch.requests || (watch.withReplies && (!watch.replies || !watch.calls))) return;
         /* The board has no fields to type in: drawn at once, unless the whole page is loading. */
         if (!homeLoading) redrawBoard(load());
         const shared = sharedSig();
-        const now = dutySig(watch.duties) + '\n\n' + requestSig(new Map(watch.requests.map((r) => [r.id, r]))) + '\n\n' + shared;
+        const now = dutySig(watch.duties) + '\n\n' + requestSig(new Map(watch.requests.map((r) => [r.id, r]))) + (watch.withReplies ? '\n\n' + replier.sig(watch.replies, watch.calls) : '') + '\n\n' + shared;
         if (now === watch.shown + '\n\n' + (shared ? homeShared : '') || now === watch.tried) return;
-        if (busy || homeLoading || isTyping()) {
+        if (busy || homeLoading || isTyping() || (replier && replier.busy())) {
             watch.timer = setTimeout(checkHome, 1500);
             return;
         }
@@ -1772,6 +1791,34 @@
         titles().forEach((d) => { if (open.includes(d.querySelector('summary').textContent)) d.open = true; });
         window.scrollTo(0, y);
     }
+
+    /* web-1.21: accept or decline a post, and helping to find who takes it (reply.js, the same file as in the Android app). */
+    const replier = window.ReplyCore ? window.ReplyCore.create({
+        T, esc, nice: niceName, db: () => ensureFirebase().db, ts, del: () => window.firebase.firestore.FieldValue.delete(),
+        info: () => load() || {}, today: todayIso, addDays, dayText: shortDate, when: whenOf,
+        relay: callRelay, withTimeout, plain,
+        confirm: async (title, text) => window.confirm(title + '\n\n' + text),
+        redraw: () => homeScreen(load()),
+        toast: (text) => {
+            const title = main.querySelector('.title');
+            if (title) title.insertAdjacentHTML('afterend', `<p class="notice notice-ok card-note" role="status">${esc(text)}</p>`);
+        },
+        share: shareText,
+        link: (id) => location.origin + location.pathname + '#proxy=' + id,
+        go: (id) => {
+            if (wide.matches && viewNow() === 'availability') { location.hash = '#proxy=' + id; return; }
+            const box = document.getElementById('reply-' + id);
+            if (box) box.scrollIntoView({ block: 'center' });
+        },
+        markMine: (ids, status) => markMine(load(), ids, status),
+        answers: () => loadAnswers(load()),
+        reasonPicker, reasonText: reasonFrom,
+        cls: {
+            warn: 'notice notice-warn proxy', okBox: 'notice notice-ok proxy', ok: 'notice notice-ok card-note', error: 'notice notice-danger card-note',
+            help: 'help', section: 'section', list: 'duties', card: 'card duty has-conflict', field: 'rp-field', choices: 'reasons', choice: 'radio-row',
+            date: 'duty-date', title: 'duty-title', when: 'duty-when', yes: 'answer is-yes',
+        },
+    }) : null;
 
     /** Only the newest load is drawn; a caller of an older one waits for the newest. */
     function homeScreen(info) {
@@ -1806,12 +1853,13 @@
             savePushToken(info, false).catch((e) => console.warn(e));
             stopWatch();
             const dutiesJob = loadDuties(info);
-            const [{ duties, events, fromCache }, avail, messages, answers, people, requests] = await Promise.all([dutiesJob, dutiesJob.then((x) => availabilityHtml(info, x.duties)), messagesButton(info),
-                loadAnswers(info).catch(() => new Map()), loadDirectory(), loadProxies()]);
+            const repliesJob = replier ? replier.load() : Promise.resolve(null);
+            const [{ duties, events, fromCache }, avail, messages, answers, people, requests, replies] = await Promise.all([dutiesJob, Promise.all([dutiesJob, repliesJob]).then(([x, r]) => availabilityHtml(info, x.duties, r)), messagesButton(info),
+                loadAnswers(info).catch(() => new Map()), loadDirectory(), loadProxies(), repliesJob]);
             /* web-1.17: the newest announcement and the live board of the next service. */
             const top = await boardTop(info, duties, events, requests, answers).catch((e) => { console.warn(e); return { news: '', board: '' }; });
-            shown = dutySig(duties) + '\n\n' + requestSig(requests);
-            if (requests) startWatch(info);
+            shown = dutySig(duties) + '\n\n' + requestSig(requests) + (replies ? '\n\n' + replier.sig(replies.replies, replies.calls) : '');
+            if (requests) startWatch(info, !!replies);
             const lead = people.find((p) => p.kind === 'leader');
             if (helper) helperOn = await helper.ready();
             messagesHtml = messages + askEntry();
@@ -1825,9 +1873,10 @@
                 <div class="home-news">${top.news}</div>
                 <div class="home-board">${top.board}</div>
                 <div class="home-duties">
-                ${proxyListHtml(info, requests, duties, people)}
+                ${proxyListHtml(info, requests, duties, people, replies)}
+                ${replier ? replier.callList(replies, duties, wantedProxy) : ''}
                 <h2 class="section">${T('Your duties', 'Mga duty mo')}</h2>
-                ${upcoming.length ? `<ul class="duties">${upcoming.map((d) => dutyCard(d, events, today, answers, lead ? lead.key : '', requests, people, true)).join('')}</ul>`
+                ${upcoming.length ? `<ul class="duties">${upcoming.map((d) => dutyCard(d, events, today, answers, lead ? lead.key : '', requests, people, true, replies)).join('')}</ul>`
                     : `<p class="empty">${T('You have no upcoming duties. You’ll be told when your leader assigns you.', 'Wala ka pang darating na duty. Sasabihan ka kapag na-assign ka ng leader mo.')}</p>`}
                 ${past.length ? `<details class="past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="duties">${past.map((d) => dutyCard(d, events, today)).join('')}</ul></details>` : ''}
                 </div>
@@ -1868,7 +1917,7 @@
             </div>
             </div>`);
         openWide();
-        const wanted = wantedProxy && document.getElementById('proxy-' + wantedProxy);
+        const wanted = wantedProxy && ['proxy-', 'call-', 'reply-'].map((k) => document.getElementById(k + wantedProxy)).find(Boolean);
         if (wanted) wanted.scrollIntoView({ block: 'center' });
         /* Opened once: the next refresh shows the page from the top. */
         if (wantedProxy) { wantedProxy = ''; if (/^#proxy=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
@@ -1978,6 +2027,15 @@
         if (el.isConnected) { el.disabled = false; el.textContent = label; }
     }
 
+    async function shareText(text, el) {
+        try {
+            if (navigator.share) { await navigator.share({ text }); return; }
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+        }
+        try { await navigator.clipboard.writeText(text); el.textContent = T('Copied. Paste it in Messenger.', 'Nakopya na. I-paste sa Messenger.'); } catch (_) { /* nothing more to do */ }
+    }
+
     main.addEventListener('submit', async (e) => {
         const kind = e.target.getAttribute('data-form');
         if (kind === 'cant' || kind === 'away') {
@@ -2039,14 +2097,7 @@
         const act = el.getAttribute('data-act');
         const info = load();
         if (act === 'proxy') {
-            const text = el.getAttribute('data-text') || '';
-            try {
-                if (navigator.share) { await navigator.share({ text }); return; }
-            } catch (err) {
-                if (err && err.name === 'AbortError') return;
-            }
-            try { await navigator.clipboard.writeText(text); el.textContent = T('Copied. Paste it in Messenger.', 'Nakopya na. I-paste sa Messenger.'); } catch (_) { /* nothing more to do */ }
-            return;
+            return shareText(el.getAttribute('data-text') || '', el);
         }
         if (act === 'proxy-go') {
             if (wide.matches && viewNow() === 'availability') { location.hash = '#proxy=' + el.getAttribute('data-id'); return; }

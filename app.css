@@ -224,3 +224,15 @@ body.is-sub .band::after { display: none; }
 .ask-error { align-self: stretch; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 12px; }
 .messages-button + .messages-button { margin-top: 0; }
 .ask-screen { height: calc(100vh - 285px); height: calc(100dvh - 285px); }
+
+/* web-1.21: accept or decline a post (reply.js) */
+.rp-form { display: grid; gap: .75rem; margin-top: .75rem; }
+.rp-form .reasons { margin: 0; }
+.rp-form .help { margin: 0; }
+.rp-field { display: grid; gap: .35rem; }
+.rp-field label { font-weight: 600; }
+.rp-name { margin-top: .5rem; }
+.rp-box .card-note, .rp-error .card-note { margin: 0; }
+.notice-ok.rp-box { color: var(--text); }
+.notice-ok.rp-box > p:first-child strong { color: var(--ok); }
+.duty.has-conflict[id^="call-"] { display: grid; gap: .5rem; }
