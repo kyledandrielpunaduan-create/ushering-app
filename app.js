@@ -10,11 +10,14 @@
  * relay (Cloudflare Worker) whose address the leader saved in config/relay.
  * Since web-1.14, on the service day: find someone to take my place (proxies/{assignmentId}),
  * in the app or with a Messenger link that ends in #proxy=<assignmentId>.
+ * Since web-1.18, on a computer (window 1024 px or wider) the same screens get a wide layout:
+ * a menu on the left, chats beside the open chat, a calendar for the days away. The look is in
+ * desktop.css, which a phone does not apply; the parts here that need it check wide.matches.
  */
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.17.2';
+    const APP_VERSION = 'web-1.18';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -37,6 +40,11 @@
     let installPrompt = null;
     /* 1.11 (review N2): the result of an answer, shown inside the card that was tapped. */
     let note = null;
+    /* web-1.18: the wide layout. #availability is the home screen that shows only the questions there. */
+    const wide = window.matchMedia('(min-width: 1024px)');
+    let chatCount = 0;
+    let unanswered = 0;
+    let sideHtml = '';
 
     /* 1.11: the usher picks Taglish or English (same choice and wording as the Android usher screens). */
     const LANG_KEY = 'ushering-usher-lang';
@@ -402,6 +410,8 @@
             awaySnap.forEach((d) => { const v = d.data(); if (v.to >= today) aways.push(Object.assign({ id: d.id }, v)); });
             aways.sort((a, b) => a.from.localeCompare(b.from));
 
+            unanswered = events.filter((e) => !answers.has(e.id)).length;
+
             const card = (e) => {
                 const a = answers.get(e.id);
                 const state = a ? (a.status === 'Unavailable' ? 'no' : 'yes') : 'none';
@@ -453,9 +463,12 @@
                     <button type="button" class="button-ghost" data-act="away-remove" data-id="${esc(w.id)}">${T('Remove', 'Alisin')}</button>
                 </li>`;
             return `
+                <div class="avail-main">
                 <h2 class="section" id="availability">${T('Can you serve?', 'Makakapag-serve ka ba?')}</h2>
                 <p class="help">${T('Tell your leaders ahead of time. They get a notification right away.', 'Sabihan ang mga leader mo nang maaga. Makakatanggap sila agad ng notification.')}</p>
                 ${events.length ? `<ul class="duties avail">${events.map(card).join('')}</ul>` : `<p class="empty">${T('No upcoming services yet.', 'Wala pang darating na service.')}</p>`}
+                </div>
+                <div class="avail-away">
                 <h2 class="section">${T('Days you’re away', 'Mga araw na wala ka')}</h2>
                 <div id="away-box">
                 ${noteHtml('away-box')}
@@ -463,12 +476,14 @@
                 <details class="card away-add"${note && note.anchor === 'away-box' && note.open ? ' open' : ''}>
                     <summary class="button-secondary button-block">${T('Add days I’m away', 'Ilagay ang mga araw na wala ako')}</summary>
                     <form class="form avail-form" data-form="away" novalidate>
+                        <div class="wide-only cal" id="away-cal"></div>
                         <label for="away-from">${T('From', 'Mula')}</label><input id="away-from" class="text-input" type="date" name="from" min="${today}" value="${today}" required>
                         <label for="away-to">${T('To', 'Hanggang')}</label><input id="away-to" class="text-input" type="date" name="to" min="${today}" value="${today}" required>
                         ${reasonPicker('away', '')}
                         <button type="submit" class="button button-block">${T('Send to my leaders', 'Ipadala sa mga leader')}</button>
                     </form>
                 </details>
+                </div>
                 </div>`;
         } catch (error) {
             console.warn(error);
@@ -853,14 +868,17 @@
     async function messagesButton(info) {
         let n = 0;
         try { n = (await loadChats(myKey(info))).filter((c) => unreadOf(c, myKey(info))).length; } catch (_) { /* offline */ }
+        chatCount = n;
         return `<a class="button-secondary button-block messages-button" href="#chats">${T('Messages', 'Mga mensahe')}${n ? ` <span class="chat-badge" aria-label="${n} ${T('new', 'bago')}">${n}</span>` : ''}</a>`;
     }
 
     function stopLive() {
         if (live.unsub) { try { live.unsub(); } catch (_) { /* gone */ } }
         if (live.cardOff) { try { live.cardOff(); } catch (_) { /* gone */ } }
+        if (live.sideOff) { try { live.sideOff(); } catch (_) { /* gone */ } }
         live.unsub = null;
         live.cardOff = null;
+        live.sideOff = null;
         live.chatId = null;
     }
 
@@ -878,6 +896,19 @@
         }
         if (screen !== 'chats') return;
         const people = (await loadDirectory()).filter((p) => p.key !== key);
+        if (screen !== 'chats') return;
+        if (wide.matches) {
+            sideHtml = chatListHtml(chats, people, key, problem, '');
+            render(chatPanes(`<p class="empty chat-pick">${T('Choose a chat on the left, or start a new one.', 'Pumili ng usapan sa kaliwa, o magsimula ng bago.')}</p>`));
+            startSide(people, key, '');
+            return;
+        }
+        render(`<a class="back-link" href="#">‹ ${T('Your duties', 'Mga duty mo')}</a>` + chatListHtml(chats, people, key, problem, ''));
+    }
+
+    /** The chats and the "New message" list; `open` is the chat shown beside it (wide layout). */
+    function chatListHtml(chats, people, key, problem, open) {
+        chatCount = chats.filter((c) => unreadOf(c, key)).length;
         const nameOf = (c) => {
             const other = c.members.find((k) => k !== key);
             const p = people.find((x) => x.key === other);
@@ -887,7 +918,7 @@
             const { other, name } = nameOf(c);
             const unread = unreadOf(c, key);
             const last = c.last ? (c.last.from === key ? T('You: ', 'Ikaw: ') : '') + c.last.text : '';
-            return `<li><a class="card chat-row${unread ? ' is-unread' : ''}" href="#chat=${esc(other)}">
+            return `<li><a class="card chat-row${unread ? ' is-unread' : ''}" href="#chat=${esc(other)}"${other === open ? ' aria-current="page"' : ''}>
                 <span class="chat-avatar" aria-hidden="true">${esc(initials(name))}</span>
                 <span class="chat-row-main"><strong>${esc(niceName(name))}${/^l/.test(other) ? ` <span class="chat-role">Leader</span>` : ''}</strong><span class="chat-last">${esc(last)}</span></span>
                 <span class="chat-time">${esc(clockText(millis(c.last && c.last.at)))}${unread ? `<span class="chat-dot" aria-label="${T('New message', 'Bagong mensahe')}"></span>` : ''}</span></a></li>`;
@@ -896,8 +927,7 @@
         const pick = people.map((p) => `<li><a class="card chat-row chat-person" href="#chat=${esc(p.key)}" data-name="${esc(p.name.toLowerCase())}">
                 <span class="chat-avatar" aria-hidden="true">${esc(initials(p.name))}</span>
                 <span class="chat-row-main"><strong>${esc(niceName(p.name))}${p.kind === 'leader' ? ` <span class="chat-role">Leader</span>` : ''}</strong><span class="chat-last">${p.kind === 'leader' ? 'Leader' : 'Usher'}${talked.has(p.key) ? T(' · you have a chat', ' · may usapan na kayo') : ''}</span></span></a></li>`).join('');
-        render(`
-            <a class="back-link" href="#">‹ ${T('Your duties', 'Mga duty mo')}</a>
+        return `
             <h1 class="title">${T('Messages', 'Mga mensahe')}</h1>
             ${problem ? `<p class="notice notice-danger" role="alert">${esc(problem)}</p>` : ''}
             <details class="card chat-new"${rows ? '' : ' open'}>
@@ -907,7 +937,52 @@
                     <ul class="duties" id="chat-people">${pick}</ul>`
                     : `<p class="help">${T('Nobody to message yet. People show up here once they use the app (the leader’s phone updates the list when it publishes).', 'Wala pang puwedeng i-message. Lalabas dito ang mga tao kapag gumagamit na sila ng app.')}</p>`}
             </details>
-            ${rows ? `<ul class="duties chat-list" aria-label="${T('Chats', 'Mga usapan')}">${rows}</ul>` : `<p class="empty">${T('No messages yet. Start a chat above.', 'Wala pang mensahe. Magsimula ng usapan sa itaas.')}</p>`}`);
+            ${rows ? `<ul class="duties chat-list" aria-label="${T('Chats', 'Mga usapan')}">${rows}</ul>` : `<p class="empty">${T('No messages yet. Start a chat above.', 'Wala pang mensahe. Magsimula ng usapan sa itaas.')}</p>`}`;
+    }
+
+    /* Wide layout: the chats on the left stay there and follow new messages by themselves. */
+    function chatPanes(html) {
+        return `<div class="chat-two"><section class="chat-side" id="chat-side" aria-label="${T('Chats', 'Mga usapan')}">${sideHtml}</section><section class="chat-main">${html}</section></div>`;
+    }
+    function startSide(people, key, open) {
+        if (live.sideOff) { try { live.sideOff(); } catch (_) { /* gone */ } }
+        live.sideOff = ensureFirebase().db.collection('chats').where('members', 'array-contains', key).onSnapshot((snap) => {
+            const box = document.getElementById('chat-side');
+            if (!box) return;
+            const chats = snap.docs.map((d) => Object.assign({ id: d.id }, d.data({ serverTimestamps: 'estimate' })));
+            chats.sort((a, b) => millis(b.last && b.last.at) - millis(a.last && a.last.at));
+            const html = chatListHtml(chats, people, key, '', open);
+            placeRail();
+            if (html === sideHtml) return;
+            sideHtml = html;
+            /* What was typed or opened in "New message", the scroll and the focus stay. */
+            const list = box.querySelector('.chat-list');
+            const fresh = document.createElement('template');
+            fresh.innerHTML = html;
+            const next = fresh.content.querySelector('.chat-list');
+            if (!list || !next) { box.innerHTML = html; return; }
+            const at = Array.from(list.querySelectorAll('a')).find((a) => a === document.activeElement);
+            const href = at && at.getAttribute('href');
+            list.replaceWith(next);
+            const again = href && Array.from(next.querySelectorAll('a')).find((a) => a.getAttribute('href') === href);
+            if (again) again.focus({ preventScroll: true });
+        }, (error) => { console.warn(error); });
+    }
+    /** Wide layout: the next services where the person in this chat has a post. */
+    async function chatAbout(other) {
+        const box = document.getElementById('chat-about');
+        if (!box || !/^m/.test(other)) return;
+        const id = Number(other.slice(1));
+        const today = todayIso();
+        let list = [];
+        try {
+            list = docsOf(await getQuiet(ensureFirebase().db.collection('events').where('date', '>=', today).where('date', '<=', addDays(today, 28)).orderBy('date').limit(40)));
+        } catch (_) { return; }
+        if (!box.isConnected) return;
+        const next = list.filter((e) => e.status !== 'Cancelled' && e.status !== 'Completed' && Array.isArray(e.roster) && e.roster.some((x) => Number(x.memberId) === id))[0];
+        box.textContent = next
+            ? `${next.roster.find((x) => Number(x.memberId) === id).role} · ${[shortDate(next.date), timeText(next.start), next.venue].filter(Boolean).join(' · ')}`
+            : T('No duty in the next 4 weeks', 'Walang duty sa susunod na 4 na linggo');
     }
 
     function bubbles(list, key) {
@@ -931,9 +1006,12 @@
     function startLive(chatId, key) {
         if (live.chatId === chatId && live.unsub) return;
         const cardOff = live.chatId === chatId ? live.cardOff : null;
+        const sideOff = live.sideOff;
         if (cardOff) live.cardOff = null;
+        live.sideOff = null;
         stopLive();
         live.cardOff = cardOff;
+        live.sideOff = sideOff;
         live.chatId = chatId;
         live.unsub = ensureFirebase().db.collection('chats').doc(chatId).collection('messages').orderBy('at').limitToLast(150)
             .onSnapshot({ includeMetadataChanges: true }, (snap) => {
@@ -1003,7 +1081,8 @@
         const chatId = chatIdOf(key, other);
         if (live.chatId === chatId && document.getElementById('chat-log')) return;
         stopLive();
-        render(`<p class="loading">${T('Loading…', 'Naglo-load…')}</p>`);
+        const loading = `<p class="loading">${T('Loading…', 'Naglo-load…')}</p>`;
+        render(wide.matches && sideHtml ? chatPanes(loading) : loading);
         let people = [];
         let chat = null;
         try {
@@ -1020,9 +1099,9 @@
         const p = people.find((x) => x.key === other);
         const name = (p && p.name) || (chat && chat.names && chat.names[other]) || '';
         if (!name) { location.hash = '#chats'; return; }
-        render(`
+        const box = `
             <div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
-                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}</div>
+                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div>
             <div class="chat-screen">
                 <div id="chat-request" data-with="${esc(other)}"></div>
                 <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}" aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
@@ -1031,7 +1110,17 @@
                     <textarea id="chat-text" name="text" rows="1" maxlength="${TEXT_MAX}" placeholder="${T('Message', 'Mensahe')}" enterkeyhint="send" autocomplete="off"></textarea>
                     <button type="submit" class="button chat-send">${T('Send', 'Ipadala')}</button>
                 </form>
-            </div>`);
+            </div>`;
+        if (wide.matches) {
+            const others = people.filter((x) => x.key !== key);
+            try { sideHtml = chatListHtml(await loadChats(key), others, key, '', other); } catch (_) { sideHtml = ''; }
+            if (screen !== 'chat:' + other) return;
+            render(chatPanes(box));
+            startSide(others, key, other);
+            chatAbout(other);
+        } else {
+            render(box);
+        }
         startLive(chatId, key);
         startCard(info, other);
     }
@@ -1285,9 +1374,107 @@
         if (screen === 'inbox') bell.setAttribute('aria-current', 'page'); else bell.removeAttribute('aria-current');
     }
 
+    /** web-1.18: the menu on the left of the wide layout (empty on a phone). */
+    const RAIL_ICONS = {
+        home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
+        schedule: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+        availability: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>',
+        chats: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+        news: '<path d="M4 10v4h4l8 5V5L8 10zM19.5 9.5v5"/>',
+        inbox: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+    };
+    const viewNow = () => (location.hash === '#availability' ? 'availability' : 'home');
+    function placeRail() {
+        const info = load();
+        const nav = document.getElementById('rail');
+        document.body.classList.toggle('is-joined', !!info);
+        document.body.classList.toggle('view-answers', !!info && screen === 'home' && viewNow() === 'availability');
+        if (!nav) return;
+        if (!info || !wide.matches) { nav.innerHTML = ''; return; }
+        const at = screen === 'home' ? viewNow() : (screen.startsWith('chat') ? 'chats' : screen);
+        const item = (key, href, label, n) => `<a href="${href}"${at === key ? ' aria-current="page"' : ''}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RAIL_ICONS[key]}</svg>
+            <span>${label}</span>${n ? `<span class="rail-count"><span aria-hidden="true">${n > 99 ? '99+' : n}</span><span class="sr-only">${n} ${T('new', 'bago')}</span></span>` : ''}</a>`;
+        const html = item('home', '#', T('Your duties', 'Mga duty mo'), 0)
+            + (B ? item('schedule', '#schedule', T('Schedule', 'Schedule'), 0) : '')
+            + item('availability', '#availability', T('Can you serve?', 'Puwede ka ba?'), 0)
+            + item('chats', '#chats', T('Messages', 'Mga mensahe'), chatCount)
+            + (B ? item('news', '#news', T('Announcements', 'Mga anunsyo'), 0) + item('inbox', '#inbox', T('Notifications', 'Mga abiso'), bellCount) : '')
+            + `<p class="rail-who">${esc(niceName(info.name))}</p>`;
+        nav.setAttribute('aria-label', T('Menu', 'Menu'));
+        if (nav.railHtml === html && nav.firstChild) return;
+        /* Drawn again while a link has the focus (keyboard): the same link gets it back. */
+        const focused = nav.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+        nav.innerHTML = html;
+        nav.railHtml = html;
+        const link = focused !== null && Array.from(nav.querySelectorAll('a')).find((a) => a.getAttribute('href') === focused);
+        if (link) link.focus({ preventScroll: true });
+    }
+
+    /* web-1.18: the days away on a calendar: the first click is the first day, the second the last day. */
+    const cal = { month: '', from: '', to: '' };
+    function awayFields() {
+        const form = main.querySelector('form[data-form="away"]');
+        return form ? { from: form.querySelector('[name="from"]'), to: form.querySelector('[name="to"]') } : null;
+    }
+    function drawCal() {
+        const box = document.getElementById('away-cal');
+        const f = awayFields();
+        if (!box || !f) return;
+        const today = todayIso();
+        const from = f.from.value;
+        const to = f.to.value || from;
+        if (!cal.month) cal.month = (from || today).slice(0, 7);
+        const [y, m] = cal.month.split('-').map(Number);
+        const locale = lang() === 'tl' ? 'fil-PH' : 'en-US';
+        const count = new Date(y, m, 0).getDate();
+        const name = new Date(y, m - 1, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+        const heads = Array.from({ length: 7 }, (_, i) => `<span class="cal-wd" aria-hidden="true">${esc(new Date(2023, 0, 1 + i).toLocaleDateString(locale, { weekday: 'short' }))}</span>`).join('');
+        const days = Array.from({ length: count }, (_, i) => {
+            const iso = `${cal.month}-${String(i + 1).padStart(2, '0')}`;
+            const on = from && iso >= from && iso <= to;
+            return `<button type="button" class="cal-day${on ? ' is-on' : ''}${iso === today ? ' is-today' : ''}" data-act="cal-day" data-day="${iso}" aria-pressed="${!!on}" aria-label="${esc(dayText(iso))}, ${esc(shortDate(iso))}"${iso < today ? ' disabled' : ''}${i === 0 ? ` style="grid-column-start: ${new Date(y, m - 1, 1).getDay() + 1}"` : ''}>${i + 1}</button>`;
+        }).join('');
+        const nav = (act, label, arrow, off) => `<button type="button" class="cal-nav" data-act="${act}" aria-label="${label}"${off ? ' disabled' : ''}>${arrow}</button>`;
+        const at = box.contains(document.activeElement) ? document.activeElement : null;
+        const sel = at && (at.dataset.day ? `[data-day="${at.dataset.day}"]` : `[data-act="${at.dataset.act}"]`);
+        box.innerHTML = `<p class="help">${T('Click the first day, then the last day.', 'I-click ang unang araw, tapos ang huling araw.')}</p>
+            <div class="cal-head">${nav('cal-prev', T('Previous month', 'Nakaraang buwan'), '‹', cal.month <= today.slice(0, 7))}<strong aria-live="polite">${esc(name)}</strong>${nav('cal-next', T('Next month', 'Susunod na buwan'), '›', false)}</div>
+            <div class="cal-grid">${heads}${days}</div>`;
+        const again = sel && box.querySelector(sel);
+        if (again) again.focus({ preventScroll: true });
+    }
+    function calClick(act, day) {
+        const f = awayFields();
+        if (!f) return;
+        if (act === 'cal-day') {
+            /* cal.from is only set while the last day is still to be picked. */
+            if (cal.from && day >= cal.from) { f.from.value = cal.from; f.to.value = day; cal.from = ''; }
+            else { f.from.value = day; f.to.value = day; cal.from = day; }
+        } else {
+            const [y, m] = cal.month.split('-').map(Number);
+            const d = new Date(y, m - 1 + (act === 'cal-next' ? 1 : -1), 1);
+            cal.month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        }
+        drawCal();
+    }
+    /** After the home screen is drawn on a computer: there is room for the names and the calendar. */
+    function openWide() {
+        if (!wide.matches) return;
+        main.querySelectorAll('.bd-group').forEach((d) => { d.open = true; });
+        const away = main.querySelector('.away-add');
+        if (away && !away.open) { away.open = true; away.dataset.auto = '1'; }
+        cal.month = '';
+        cal.from = '';
+        drawCal();
+    }
+    /** Something is opened or half filled in: the page must not be loaded again over it. */
+    const isMidway = () => !!main.querySelector('details[open]:not(.bd-group):not([data-auto])')
+        || isTyping() || Array.from(main.querySelectorAll('[data-auto] input')).some((el) => (el.type === 'radio' ? el.checked !== el.defaultChecked : el.value !== el.defaultValue));
+
     /** Home screen parts: the newest announcement and the live board; also counts the bell. */
     async function boardTop(info, duties, events, requests, answers) {
-        if (!B) return '';
+        if (!B) return { news: '', board: '' };
         let shared = { events: [], boards: new Map(), news: [] };
         try { shared = await loadShared(); } catch (error) { console.warn(error); }
         const c = bctx(info);
@@ -1296,7 +1483,7 @@
         for (const e of shared.events) if (!allEvents.has(e.id)) allEvents.set(e.id, e);
         const feed = await memberFeed(info, { duties, events: allEvents, requests, answers, news: shared.news });
         bellCount = inboxStore().unread(feed);
-        return B.newsCard(c, shared.news) + homeCard(info, shared.events, shared.boards, requests);
+        return { news: B.newsCard(c, shared.news), board: homeCard(info, shared.events, shared.boards, requests) };
     }
 
     function subHead(title) {
@@ -1378,6 +1565,7 @@
         document.documentElement.lang = lang() === 'tl' ? 'tl' : 'en';
         main.innerHTML = html;
         placeBell();
+        placeRail();
         const first = main.querySelector('[autofocus]');
         if (first && !isIos()) first.focus();
     }
@@ -1419,7 +1607,7 @@
             <p class="help">${T('Joining needs the internet. After that your duties also show offline.', 'Kailangan ng internet para sumali. Pagkatapos, makikita mo ang mga duty mo kahit offline.')}</p>`);
     }
 
-    function dutyCard(a, events, today, answers, leaderKey, requests, people) {
+    function dutyCard(a, events, today, answers, leaderKey, requests, people, coming) {
         const ev = events.get(a.eventId);
         const cancelled = a.eventStatus === 'Cancelled' || (ev && ev.status === 'Cancelled');
         const team = ev && Array.isArray(ev.roster) ? ev.roster.filter((r) => r.memberId !== a.memberId) : [];
@@ -1439,6 +1627,9 @@
                 <h3 class="duty-title">${esc(a.role)} ${pill}</h3>
                 <p class="duty-when">${esc(a.eventType)} · ${esc(when)}</p>
                 ${team.length ? `<p class="duty-team"><span>${T('With:', 'Kasama:')}</span> ${team.map((t) => `${esc(String(t.name || '').split(',')[0])} <span class="duty-team-role">(${esc(t.role)})</span>`).join(', ')}</p>` : ''}
+                ${coming && !cancelled && !conflict && !proxy && a.status === 'Assigned' ? `<p class="wide-only duty-answer">${answer && answer.status === 'Available'
+        ? `<span class="answer is-yes">✓ ${T('Your answer: I can serve', 'Sagot mo: Makakapag-serve ako')}</span>` : ''}
+                    <a class="button-secondary" href="#availability">${answer ? T('Change my answer', 'Palitan ang sagot ko') : T('Answer: can you serve?', 'Sagutin: puwede ka ba?')}</a></p>` : ''}
                 ${conflict ? `<div class="conflict" role="note"><p>⚠ ${T('You said you can’t serve on this day. Your leader still needs to find someone to take your place.', 'Sinabi mong hindi ka makakapag-serve sa araw na ito. Kailangan ka pang palitan ng leader mo.')}</p>
                     <a class="button-secondary button-block" href="${leaderKey ? '#chat=' + esc(leaderKey) : '#chats'}">${T('Message my leader', 'I-message ang leader ko')}</a></div>` : ''}
                 ${proxy}
@@ -1561,7 +1752,8 @@
 
     async function drawHome(info, seq) {
         stopLive();
-        if (!main.querySelector('.duties')) render('<p class="loading">Loading your duties…</p>');
+        placeRail();
+        if (!main.querySelector('.home')) render('<p class="loading">Loading your duties…</p>');
         let messagesHtml = '';
         let availHtml = '';
         let shown = '';
@@ -1581,7 +1773,7 @@
             const [{ duties, events, fromCache }, avail, messages, answers, people, requests] = await Promise.all([dutiesJob, dutiesJob.then((x) => availabilityHtml(info, x.duties)), messagesButton(info),
                 loadAnswers(info).catch(() => new Map()), loadDirectory(), loadProxies()]);
             /* web-1.17: the newest announcement and the live board of the next service. */
-            const top = await boardTop(info, duties, events, requests, answers).catch((e) => { console.warn(e); return ''; });
+            const top = await boardTop(info, duties, events, requests, answers).catch((e) => { console.warn(e); return { news: '', board: '' }; });
             shown = dutySig(duties) + '\n\n' + requestSig(requests);
             if (requests) startWatch(info);
             const lead = people.find((p) => p.kind === 'leader');
@@ -1593,12 +1785,20 @@
             const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
             body = `
                 ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
-                ${top}
+                <div class="home-news">${top.news}</div>
+                <div class="home-board">${top.board}</div>
+                <div class="home-duties">
                 ${proxyListHtml(info, requests, duties, people)}
                 <h2 class="section">${T('Your duties', 'Mga duty mo')}</h2>
-                ${upcoming.length ? `<ul class="duties">${upcoming.map((d) => dutyCard(d, events, today, answers, lead ? lead.key : '', requests, people)).join('')}</ul>`
+                ${upcoming.length ? `<ul class="duties">${upcoming.map((d) => dutyCard(d, events, today, answers, lead ? lead.key : '', requests, people, true)).join('')}</ul>`
                     : `<p class="empty">${T('You have no upcoming duties. You’ll be told when your leader assigns you.', 'Wala ka pang darating na duty. Sasabihan ka kapag na-assign ka ng leader mo.')}</p>`}
-                ${past.length ? `<details class="past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="duties">${past.map((d) => dutyCard(d, events, today)).join('')}</ul></details>` : ''}`;
+                ${past.length ? `<details class="past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="duties">${past.map((d) => dutyCard(d, events, today)).join('')}</ul></details>` : ''}
+                </div>
+                <aside class="wide-only home-ask card">
+                    <h2 class="section">${unanswered ? T(`${unanswered} ${unanswered === 1 ? 'service has' : 'services have'} no answer from you`, `${unanswered} service ang wala ka pang sagot`) : T('You answered every service', 'Nasagot mo na lahat ng service')}</h2>
+                    <p>${unanswered ? T('Tell your leaders ahead of time if you can serve.', 'Sabihan nang maaga ang mga leader mo kung puwede ka.') : T('You can still change an answer or add days you’re away.', 'Puwede mo pa ring palitan ang sagot o maglagay ng mga araw na wala ka.')}</p>
+                    <a class="${unanswered ? 'button' : 'button-secondary'}" href="#availability">${unanswered ? T('Answer now', 'Sagutin ngayon') : T('See my answers', 'Tingnan ang mga sagot ko')}</a>
+                </aside>`;
         } catch (error) {
             console.warn(error);
             if (error && error.code === 'permission-denied' && await usherRemoved(info.uid)) {
@@ -1613,19 +1813,24 @@
         watch.shown = shown;
         const name = String(info.name || '').split(',').reverse().join(' ').trim();
         render(`
+            <div class="home">
+            <div class="home-head">
             <h1 class="title">Hi${name ? ', ' + esc(name) : ''}!</h1>
             ${langSwitch()}
             ${flashHtml()}
             ${notifyBox()}
             ${messagesHtml}
+            </div>
             ${body}
-            ${availHtml}
+            <div class="home-avail">${availHtml}</div>
             <div class="foot">
                 <button type="button" class="button-secondary button-block" data-act="refresh">${T('Refresh', 'I-refresh')}</button>
                 ${installBox()}
                 <button type="button" class="button-ghost button-block" data-act="leave">${T('Leave the schedule', 'Umalis sa schedule')}</button>
                 <p class="help version">Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}</p>
+            </div>
             </div>`);
+        openWide();
         const wanted = wantedProxy && document.getElementById('proxy-' + wantedProxy);
         if (wanted) wanted.scrollIntoView({ block: 'center' });
         /* Opened once: the next refresh shows the page from the top. */
@@ -1800,6 +2005,7 @@
             return;
         }
         if (act === 'proxy-go') {
+            if (wide.matches && viewNow() === 'availability') { location.hash = '#proxy=' + el.getAttribute('data-id'); return; }
             const box = document.getElementById('proxy-' + el.getAttribute('data-id'));
             if (box) box.scrollIntoView({ block: 'center' });
             return;
@@ -1808,6 +2014,7 @@
             history.replaceState(null, '', location.pathname + location.search);
             return show();
         }
+        if (/^cal-/.test(act)) return calClick(act, el.getAttribute('data-day'));
         if (act === 'lang') {
             try { localStorage.setItem(LANG_KEY, el.getAttribute('data-lang') === 'en' ? 'en' : 'tl'); } catch (_) { /* private mode */ }
             return show();
@@ -1907,12 +2114,27 @@
 
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible' || !load() || busy) return;
-        if (screen === 'home' && !main.querySelector('details[open]:not(.bd-group)')) homeScreen(load());
-        else if (screen === 'chats') chatsScreen(load());
+        if (screen === 'home' && !isMidway()) homeScreen(load());
+        else if (screen === 'chats' && !(wide.matches && live.sideOff)) chatsScreen(load());
         else if (screen.startsWith('chat:') && live.chatId) {
             const last = main.querySelector('#chat-log .chat-msg:last-child');
             if (last && !last.classList.contains('is-mine')) markRead(live.chatId, myKey(load()));
         }
+    });
+
+    /* web-1.18: the window became wide or narrow (or a tablet was turned): draw the screen for it. */
+    wide.addEventListener('change', () => {
+        placeRail();
+        if (!load() || busy || isMidway()) return;
+        stopLive();
+        show();
+    });
+    /* The dates typed in the fields show on the calendar. */
+    main.addEventListener('change', (e) => {
+        if (!wide.matches || !e.target.closest('form[data-form="away"]') || e.target.type !== 'date') return;
+        cal.from = '';
+        cal.month = (e.target.value || todayIso()).slice(0, 7);
+        drawCal();
     });
 
     /* A tapped notification asks the open app to show a screen (sent by sw.js). */
@@ -1934,7 +2156,7 @@
     window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         installPrompt = e;
-        if (screen === 'home' && load() && !main.querySelector('.install-box') && !main.querySelector('details[open]:not(.bd-group)')) homeScreen(load());
+        if (screen === 'home' && load() && !main.querySelector('.install-box') && !isMidway()) homeScreen(load());
     });
     window.addEventListener('appinstalled', () => {
         installPrompt = null;

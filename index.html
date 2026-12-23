@@ -17,12 +17,14 @@
 <link rel="preload" href="fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="board.css">
+<link rel="stylesheet" href="desktop.css" media="(min-width: 1024px)">
 </head>
 <body>
 <div class="app">
   <header class="band">
     <img class="band-heart" src="logo-heart.png" width="96" height="79" alt="">
     <p class="band-brand">Ushering Ministry</p>
+    <nav class="wide-only rail" id="rail"></nav>
   </header>
   <main id="main" class="main" aria-live="polite">
     <p class="loading">Loading…</p>
