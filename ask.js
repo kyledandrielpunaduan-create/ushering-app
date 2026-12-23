@@ -131,7 +131,8 @@
      * f: { me: memberId or 0, leader, today: 'YYYY-MM-DD', time: 'HH:MM', lang: 'en' | 'tl',
      *      events: [{ id, type, date, start, end, venue, status, roster, slots }] of the next 4 weeks,
      *      boards: Map(eventId → { people }), requests, cached: true when it is the last loaded copy }
-     * → { text, lang, follow: true when "who / what time" may be about the answer before it }
+     * → { text, lang, follow: true when the question names no service ("Sino ang kasama ko?"), so it may be
+     *   about the answer before it. Own duty, a day and "susunod" always stand on their own. }
      */
     function instant(question, f) {
         const B = root.BoardCore;
@@ -140,6 +141,7 @@
         const lang = all.some((w) => TAGALOG.has(w)) ? 'tl' : (all.some((w) => HOW.has(w) || WHEN.has(w) || WHO.has(w) || FILL.has(w)) ? 'en' : f.lang);
         const T = (en, tl) => (lang === 'tl' ? tl : en);
         const say = (text, follow) => ({ text: text + (f.cached && follow !== undefined ? '\n' + T('(Offline: from the last schedule this phone loaded.)', '(Offline: mula sa huling schedule na na-load ng phone na ito.)') : ''), lang, follow: !!follow });
+        const loose = !all.some((w) => NEXT.has(w));
 
         for (const [leader, need, also, en, tl] of GUIDE) if (leader === !!f.leader && fits(all, need, also)) {
             return say(T(en, tl).replace(/\{([^|}]+)\|([^}]+)\}/g, (_, e, t) => (f.lang === 'tl' ? t : e)));
@@ -149,6 +151,7 @@
         const found = findDay(all, f.today);
         if (!found) return null;
         const { rest, day } = found;
+        const unnamed = loose && !day;
         const mine = Number(f.me) || 0;
         const isMe = (r) => mine && Number(r.memberId) === mine;
         const ctx = { T, today: f.today };
@@ -157,7 +160,7 @@
             return Object.assign({}, v.ev, { board: v.board });
         }).filter((e) => e.date >= f.today).sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
         const open = swapped.filter((e) => e.status !== 'Cancelled' && e.status !== 'Completed' && !(e.date === f.today && e.end && String(e.end).slice(0, 5) <= f.time));
-        const what = (e) => [B.dateText(ctx, e.date), B.timeText(e.start), e.type || T('Service', 'Service')].filter(Boolean).join(', ') + (e.venue ? T(' at ', ' sa ') + e.venue : '');
+        const what = (e) => [B.dateText(ctx, e.date), B.timeText(e.start), e.type && e.type !== 'Other' ? e.type : 'Service'].filter(Boolean).join(', ') + (e.venue ? T(' at ', ' sa ') + e.venue : '');
         const roster = (e) => (Array.isArray(e.roster) ? e.roster : []);
         const myPosts = (e) => roster(e).filter(isMe).map((r) => r.role).filter(Boolean).join(', ');
         const byPost = (list) => {
@@ -170,8 +173,8 @@
         const noService = () => {
             const off = swapped.filter((e) => e.date === day);
             const d = B.dateText(ctx, day);
-            return off.length ? say(T(`The service on that day is cancelled: ${off.map(what).join('; ')}.`, `Cancelled ang service sa araw na iyon: ${off.map(what).join('; ')}.`), true)
-                : say(T(`There is no service in the schedule for ${d}.`, `Walang service sa schedule para sa ${d}.`), true);
+            return off.length ? say(T(`The service on that day is cancelled: ${off.map(what).join('; ')}.`, `Cancelled ang service sa araw na iyon: ${off.map(what).join('; ')}.`), false)
+                : say(T(`There is no service in the schedule for ${d}.`, `Walang service sa schedule para sa ${d}.`), false);
         };
 
         /* Own duty: "Kailan ang susunod kong duty?", "May duty ba ako sa Linggo?", "What is my post?" */
@@ -183,7 +186,7 @@
             if (day && !onDay.length) return noService();
             if (!duties.length) {
                 return say(day ? T(`You have no duty on ${B.dateText(ctx, day)}. The service: ${onDay.map(what).join('; ')}.`, `Wala kang duty sa ${B.dateText(ctx, day)}. Ang service: ${onDay.map(what).join('; ')}.`)
-                    : T('You have no duty in the next 4 weeks. You’ll get a notification when a leader assigns you.', 'Wala kang duty sa susunod na 4 na linggo. Makakatanggap ka ng notification kapag na-assign ka ng leader.'), true);
+                    : T('You have no duty in the next 4 weeks. You’ll get a notification when a leader assigns you.', 'Wala kang duty sa susunod na 4 na linggo. Makakatanggap ka ng notification kapag na-assign ka ng leader.'), false);
             }
             const lead = day ? T('Yes, you have a duty', 'Oo, may duty ka') : T('Your next duty', 'Ang susunod mong duty');
             const first = duties[0];
@@ -192,7 +195,7 @@
                     const others = roster(e).filter((r) => !isMe(r));
                     return others.length ? T(`With you on ${what(e)}:`, `Kasama mo sa ${what(e)}:`) + '\n' + byPost(others)
                         : T(`Nobody else is assigned yet on ${what(e)}.`, `Wala ka pang kasamang naka-assign sa ${what(e)}.`);
-                }).join('\n\n'), true);
+                }).join('\n\n'), unnamed);
             }
             const line = (e) => {
                 const p = e.board && e.board.people && e.board.people['m' + mine];
@@ -200,7 +203,7 @@
                     ? T(' Your answer is that you can’t serve, but the post is still yours until a leader changes it or someone takes it.', ' Ang sagot mo ay hindi ka makakapag-serve, pero sa iyo pa rin ang post hanggang palitan ka ng leader o may pumalit.') : '');
             };
             const more = duties.slice(1, 5);
-            return say(`${lead}: ${line(first)}` + (more.length ? '\n' + T('After that:', 'Kasunod:') + '\n' + more.map((e) => '• ' + line(e)).join('\n') : ''), true);
+            return say(`${lead}: ${line(first)}` + (more.length ? '\n' + T('After that:', 'Kasunod:') + '\n' + more.map((e) => '• ' + line(e)).join('\n') : ''), false);
         }
 
         /* The rest is about one service: the day asked for, or the next one. */
@@ -213,7 +216,7 @@
                             : fits(rest, [WHEN, SERVICE], [NEXT]) || (day && fits(rest, [new Set([...SERVICE, 'schedule', 'sched', 'iskedyul'])], [WHEN])) ? 'service' : '';
         if (!asked) return null;
         if (day && !onDay.length) return noService();
-        if (!about.length) return say(T('There is no service in the schedule for the next 4 weeks.', 'Walang service sa schedule sa susunod na 4 na linggo.'), true);
+        if (!about.length) return say(T('There is no service in the schedule for the next 4 weeks.', 'Walang service sa schedule sa susunod na 4 na linggo.'), unnamed);
 
         const out = [];
         for (const e of about) {
@@ -237,7 +240,7 @@
                 out.push(`${head} ${what(e)}: ${g.length}${g.length ? '\n' + g.map((n) => '• ' + n).join('\n') : ''}`);
             }
         }
-        return say(out.join('\n\n'), true);
+        return say(out.join('\n\n'), unnamed);
     }
 
     function create(o) {
