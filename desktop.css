@@ -184,3 +184,8 @@ body:not(.view-answers) .home-avail { display: none; }
 .chat-main .chat-screen { flex: 1; height: auto; min-height: 0; padding-top: 12px; }
 .chat-main .chat-msg { max-width: min(75%, 600px); }
 .chat-main .chat-msg:not(.is-mine) { background: var(--surface-2); }
+
+/* 1.19: the AI helper: one column, the box at the bottom of the window. */
+.ask-page { display: flex; flex-direction: column; max-width: 820px; height: calc(100vh - 80px); min-height: 480px; }
+.ask-page .ask-screen { flex: 1; height: auto; min-height: 0; }
+.ask-page .chat-msg { max-width: min(80%, 620px); }
