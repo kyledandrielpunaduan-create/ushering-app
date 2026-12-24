@@ -719,6 +719,56 @@
     .dt-alert-panel .inbox-names ul { margin-bottom: 14px; }
     .dt-alert-panel .inbox-names .button-secondary { width: 100%; }
 
+    /* -------------------------------------------------------- Reports */
+
+    .dt-page > .dt-reports { max-width: 1320px; }
+    .dt-report-tabs { display: flex; gap: 4px; margin: 0 0 20px; border-bottom: 1px solid var(--color-border); }
+    .dt-report-tabs a { min-height: 44px; margin-bottom: -1px; padding: 10px 16px; color: var(--color-text-muted); border-bottom: 3px solid transparent; font-weight: 600; text-decoration: none; }
+    .dt-report-tabs a:hover { color: var(--color-text); background: var(--color-surface-2); }
+    .dt-report-tabs a[aria-current] { color: var(--color-text); border-bottom-color: var(--color-primary); }
+    .dt-report-tabs a:focus-visible { outline-offset: -3px; }
+    .dt-reports > .report-stats { margin: 0 0 20px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .dt-report-columns { display: grid; grid-template-columns: 340px minmax(0, 1fr); align-items: start; gap: 20px; }
+    .dt-report-side { position: sticky; top: calc(var(--topbar-h, 56px) + 16px); display: flex; max-height: calc(100vh - var(--topbar-h, 56px) - 40px); flex-direction: column; margin: 0; padding: 0; overflow: clip; }
+    .dt-report-side > * { flex: none; margin: 0; }
+    .dt-report-side .dt-table-tools { flex-wrap: wrap; }
+    .dt-report-side .dt-search { flex: 1 1 100%; max-width: none; }
+    .dt-report-side > .dt-report-list { position: relative; min-height: 0; flex: 0 1 auto; padding: 0; overflow-y: auto; list-style: none; }
+    .dt-report-list li { margin: 0; border-top: 1px solid var(--color-border); }
+    .dt-report-list li.dt-none { padding: 24px 16px; color: var(--color-text-muted); text-align: center; }
+    .dt-report-list li p { margin: 0; }
+    .dt-report-list a { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px 10px 16px; color: var(--color-text); text-decoration: none; }
+    .dt-report-list a:hover { background: var(--color-surface-2); }
+    .dt-report-list a[aria-current] { background: var(--color-primary-soft); box-shadow: inset 3px 0 0 var(--color-primary); }
+    .dt-report-list a:focus-visible { outline-offset: -3px; }
+    .dt-report-list a > span:first-child { min-width: 0; }
+    .dt-report-list strong, .dt-report-list small { display: block; }
+    .dt-report-list strong { font-weight: 600; }
+    .dt-report-list small { color: var(--color-text-muted); font-size: 14px; font-weight: 400; }
+    .dt-report-list .pill { flex: none; }
+    .dt-report > *, .dt-report > .report-stats { margin: 0; }
+    .dt-report > * + *, .dt-report > * + .report-stats { margin-top: 20px; }
+    .dt-report > * + .table-scroll.dt-table { margin-top: 20px; }
+    .dt-report > .section-heading + *, .dt-report > .section-heading + .table-scroll.dt-table { margin-top: 10px; }
+    .dt-reports .dt-none p { max-width: none; margin-inline: auto; text-align: center; }
+    .dt-report .report-event { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; padding: 16px 20px; border-left-width: 1px; border-left-color: var(--color-border); border-radius: var(--radius-lg); }
+    .dt-report .report-event > * { grid-column: 1; }
+    .dt-report .report-event h2 { margin: 0 0 2px; font-size: 20px; line-height: 1.25; }
+    .dt-report .report-event-when { font-weight: 600; }
+    .dt-report .report-event > .dt-tools-end { grid-column: 2; grid-row: 1 / span 4; align-self: start; }
+    .dt-reports .dt-tools-end :is(a, button) { display: inline-flex; align-items: center; gap: 8px; }
+    .dt-reports .dt-table { padding: 0; overflow: clip; }
+    .dt-report > .dt-table thead th { border-top: 0; }
+    .dt-report .dt-table tbody tr { cursor: default; }
+    .dt-reports .dt-table td.stack-head { font-weight: 600; }
+    .dt-reports .dt-table td.stack-head a { display: inline; min-height: 0; margin: 0; padding: 0; color: inherit; text-decoration: none; }
+    .dt-reports .dt-table td.stack-head a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .dt-reports .dt-table .report-code { display: block; font-size: 13px; font-weight: 400; }
+    .dt-reports .dt-table td .history-meta { display: none; }
+    .dt-reports tr.dt-off, .dt-reports tr[hidden] { display: none; }
+    .dt-report-table .dt-table-tools { position: sticky; z-index: 3; top: var(--topbar-h, 56px); background: var(--color-surface); }
+    .dt-report-table .dt-tools-end .button-secondary { min-height: 40px; }
+
     .dt-filling.dt-board-filling { display: grid; grid-template-columns: 1fr; padding: 24px; }
 
     /* ---------------------------------------------- empty and loading */
@@ -760,6 +810,9 @@
     .dt-talk-columns { grid-template-columns: 320px minmax(0, 1fr); gap: 16px; }
     .dt-notice-columns { grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
     .dt-alert-columns { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+    .dt-report-columns { grid-template-columns: 290px minmax(0, 1fr); gap: 16px; }
+    .dt-report-tabs a { padding-inline: 12px; }
+    .dt-report .report-event > .dt-tools-end { grid-column: 1; grid-row: auto; justify-self: start; margin: 14px 0 0; }
     .dt-plan th.dt-date { width: 184px; }
     .dt-plan th.dt-places { width: 116px; }
     .dt-plan thead th { padding-block: 6px; }
@@ -809,3 +862,5 @@
 @media (prefers-reduced-motion: reduce) { .dt-bone { animation: none; } }
 @media print { .dt-panel, .dt-services, .dt-tools, .dt-table-tools, .dt-keys, .dt-act { display: none !important; } }
 @media print { .dt-sync, .dt-offline, .dt-next { display: none !important; } }
+@media print { .dt-report-tabs, .dt-report-side, .dt-reports .dt-tools-end, .dt-pager, .dt-reports thead button span, .dt-reports tr[hidden] { display: none !important; } .dt-reports thead button { padding: 0; color: inherit; background: none; border: 0; font: inherit; } }
+@media print { .dt-reports thead button { display: inline !important; } .dt-reports .dt-table { padding: 0; border: 0; box-shadow: none; overflow: visible; break-inside: auto; } .dt-reports tr { break-inside: avoid; } .dt-report > * { margin: 0 0 14px !important; } .dt-report .report-event h2 { margin: 0; } }
