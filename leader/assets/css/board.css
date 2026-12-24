@@ -1,0 +1,414 @@
+/*
+ * 1.17 live board, schedule, announcements and notification list (board-core.js).
+ * Shared by the Android app and the web app (web/board.css): the colours come from
+ * whichever app's tokens exist (--color-* in the Android app, the short names on the web).
+ */
+.bd-card, .bd-news-card, .bd-schedule, .bd-inbox, .bd-bell, .bd-news, .bd-page-head {
+    --bd-surface: var(--color-surface, var(--surface, #fff));
+    --bd-surface-2: var(--color-surface-2, var(--surface-2, #f6eff1));
+    --bd-text: var(--color-text, var(--text, #1f1a1c));
+    --bd-muted: var(--color-text-muted, var(--muted, #645b5f));
+    --bd-border: var(--color-border, var(--border, #ebe2e5));
+    --bd-frame: var(--frame, var(--color-primary, #262224));
+    --bd-pink: var(--color-brand-pink, var(--pink, #f89bad));
+    --bd-pink-soft: var(--color-primary-soft, var(--pink-soft, #fde9ee));
+    --bd-ok: var(--color-success, var(--ok, #087443));
+    --bd-ok-soft: var(--color-success-soft, var(--ok-soft, #e5f5ec));
+    --bd-no: var(--color-danger, var(--danger, #b42318));
+    --bd-no-soft: var(--color-danger-soft, var(--danger-soft, #fdecea));
+    --bd-wait: var(--color-warning, var(--warn, #8a5000));
+    --bd-wait-soft: var(--color-warning-soft, var(--warn-soft, #fdf2df));
+    --bd-radius: var(--radius-lg, var(--radius, 16px));
+    --bd-display: var(--font-display, inherit);
+}
+
+/* ------------------------------------------------------------- the board */
+
+.bd-card {
+    background: var(--bd-surface);
+    color: var(--bd-text);
+    border: 2px solid var(--bd-frame);
+    border-radius: var(--bd-radius);
+    padding: 16px 16px 12px;
+    margin: 14px 0 16px;
+    box-shadow: 0 6px 0 -2px var(--bd-pink);
+}
+.bd-kicker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 4px;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--bd-muted);
+}
+.bd-live {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--bd-ok);
+    box-shadow: 0 0 0 0 rgba(8, 116, 67, .45);
+    animation: bd-pulse 2s ease-out infinite;
+    flex: none;
+}
+@keyframes bd-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(8, 116, 67, .45); }
+    70% { box-shadow: 0 0 0 9px rgba(8, 116, 67, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(8, 116, 67, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bd-live { animation: none; }
+}
+.bd-title {
+    margin: 0;
+    font-family: var(--bd-display);
+    font-size: 1.3rem;
+    line-height: 1.2;
+}
+.bd-when {
+    margin: 2px 0 12px;
+    color: var(--bd-muted);
+    font-size: .95rem;
+}
+.bd-stats {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+.bd-stat {
+    border-radius: 12px;
+    padding: 10px 8px;
+    text-align: center;
+    background: var(--bd-surface-2);
+}
+.bd-stat[data-tone="ok"] { background: var(--bd-ok-soft); color: var(--bd-ok); }
+.bd-stat[data-tone="no"] { background: var(--bd-no-soft); color: var(--bd-no); }
+.bd-stat[data-tone="wait"] { background: var(--bd-wait-soft); color: var(--bd-wait); }
+.bd-stat-n {
+    display: block;
+    font-family: var(--bd-display);
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+.bd-stat-l {
+    display: block;
+    font-size: .8rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+.bd-group {
+    border-top: 1px solid var(--bd-border);
+    padding: 2px 0;
+}
+.bd-group > summary {
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    font-weight: 600;
+    list-style-position: inside;
+}
+.bd-names {
+    list-style: none;
+    margin: 0 0 10px;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.bd-name {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--bd-surface-2);
+    border: 1px solid var(--bd-border);
+    font-size: .9rem;
+}
+.bd-name.is-me, .bd-person.is-me {
+    background: var(--bd-pink-soft);
+    border-color: var(--bd-pink);
+    font-weight: 700;
+}
+.bd-person.is-me { padding: 0 6px; border-radius: 6px; border: 1px solid var(--bd-pink); }
+.bd-reason { color: var(--bd-muted); font-size: .85rem; }
+.bd-none {
+    margin: 4px 0 10px;
+    color: var(--bd-muted);
+}
+.bd-lineup {
+    margin: 0 0 10px;
+}
+.bd-post {
+    display: grid;
+    grid-template-columns: minmax(96px, 38%) 1fr;
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px dashed var(--bd-border);
+}
+.bd-post:last-child { border-bottom: 0; }
+.bd-post dt { font-weight: 600; color: var(--bd-muted); }
+.bd-post dd { margin: 0; }
+.bd-card .bd-actions, .bd-news-card .bd-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+}
+.bd-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 700;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* ---------------------------------------------------------- announcements */
+
+.bd-news-card {
+    background: var(--bd-pink-soft);
+    color: var(--bd-text);
+    border-radius: var(--bd-radius);
+    padding: 14px 16px 6px;
+    margin: 0 0 16px;
+    border-left: 6px solid var(--bd-pink);
+}
+.bd-news {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.bd-news-item {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--bd-border);
+}
+.bd-news-card .bd-news-item { border-bottom: 0; padding-top: 2px; }
+.bd-news-item:last-child { border-bottom: 0; }
+.bd-news-meta {
+    margin: 0;
+    font-size: .82rem;
+    color: var(--bd-muted);
+}
+.bd-news-title {
+    margin: 2px 0 4px;
+    font-family: var(--bd-display);
+    font-size: 1.1rem;
+}
+.bd-news-body {
+    margin: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.bd-tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--bd-pink-soft);
+    border: 1px solid var(--bd-pink);
+    color: var(--bd-text);
+    font-size: .75rem;
+    font-weight: 700;
+    vertical-align: middle;
+}
+.bd-tag-no { background: var(--bd-no-soft); border-color: var(--bd-no); color: var(--bd-no); }
+.bd-tag-ok { background: var(--bd-ok-soft); border-color: var(--bd-ok); color: var(--bd-ok); }
+/* 1.21.1: filled, but not everyone has accepted */
+.bd-tag-wait { background: var(--bd-wait-soft); border-color: var(--bd-wait); color: var(--bd-wait); }
+
+/* 1.17.1: the line-up, highlighted at the top of the board: every post with who serves there. */
+.bd-roster {
+    margin: 0 0 12px;
+    padding: 10px 12px 6px;
+    border-radius: 12px;
+    background: var(--bd-pink-soft);
+    border: 2px solid var(--bd-pink);
+    color: var(--bd-text);
+}
+.bd-roster.is-short { border-style: dashed; }
+.bd-roster-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 4px;
+}
+.bd-roster-title {
+    font-family: var(--bd-display);
+    font-weight: 700;
+    font-size: 1rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.bd-roster-count { font-weight: 700; color: var(--bd-muted); }
+.bd-roster .bd-none { margin: 2px 0 6px; }
+.bd-slots { list-style: none; margin: 0; padding: 0; }
+.bd-slot {
+    display: grid;
+    grid-template-columns: minmax(88px, 36%) 1fr;
+    gap: 8px;
+    align-items: start;
+    padding: 7px 0;
+    border-top: 1px solid rgba(0, 0, 0, .08);
+    border-top-color: color-mix(in srgb, var(--bd-text) 16%, transparent);
+}
+.bd-slot:first-child { border-top: 0; }
+.bd-slot-role { font-weight: 700; padding-top: 3px; }
+.bd-slot-names { display: flex; flex-wrap: wrap; gap: 6px; }
+.bd-roster .bd-person {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px 3px 3px;
+    border-radius: 999px;
+    background: var(--bd-surface);
+    border: 1px solid var(--bd-border);
+    font-weight: 600;
+    font-size: .95rem;
+}
+/* Text and surface swapped, so the member's own name stands out in light and in dark mode. */
+.bd-roster .bd-person.is-me { background: var(--bd-text); border-color: var(--bd-text); color: var(--bd-surface); }
+.bd-roster .bd-person.is-open { background: transparent; border: 1px dashed var(--bd-no); color: var(--bd-no); font-weight: 700; }
+.bd-roster .bd-person.is-open { padding: 3px 10px; }
+.bd-face {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: none;
+    background: var(--bd-surface-2);
+}
+.bd-face-i {
+    display: inline-grid;
+    place-items: center;
+    font-size: .72rem;
+    font-weight: 700;
+    color: var(--bd-muted);
+    border: 1px solid var(--bd-border);
+}
+.bd-ans {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    font-size: .75rem;
+    font-weight: 800;
+    flex: none;
+}
+.bd-person[data-tone="ok"] .bd-ans { background: var(--bd-ok); color: var(--bd-surface); }
+.bd-person[data-tone="no"] .bd-ans { background: var(--bd-no); color: var(--bd-surface); }
+.bd-person[data-tone="no"] { border-color: var(--bd-no); }
+.bd-person[data-tone="wait"] .bd-ans { background: var(--bd-wait-soft); color: var(--bd-wait); border: 1px solid var(--bd-wait); }
+.bd-roster .bd-person.is-me .bd-face-i { background: transparent; color: var(--bd-surface); border-color: var(--bd-surface); }
+.bd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.bd-roster-legend { margin: 4px 0 4px; font-size: .8rem; color: var(--bd-muted); }
+.bd-slot.is-mine .bd-slot-role::before { content: "★ "; color: var(--bd-text); }
+.bd-day .bd-roster { margin-bottom: 4px; padding: 8px 10px 4px; border-width: 1px; }
+
+/* --------------------------------------------------------------- schedule */
+
+.bd-schedule {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.bd-day {
+    background: var(--bd-surface);
+    color: var(--bd-text);
+    border: 1px solid var(--bd-border);
+    border-radius: var(--bd-radius);
+    padding: 12px 14px;
+    margin: 0 0 12px;
+}
+.bd-day.is-mine { border: 2px solid var(--bd-text); }
+.bd-day.is-cancelled { opacity: .7; }
+.bd-day-when { margin: 0; color: var(--bd-muted); font-size: .9rem; }
+.bd-day-title { margin: 2px 0 6px; font-family: var(--bd-display); font-size: 1.1rem; }
+.bd-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin: 0 0 6px;
+    font-size: .88rem;
+    font-weight: 600;
+}
+.bd-counts [data-tone="ok"] { color: var(--bd-ok); }
+.bd-counts [data-tone="no"] { color: var(--bd-no); }
+.bd-counts [data-tone="wait"] { color: var(--bd-wait); }
+
+/* ------------------------------------------------------ notification list */
+
+.bd-bell {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: inherit;
+    text-decoration: none;
+    flex: none;
+}
+.bd-bell:focus-visible { outline: 3px solid var(--bd-pink); outline-offset: 1px; }
+.bd-bell-count {
+    position: absolute;
+    top: 3px;
+    right: 1px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: var(--color-accent, #e51421);
+    color: #fff;
+    font-size: .72rem;
+    font-weight: 800;
+    line-height: 20px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--bd-frame);
+}
+.bd-bell-count[hidden] { display: none; }
+.bd-inbox {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.bd-inbox-item a {
+    display: flex;
+    gap: 12px;
+    padding: 12px 10px;
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid var(--bd-border);
+    min-height: 56px;
+}
+.bd-inbox-item.is-new a {
+    background: var(--bd-pink-soft);
+    border-radius: 12px;
+    border-bottom-color: transparent;
+    margin-bottom: 4px;
+}
+.bd-inbox-icon { font-size: 1.3rem; line-height: 1.4; flex: none; width: 1.6em; text-align: center; }
+.bd-inbox-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bd-inbox-title { font-weight: 700; }
+.bd-inbox-body { color: var(--bd-muted); overflow-wrap: anywhere; }
+.bd-inbox-time { font-size: .8rem; color: var(--bd-muted); }
+
+/* Leader composer for announcements. */
+.bd-compose textarea { min-height: 110px; }
+.bd-news-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+/* Android app: the bell at the right end of the member band, and in the leader's top bar. */
+.usher-band .usher-band-bell { margin-left: auto; color: inherit; }
+.usher-band .usher-band-bell .bd-bell-count { box-shadow: 0 0 0 2px var(--frame, #262224); }
+.topbar-meta .topbar-bell { width: var(--tap, 44px); height: var(--tap, 44px); color: inherit; }
+.topbar-meta .topbar-bell .bd-bell-count { box-shadow: 0 0 0 2px var(--color-surface, #fff); }
+.bd-pin-row { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 8px 0; }
+.bd-pin-row input { width: 22px; height: 22px; accent-color: var(--color-primary, #262224); }
+.bd-compose { display: grid; gap: 6px; margin-bottom: 20px; }

@@ -1,0 +1,339 @@
+/*
+ * 1.16 redesign layer (loaded last). Only colour, type and surface changes:
+ * no markup or behaviour depends on it.
+ *
+ * Idea: "the welcome desk". The charcoal of the USHER wordmark becomes the
+ * frame of the app (top bar, the one thing that needs you now), the blush
+ * pink is the warm surface, and titles use Bricolage Grotesque, a friendly
+ * grotesque with some ink-trap character, over Figtree for reading text.
+ * Both fonts are OFL and bundled, so the app stays fully offline.
+ */
+
+@font-face {
+    font-family: "Bricolage Grotesque";
+    src: url("../fonts/bricolage-grotesque.woff2") format("woff2");
+    font-weight: 200 800;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Figtree";
+    src: url("../fonts/figtree.woff2") format("woff2");
+    font-weight: 300 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    --font-sans: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+    --font-display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --shadow-sm: none;
+    --frame: #262224;
+    --on-frame: #ffffff;
+    --on-frame-muted: rgba(255, 255, 255, .72);
+    --frame-accent: #f89bad;
+    --on-frame-accent: #262224;
+}
+
+:root[data-theme="light"] {
+    --color-bg: #faf6f7;
+    --color-surface-2: #f6eff1;
+    --color-border: #ebe2e5;
+    --color-primary: #262224;
+    --color-primary-soft: #fde9ee;
+    --color-primary-soft-strong: #fbd3dc;
+    --color-text: #1f1a1c;
+    --color-text-muted: #645b5f;
+}
+
+body {
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 0;
+}
+
+h1,
+h2,
+h3,
+.auth-brand,
+.topbar-title,
+.card-heading,
+.list-row-title,
+.event-summary-date,
+.stat-value,
+.dash-event-title,
+.notice-title {
+    font-family: var(--font-display);
+    letter-spacing: -.015em;
+}
+
+h1 {
+    font-weight: 700;
+}
+
+h2,
+h3,
+.card-heading {
+    font-weight: 650;
+}
+
+.list-row-title {
+    font-weight: 600;
+}
+
+/* ------------------------------------------------------------ frame */
+
+.app-topbar,
+.sidebar-collapsed .app-topbar {
+    color: var(--on-frame);
+    background: var(--frame);
+    border-bottom-color: transparent;
+}
+
+.app-topbar .topbar-title {
+    color: var(--on-frame);
+    font-weight: 650;
+}
+
+.app-topbar .topbar-icon,
+.app-topbar .topbar-bell,
+.app-topbar .leader {
+    color: var(--on-frame);
+}
+
+.app-topbar .topbar-icon:hover,
+.app-topbar .topbar-icon:active {
+    background: rgba(255, 255, 255, .12);
+}
+
+.app-topbar .topbar-bell .bd-bell-count {
+    box-shadow: 0 0 0 2px var(--frame);
+}
+
+.app-topbar .topbar-bell:focus-visible,
+.app-topbar .topbar-icon:focus-visible,
+.app-topbar .profile-link:focus-visible {
+    outline-color: var(--frame-accent);
+}
+
+.app-topbar .profile-dot {
+    color: var(--on-frame-accent);
+    background: var(--frame-accent);
+}
+
+/* Cards: flat paper with a hairline, larger radius for blocks than rows. */
+.card,
+.form-box,
+.event-info {
+    border-radius: var(--radius-lg);
+}
+
+.list {
+    border-radius: var(--radius-lg);
+}
+
+/* ------------------------------------------------- the one loud thing */
+
+/*
+ * What needs the leader now (dashboard "Do first") and the service
+ * being looked at (event summary) are printed like the service ticket at
+ * the door: charcoal card, big date, accent rule.
+ */
+.dash-attention,
+.event-summary {
+    color: var(--on-frame);
+    background: var(--frame);
+    border: 0;
+    border-left: 0;
+}
+
+.dash-attention .dash-kicker,
+.dash-attention .dash-event-meta {
+    color: var(--on-frame-muted);
+}
+
+.dash-attention .dash-event-title {
+    color: var(--on-frame);
+    font-size: var(--text-xl);
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.dash-attention .button {
+    color: var(--on-frame-accent);
+    background: var(--frame-accent);
+    border-color: var(--frame-accent);
+}
+
+.event-summary .event-summary-date {
+    color: var(--on-frame);
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.event-summary .event-summary-meta {
+    color: var(--on-frame-muted);
+    font-size: var(--text-lg);
+}
+
+.event-summary::after {
+    content: "";
+    display: block;
+    width: 48px;
+    height: 4px;
+    margin-top: var(--space-4);
+    background: var(--frame-accent);
+    border-radius: 2px;
+}
+
+.event-summary .pill-ok {
+    color: #0b3d24;
+    background: #c9f0d8;
+    border-color: transparent;
+}
+
+/* ------------------------------------------------------------ sign in */
+
+.auth-band {
+    align-items: flex-start;
+    padding-top: calc(var(--space-8) + env(safe-area-inset-top, 0px));
+    padding-bottom: var(--space-8);
+    color: var(--on-frame);
+    background: var(--frame);
+    text-align: left;
+}
+
+.auth-band .auth-heart {
+    width: 64px;
+}
+
+.auth-band .auth-brand {
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -.02em;
+}
+
+.auth-band::after {
+    content: "";
+    display: block;
+    width: 48px;
+    height: 4px;
+    margin-top: var(--space-2);
+    background: var(--frame-accent);
+    border-radius: 2px;
+}
+
+.auth-main .auth-title {
+    font-size: var(--text-xl);
+}
+
+/* ------------------------------------------------------ bottom tabs */
+
+@media (max-width: 720px), (max-height: 500px) {
+    .bottom-tabs {
+        box-shadow: none;
+    }
+
+    .bottom-tabs .tab[aria-current="page"] .tab-icon {
+        color: var(--on-frame);
+        background: var(--frame);
+    }
+}
+
+/* ------------------------------------------------------------- dark */
+
+/*
+ * Dark: the frame is a raised warm charcoal, a step above the page, so the
+ * top bar and the ticket cards still read as the frame; the active tab keeps
+ * the pink pill (charcoal on pink would vanish here).
+ */
+:root[data-theme="dark"] {
+    --frame: #2b2528;
+    --on-frame: #f7f2f4;
+    --on-frame-muted: rgba(247, 242, 244, .74);
+}
+
+:root[data-theme="dark"] .app-topbar {
+    border-bottom-color: var(--color-border);
+}
+
+@media (max-width: 720px), (max-height: 500px) {
+    :root[data-theme="dark"] .bottom-tabs .tab[aria-current="page"] .tab-icon {
+        color: var(--color-on-brand-pink);
+        background: var(--color-brand-pink);
+    }
+}
+
+/* ------------------------------------------------------------ print */
+
+@media print {
+    .dash-attention,
+    .event-summary,
+    .auth-band {
+        color: #000000;
+        background: #ffffff;
+        border: 1px solid #999999;
+    }
+
+    .dash-attention *,
+    .event-summary * {
+        color: #000000 !important;
+    }
+
+    .event-summary::after,
+    .auth-band::after {
+        display: none;
+    }
+}
+
+/* Wide screens: the band's text lines up with the sign-in column. */
+.auth-band {
+    padding-right: max(var(--space-4), calc((100% - 440px) / 2 + var(--space-4)));
+    padding-left: max(var(--space-4), calc((100% - 440px) / 2 + var(--space-4)));
+}
+
+.brand-text strong {
+    font-family: var(--font-display);
+    letter-spacing: -.01em;
+}
+
+/* Usher screens and account recovery: the slim band is the frame too. */
+.recovery-band,
+:root[data-theme="dark"] .recovery-band {
+    color: var(--on-frame);
+    background: var(--frame);
+    border-bottom: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .recovery-band {
+        color: var(--on-frame);
+        background: var(--frame);
+        border-bottom: 0;
+    }
+}
+
+.recovery-band .recovery-up:active {
+    background: rgba(255, 255, 255, .12);
+}
+
+.recovery-brand,
+.usher-band-title {
+    font-family: var(--font-display);
+    letter-spacing: -.015em;
+}
+
+.usher-duty-date {
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.usher-duty-title,
+.usher-section {
+    font-family: var(--font-display);
+    letter-spacing: -.015em;
+}

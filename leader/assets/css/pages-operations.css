@@ -1,0 +1,1226 @@
+/*
+ * Availability, Assignments, Attendance and Schedule (pages-operations.js).
+ *
+ * Phone first: short rows you tap, cards per post or per usher, small
+ * per-row saves. Everything uses the theme tokens, so dark mode follows.
+ * Tap targets stay at least 48 px (var(--tap)); sizes that hold text are in
+ * em so large system text never spills out.
+ */
+
+/* ------------------------------------------------------------ shared */
+
+/* On phones the page title is in the top bar; the event bar sits right under it. */
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    .app-content > .ops-header {
+        margin-bottom: 0;
+    }
+
+    .app-content > .ops-header + .event-bar {
+        margin-top: calc(-1 * var(--space-2));
+    }
+}
+
+.ops-header {
+    margin-bottom: 0;
+}
+
+/* The event bar's own padding is the gap above the first section. */
+.app-content > .event-bar + * {
+    margin-top: var(--space-3);
+}
+
+.ops-next:empty {
+    display: none;
+}
+
+.ops-next > .next-step {
+    margin-top: 0;
+}
+
+/* A compact secondary or ghost button that is still a full 48 px tap target. */
+.ops-small-button {
+    min-height: var(--tap);
+    padding: 6px 12px;
+    font-size: var(--text-sm);
+    gap: 6px;
+}
+
+.ops-small-button .icon {
+    width: 1.3em;
+    height: 1.3em;
+}
+
+/* Call and Text icon buttons at the end of a row. */
+.ops-contact {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0;
+}
+
+.ops-contact .button-icon {
+    color: var(--color-text);
+}
+
+.ops-contact .button-icon .icon {
+    width: 1.2em;
+    height: 1.2em;
+}
+
+/* Pills and badges under a name. */
+.ops-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    margin: 0;
+}
+
+.ops-badges .pill {
+    min-height: 24px;
+    padding: 1px 8px 1px 6px;
+    font-size: var(--text-sm);
+}
+
+/* Search box above a list. */
+.ops-search input[type="search"] {
+    width: 100%;
+}
+
+.ops-filter-empty {
+    padding: 0;
+    text-align: center;
+}
+
+.ops-filter-empty p {
+    margin: 0;
+}
+
+/* "No matching members" under a search (D4): icon, title and the next step. */
+.ops-filter-empty .empty-state {
+    padding: var(--space-6) var(--space-4);
+}
+
+/* Summary card at the top of a board: "5 of 8 spots filled" and the bulk action. */
+.ops-summary > * + * {
+    margin-top: var(--space-3);
+}
+
+.ops-summary-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-base);
+    line-height: 1.4;
+}
+
+.ops-summary-line .icon {
+    width: 1.35em;
+    height: 1.35em;
+    color: var(--color-success);
+}
+
+.ops-summary-help {
+    margin-bottom: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+}
+
+.ops-summary.is-done {
+    border-color: var(--color-success-border, var(--color-border));
+    background: var(--color-success-soft);
+}
+
+.ops-summary.is-done .ops-summary-line {
+    color: var(--color-text);
+    font-weight: 600;
+}
+
+.ops-summary-pills .pill {
+    min-height: 26px;
+}
+
+.ops-summary-actions {
+    display: grid;
+    gap: var(--space-2);
+}
+
+/* The heading of a post card: "Before Attendance · 1/2 Needs 1". */
+.ops-post-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px var(--space-2);
+    margin: 0;
+    font-size: var(--text-lg);
+    line-height: 1.3;
+}
+
+.ops-post-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* The " · " is for screen readers and copy-paste; the pill's gap separates them on screen. */
+.ops-post-sep {
+    display: none;
+}
+
+.ops-post-meta {
+    margin: 2px 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.ops-posts {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.ops-posts > * {
+    margin: 0;
+}
+
+@media screen and (min-width: 1000px) and (min-height: 501px) {
+    .ops-posts {
+        grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+        align-items: start;
+    }
+}
+
+/* Wide screens: the bulk actions are normal-width buttons in a row, not full-width bars. */
+@media screen and (min-width: 721px) and (min-height: 501px) {
+    .ops-summary-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-3);
+    }
+
+    .ops-summary-actions .button-block,
+    .ops-summary form .button-block {
+        display: inline-flex;
+        width: auto;
+    }
+}
+
+/* ------------------------------------------------------ availability */
+
+/* The two "fill in for them" buttons on top of the members who haven't answered. */
+.ops-bulk {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(9em, 100%), 1fr));
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-4) var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.ops-bulk form {
+    margin: 0;
+}
+
+.ops-bulk .button-secondary {
+    margin: 0;
+    padding-inline: var(--space-2);
+    font-size: var(--text-sm);
+}
+
+.ops-filters {
+    display: grid;
+    gap: var(--space-3);
+}
+
+/* The four counts are the filter: number over word, in one row while the words fit. */
+.ops-count-chips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(4.4em, 1fr));
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+}
+
+.ops-count-chip {
+    display: grid;
+    min-width: 0;
+    min-height: 60px;
+    align-content: center;
+    justify-items: center;
+    gap: 0;
+    padding: 4px 2px;
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    line-height: 1.3;
+}
+
+.ops-count-number {
+    font-family: var(--font-display, inherit);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.ops-av-groups {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+}
+
+.ops-av-group {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.ops-av-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4) var(--space-1);
+}
+
+/* Filtered to one answer: a row just changed still sits in its old group, so drop the group titles. */
+.ops-filters:has([data-filter-chip="answer=unavailable"][aria-pressed="true"]) ~ .ops-av-groups :is(.ops-av-head, .ops-bulk),
+.ops-filters:has([data-filter-chip="answer=available"][aria-pressed="true"]) ~ .ops-av-groups :is(.ops-av-head, .ops-bulk) {
+    display: none;
+}
+
+@media (max-width: 359px) {
+    .ops-count-chips {
+        gap: var(--space-1);
+    }
+
+    .ops-count-chip {
+        font-size: 12.5px;
+    }
+}
+
+.ops-av-head h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+}
+
+/* .list resets its margin; keep the gap between the filters and the list. */
+.app-content > .ops-list {
+    margin-top: var(--space-3);
+}
+
+/*
+ * Name and the Available / Can't toggle share a line while the name has room
+ * (about 7 characters); with large text or a narrow phone the toggle moves
+ * under the name at full width, so names never break mid-word (B11).
+ */
+.ops-av-row {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    min-height: 60px;
+    padding: 5px var(--space-3) 5px var(--space-4);
+}
+
+.ops-av-row .list-row-lead {
+    flex: 0 0 auto;
+}
+
+.ops-av-row .list-row-main {
+    min-width: 0;
+    flex: 999 1 min(6em, calc(100% - 2.6em - var(--space-3)));
+}
+
+.ops-av-row .list-row-title {
+    font-size: var(--text-base);
+}
+
+/* Under the name: the post, "Set by leader", and why they can't come with Edit. */
+.ops-av-line {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+/* Edit is a full tap target without making the row taller. */
+button.ops-av-edit {
+    display: inline-flex;
+    min-width: var(--tap);
+    min-height: var(--tap);
+    align-items: center;
+    justify-content: flex-start;
+    margin: calc((1.4em - var(--tap)) / 2) 0;
+    padding: 0;
+    color: var(--color-text);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.4;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    vertical-align: middle;
+}
+
+.ops-av-why > span {
+    margin-right: var(--space-2);
+}
+
+.ops-bulk[hidden],
+.ops-av-group[hidden],
+.ops-av-why[hidden],
+.ops-av-reason[hidden] {
+    display: none;
+}
+
+.ops-av-replace {
+    padding: 0 var(--space-3) var(--space-3) calc(var(--space-4) + 2.572em + var(--space-3));
+}
+
+.ops-av-replace > * {
+    margin: 0;
+}
+
+.ops-av-replace > p {
+    margin-bottom: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+/*
+ * The Available / Can't toggle: compact, but every segment a full tap target.
+ * It barely grows beside the name (the name takes the room) and fills the
+ * whole line once it has wrapped under the name.
+ */
+.ops-av-toggle {
+    flex: 1 0 auto;
+    margin: 0;
+}
+
+.ops-av-toggle .segmented {
+    display: flex;
+}
+
+.ops-av-toggle .segment {
+    min-width: max(4em, min-content);
+    padding: 4px 10px;
+    font-size: var(--text-sm);
+}
+
+/* The reason field and the conflict line line up with the name above them. */
+.ops-av-reason,
+.ops-av-conflict {
+    margin: 0;
+    padding: 0 var(--space-3) var(--space-3) calc(var(--space-4) + 2.572em + var(--space-3));
+}
+
+.ops-av-reason {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-2);
+}
+
+.ops-av-reason input[type="text"] {
+    min-width: 0;
+    flex: 1 1 10em;
+}
+
+.ops-av-reason .button-secondary {
+    flex: 0 0 auto;
+}
+
+.ops-av-reason .field-error {
+    flex: 1 1 100%;
+    margin: 0;
+}
+
+.ops-av-conflict {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+}
+
+.ops-av-conflict .icon {
+    flex: 0 0 auto;
+    margin-top: .1em;
+    color: var(--color-warning);
+}
+
+.ops-av-conflict a {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+    padding: 0 var(--space-2);
+    margin: calc(-1 * (var(--tap) - 1.45em) / 2) 0;
+    color: var(--color-link, var(--color-text));
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+/* ------------------------------------------------------- assignments */
+
+/*
+ * 1.24: a post is one card: name and how many it still needs, then a row for each person with their own
+ * answer under the name (the marks are .lineup-mark, as on the Dashboard), then the open places.
+ */
+.ops-post {
+    padding: var(--space-3) 0 0;
+    overflow: hidden;
+}
+
+.ops-post > .ops-post-title,
+.ops-post > .ops-post-meta {
+    padding: 0 var(--space-4);
+}
+
+.ops-post > .ops-post-title {
+    justify-content: space-between;
+}
+
+.ops-post-full {
+    color: var(--color-text-muted);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.ops-people {
+    margin: var(--space-1) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ops-people > li {
+    margin: 0;
+}
+
+.ops-people > li + li {
+    border-top: 1px solid var(--color-border);
+}
+
+/*
+ * A person on a post: the name opens their sheet, Call and Message sit at the end
+ * (and move to a line of their own when large text leaves the name no room).
+ */
+.ops-people .ops-person {
+    flex-wrap: wrap;
+    gap: 0;
+    padding: 0 var(--space-1) 0 0;
+}
+
+.ops-person > .ops-contact {
+    margin-left: auto;
+}
+
+button.ops-person-main,
+button.ops-add {
+    display: flex;
+    min-width: 0;
+    min-height: 64px;
+    flex: 999 1 min(10em, 100%);
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    color: var(--color-text);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-weight: 400;
+    text-align: left;
+}
+
+button.ops-add {
+    width: 100%;
+}
+
+button.ops-person-main:active,
+button.ops-add:active {
+    color: var(--color-text);
+    background: var(--color-primary-soft);
+    border: 0;
+    box-shadow: none;
+    transform: none;
+}
+
+button.ops-person-main:focus-visible,
+button.ops-add:focus-visible {
+    outline-offset: -3px;
+}
+
+.ops-person-main .list-row-lead {
+    min-width: 0;
+}
+
+.ops-person-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+.ops-person-state > span:not(.lineup-mark, .pill) {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow-wrap: anywhere;
+}
+
+/* The mark and its words stay on one line; long reasons wrap beside the mark. */
+.ops-person-state:has(.lineup-mark) {
+    flex-wrap: nowrap;
+}
+
+.ops-person[data-tone="ok"] .lineup-mark {
+    color: var(--color-success);
+    background: var(--color-success-soft);
+}
+
+.ops-person[data-tone="no"] .lineup-mark {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+}
+
+.ops-person[data-tone="wait"] .lineup-mark {
+    color: var(--color-warning);
+    background: var(--color-warning-soft);
+}
+
+/* Under the name: 16px edge + 36px photo + 12px. */
+.ops-person-replace {
+    padding: 0 var(--space-4) var(--space-3) 64px;
+}
+
+.ops-person-replace > * {
+    margin: 0;
+}
+
+.ops-add-icon {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    place-items: center;
+    border: 1px dashed var(--color-border-strong);
+    border-radius: 50%;
+}
+
+.ops-add-icon .icon {
+    width: 18px;
+    height: 18px;
+}
+
+.ops-summary-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-2);
+}
+
+.ops-summary-head h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+}
+
+.ops-progress {
+    display: flex;
+    gap: 4px;
+}
+
+.ops-progress i {
+    height: 8px;
+    min-width: 2px;
+    flex: 1 1 0;
+    background: var(--color-surface-3, var(--color-border));
+    border-radius: 4px;
+}
+
+.ops-progress i.is-filled {
+    background: var(--color-success);
+}
+
+@media (hover: hover) {
+    button.ops-person-main:hover,
+    button.ops-add:hover {
+        background: var(--color-surface-2);
+    }
+}
+
+/* The sheets: a person, Replace, Add, Someone else served. */
+.ops-sheet-person {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.ops-sheet-name {
+    margin: 0;
+    font-weight: 700;
+}
+
+.ops-sheet-person .ops-badges {
+    margin-top: 4px;
+}
+
+.ops-sheet-intro,
+.ops-sheet-note {
+    margin: 0;
+    color: var(--color-text-muted);
+    line-height: 1.45;
+}
+
+.ops-sheet-warn {
+    margin: 0;
+}
+
+.ops-sheet .sheet-body > * + * {
+    margin-top: var(--space-3);
+}
+
+.ops-sheet-contact {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+}
+
+.ops-sheet-actions {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.ops-sheet-actions form {
+    margin: 0;
+}
+
+/* Remove: an outlined red button, so it never looks like the main action. */
+.ops-sheet-actions .button-secondary.button-danger {
+    color: var(--color-danger);
+    background: transparent;
+    border-color: var(--color-danger);
+}
+
+.ops-sheet-actions .button-secondary.button-danger:active {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+    border-color: var(--color-danger);
+}
+
+/* The member picker inside a sheet. */
+.ops-pick-search {
+    position: sticky;
+    z-index: 1;
+    top: calc(-1 * var(--space-2));
+    padding: var(--space-1) 0 var(--space-2);
+    background: var(--color-surface);
+}
+
+.ops-pick-search input[type="search"] {
+    width: 100%;
+}
+
+.ops-pick > * + * {
+    margin-top: var(--space-2);
+}
+
+.ops-pick-group .sheet-section-title {
+    margin-top: var(--space-3);
+}
+
+.ops-pick-group:first-child .sheet-section-title {
+    margin-top: 0;
+}
+
+.ops-pick-hint {
+    margin: 0 0 var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.ops-pick-list form {
+    margin: 0;
+}
+
+.ops-pick-row .list-row-trail .pill {
+    min-height: 24px;
+    font-size: var(--text-sm);
+}
+
+.ops-pick-row.is-disabled {
+    cursor: default;
+    opacity: .62;
+}
+
+.ops-pick-empty {
+    margin: var(--space-4) 0 0;
+    color: var(--color-text-muted);
+    text-align: center;
+}
+
+/* -------------------------------------------------------- attendance */
+
+.ops-att-list {
+    display: grid;
+    /* minmax(0, …): a card never grows past the screen, whatever the text size (B11). */
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: 0;
+    list-style: none;
+}
+
+.ops-att-list > li {
+    margin: 0;
+}
+
+.ops-att-list > .ops-filter-empty {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+@media screen and (min-width: 1000px) and (min-height: 501px) {
+    .ops-att-list {
+        grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr));
+        align-items: start;
+    }
+
+    .ops-att-list > .ops-filter-empty {
+        grid-column: 1 / -1;
+    }
+}
+
+.ops-att-post {
+    margin: 0;
+    padding: 0;
+}
+
+/* The last person of a post was replaced or removed: no empty card. */
+.ops-att-post[hidden],
+.ops-att-post:not(:has(.ops-att-card)) {
+    display: none;
+}
+
+.ops-att-post > h2 {
+    margin: 0;
+    padding: var(--space-3) var(--space-4) 0;
+    font-size: var(--text-lg);
+    line-height: 1.3;
+}
+
+.ops-att-post > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ops-att-card {
+    margin: 0;
+    padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.ops-att-card + .ops-att-card {
+    border-top: 1px solid var(--color-border);
+}
+
+.ops-att-counts {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.ops-progress i[data-tone="ok"] { background: var(--color-success); }
+.ops-progress i[data-tone="warn"] { background: var(--color-warning); }
+.ops-progress i[data-tone="danger"] { background: var(--color-danger); }
+.ops-progress i[data-tone="muted"] { background: var(--color-text-muted); }
+
+/* "Arrived 5:42 PM · note  Edit" under the name. */
+.ops-att-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+.ops-att-line > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ops-att-line[hidden],
+.ops-att-details[hidden],
+.ops-att-field[hidden] {
+    display: none;
+}
+
+.ops-att-form {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+}
+
+/* Call and ⋮ move under the name when the name would have less than about 6 characters of room. */
+.ops-att-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-height: var(--tap);
+}
+
+.ops-att-who {
+    min-width: 0;
+    flex: 999 1 min(6em, calc(100% - 2.6em - var(--space-3)));
+}
+
+.ops-att-name {
+    margin: 0;
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.ops-att-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    margin: 2px 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+.ops-att-meta .pill {
+    min-height: 24px;
+    padding: 0 8px 0 6px;
+    font-size: var(--text-sm);
+}
+
+.ops-att-head .ops-contact {
+    margin-right: calc(-1 * var(--space-3));
+    margin-left: auto;
+}
+
+/* Present / Late / Absent / Excused: one bar (a second line with large text). */
+.ops-att-chips .segment {
+    flex-basis: 4em;
+    padding: 4px 6px;
+    font-size: var(--text-sm);
+}
+
+/* Arrival time, note and their Save. */
+.ops-att-details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-2) var(--space-3);
+}
+
+.ops-att-field {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+}
+
+.ops-att-field label {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+.ops-att-time {
+    flex: 0 0 auto;
+}
+
+.ops-att-time input[type="time"] {
+    width: 9em;
+}
+
+.ops-att-note {
+    flex: 1 1 12em;
+}
+
+.ops-att-note input {
+    width: 100%;
+}
+
+.ops-att-field .field-error {
+    margin: 0;
+}
+
+.ops-att-save {
+    flex: 0 0 auto;
+}
+
+/* With an error under a field, keep Save next to the field, not the error. */
+.ops-att-details:has(.field-error) {
+    align-items: flex-start;
+}
+
+.ops-att-details:has(.field-error) .ops-att-save {
+    margin-top: calc(var(--text-sm) * 1.4 + 4px);
+}
+
+.ops-att-form > .field-error {
+    margin: 0;
+}
+
+/* People with a mark but no post now (replaced after the mark). */
+.ops-others {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.ops-others > summary {
+    display: flex;
+    min-height: var(--tap);
+    align-items: center;
+    padding: var(--space-2) var(--space-4);
+    color: var(--color-text);
+    font-weight: 600;
+    cursor: pointer;
+    list-style-position: inside;
+}
+
+.ops-others > .list {
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    box-shadow: none;
+}
+
+/* ---------------------------------------------------------- schedule */
+
+.ops-sched > .screen-only > * + * {
+    margin-top: var(--section-gap);
+}
+
+.ops-sched-list {
+    margin: 0;
+    padding: 0;
+}
+
+/* One line per post: the post, then its people. */
+.ops-sched-post {
+    display: grid;
+    grid-template-columns: minmax(0, 7.2em) minmax(0, 1fr);
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+}
+
+.ops-sched-post + .ops-sched-post {
+    border-top: 1px solid var(--color-border);
+}
+
+.ops-sched-post > .ops-post-name {
+    margin: 0;
+    font-family: inherit;
+    font-size: var(--text-base);
+    font-weight: 600;
+    letter-spacing: normal;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+}
+
+.ops-sched-post .ops-post-meta {
+    display: block;
+    font-weight: 400;
+}
+
+.ops-sched-names {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ops-sched-names > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px var(--space-2);
+    margin: 0;
+    line-height: 1.5;
+}
+
+.ops-sched-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ops-sched-names .pill {
+    min-height: 24px;
+    padding: 0 8px 0 6px;
+    font-size: var(--text-sm);
+}
+
+.ops-sched-names > .ops-sched-open {
+    color: var(--color-warning);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.7;
+}
+
+.ops-sched-none {
+    color: var(--color-text-muted);
+}
+
+.ops-send {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr));
+    gap: var(--space-2);
+}
+
+.ops-send > * {
+    margin: 0;
+}
+
+.ops-send > .button {
+    grid-column: 1 / -1;
+}
+
+@media screen and (min-width: 721px) and (min-height: 501px) {
+    .ops-send {
+        display: flex;
+    }
+}
+
+/* Screen shows the blocks; paper gets the table (C6, B4). */
+.print-only {
+    display: none;
+}
+
+@media print {
+    .print-only {
+        display: block;
+    }
+
+    .screen-only,
+    .ops-next,
+    .ops-contact {
+        display: none !important;
+    }
+
+    .ops-print-title {
+        margin: 0;
+        font-size: 18pt;
+    }
+
+    .ops-print-when {
+        margin: 4px 0 12px;
+        font-size: 12pt;
+    }
+
+    .ops-print-table {
+        width: 100%;
+    }
+
+    .ops-print-table th,
+    .ops-print-table td {
+        padding: 6px 8px;
+        font-size: 11pt;
+        letter-spacing: normal;
+        text-transform: none;
+        text-align: left;
+        vertical-align: top;
+        background: #fff;
+        color: #000;
+    }
+
+    .ops-print-table thead th {
+        font-weight: 700;
+        background: #f2f2f2;
+    }
+
+    .ops-print-table th[scope="rowgroup"] {
+        font-weight: 700;
+    }
+
+    /* The other pages print as the chosen marks, without the per-row buttons. */
+    .ops-av-reason,
+    .ops-av-conflict,
+    .ops-av-edit,
+    .ops-av-replace,
+    .ops-search,
+    .ops-filters,
+    .ops-bulk,
+    .ops-att-line .ops-av-edit,
+    .ops-person-replace,
+    .ops-summary-help,
+    .ops-summary-actions,
+    .ops-add {
+        display: none !important;
+    }
+
+    .ops-att-chip[aria-pressed="false"] {
+        display: none !important;
+    }
+
+    .ops-att-chip[aria-pressed="true"] {
+        display: inline-flex !important;
+    }
+
+    .ops-att-card,
+    .ops-post {
+        break-inside: avoid;
+    }
+}
+
+/* 1.9 smart helper */
+.ops-suggest-star { display: inline-flex; color: var(--color-accent, #e0475b); }
+.ops-suggest-star svg { width: 20px; height: 20px; fill: currentColor; }
+.ops-suggest-list { margin: 0 0 12px; }
+.ops-suggest-row { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.ops-suggest-row input[type="checkbox"] { flex: none; width: 22px; height: 22px; accent-color: var(--color-primary); }
+.ops-suggest-row.is-empty { cursor: default; color: var(--color-text-muted); }
+.ops-suggest-row .list-row-meta strong { color: var(--color-text); }
+
+/* 1.11 review N9: "Top pick" label instead of a red star; warnings on their own line. */
+.ops-top-pick {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--color-primary-soft);
+    color: var(--color-on-primary-soft);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    white-space: nowrap;
+}
+.ops-suggest-warn {
+    display: flex !important;
+    align-items: flex-start;
+    gap: 4px;
+    margin-top: 2px;
+    color: var(--color-warning) !important;
+    font-weight: 600;
+}
+.ops-suggest-warn .icon { flex: none; width: 1em; height: 1em; margin-top: .2em; }
+
+/* 1.13 late credit hint, in the ⋮ sheet since 1.27 */
+.ops-att-hint {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+    margin: var(--space-2) 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+.ops-att-hint .icon {
+    flex: none;
+    width: 1.1em;
+    height: 1.1em;
+    margin-top: 0.15em;
+}

@@ -1,0 +1,598 @@
+/*
+ * pages-events styles for version 1.3: the events list (tappable rows with
+ * readable dates), the event page (summary, steps, posts and ushers), the
+ * create/edit form, the delete page and the posts editor (stepper, order
+ * arrows, pair group). Colours are theme tokens only, so dark mode follows
+ * html[data-theme="dark"]. Hover styles live under (hover: hover) (B8).
+ */
+
+/* ------------------------------------------------------------ events list */
+
+.event-chips {
+    margin-bottom: 0;
+}
+
+.event-groups > * + * {
+    margin-top: var(--space-6);
+}
+
+.event-group-title {
+    margin: 0 0 var(--space-3);
+}
+
+/* "Upcoming" / "Past" headings only matter when both groups show (the All chip). */
+.event-chips:has(.chip[data-filter-chip="when=all"][aria-pressed="false"]) + .event-groups .event-group-title {
+    display: none;
+}
+
+.event-groups > .event-group:first-child .event-group-title,
+.event-groups > [hidden] + .event-group .event-group-title {
+    margin-top: 0;
+}
+
+.event-row .list-row-title {
+    font-size: var(--text-lg);
+}
+
+.event-row .event-row-type {
+    color: var(--color-text);
+    font-size: var(--text-base);
+}
+
+.event-row-trail {
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+/* A cancelled service stays on the list, quieter. */
+.event-row.is-cancelled .list-row-title {
+    color: var(--color-text-muted);
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+}
+
+/* ------------------------------------------------------------- event page */
+
+.event-summary {
+    border-left: 4px solid var(--color-brand-pink);
+}
+
+.event-summary > * + * {
+    margin-top: var(--space-1);
+}
+
+.event-summary p {
+    margin: 0;
+}
+
+.event-summary-date {
+    color: var(--color-text);
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.event-summary-meta {
+    color: var(--color-text-muted);
+}
+
+.app-content .event-summary > .event-summary-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-3);
+}
+
+.event-summary-relative {
+    color: inherit; /* on the charcoal card, muted text is unreadable */
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+/* Steps (C9): a numbered circle, a tick when done, the current one highlighted. */
+.app-content > .event-steps {
+    margin-top: var(--space-4);
+}
+
+.event-steps .list-row {
+    min-height: 64px;
+}
+
+.event-steps > li > form {
+    margin: 0;
+}
+
+.step-mark.list-row-lead {
+    width: 2.25em;
+    min-width: 2.25em;
+    height: 2.25em;
+    color: var(--color-text-muted);
+    background: var(--color-surface);
+    border: 2px solid var(--color-border-strong);
+    border-radius: 50%;
+    font-size: var(--text-sm);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.step-mark .icon {
+    width: 1.35em;
+    height: 1.35em;
+    stroke-width: 3;
+}
+
+.event-step.is-done .step-mark {
+    color: var(--color-success);
+    background: var(--color-success-soft);
+    border-color: var(--color-success-border);
+}
+
+.event-step.is-current > .list-row,
+.event-step.is-current > form > .list-row {
+    background: var(--color-primary-soft);
+    box-shadow: inset 4px 0 0 var(--color-brand-pink);
+}
+
+.event-step.is-current .list-row-title {
+    color: var(--color-on-primary-soft);
+}
+
+.event-step.is-current .step-mark {
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+.step-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px var(--space-2);
+}
+
+.step-head .list-row-title {
+    flex: 0 1 auto;
+}
+
+.step-head .step-next {
+    margin-left: auto;
+}
+
+.step-next {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.event-step.is-waiting .list-row-title {
+    color: var(--color-text-muted);
+}
+
+.event-steps.is-cancelled .list-row-title {
+    color: var(--color-text-muted);
+}
+
+.app-content > .event-steps + .next-step {
+    margin-top: var(--space-4);
+}
+
+/* Posts and ushers (1.31): one Dashboard row per post, with the names under it. */
+.roster-pair {
+    color: var(--color-text-muted);
+    font-weight: 500;
+}
+
+.roster-note {
+    color: var(--color-warning);
+}
+
+.roster-post .dash-row-meta {
+    font-weight: 500;
+}
+
+.roster-fill {
+    flex: none;
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+.roster-fill[data-tone="ok"] { color: var(--color-success); }
+.roster-fill[data-tone="some"] { color: var(--color-warning); }
+.roster-fill[data-tone="none"] { color: var(--color-danger); }
+
+/* ------------------------------------------------------- create and edit */
+
+.event-form {
+    max-width: 720px;
+}
+
+.event-form > .notice-danger {
+    margin-bottom: var(--space-5);
+}
+
+.event-form .field-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-4);
+}
+
+.event-form .field-pair > .field {
+    min-width: 0;
+}
+
+/* Time pickers keep their clock icon inside the narrow half-width box. */
+.event-form input[type="time"],
+.event-form input[type="date"] {
+    min-width: 0;
+}
+
+.event-date-preview:empty {
+    display: none;
+}
+
+.event-open-duplicate {
+    justify-self: start;
+    min-height: var(--tap);
+    padding-left: 0;
+}
+
+.copy-posts {
+    margin-bottom: 0;
+}
+
+.copy-posts .check-row {
+    display: flex;
+    min-height: var(--tap);
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    color: var(--color-text);
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.copy-posts .check-row input[type="checkbox"] {
+    margin: 0;
+    flex: 0 0 auto;
+}
+
+.copy-posts .check-row:has(input:checked) {
+    background: var(--color-primary-soft);
+    border-color: var(--color-brand-pink);
+}
+
+.event-form > .form-actions {
+    margin-top: var(--space-6);
+}
+
+/* --------------------------------------------------------------- delete */
+
+.delete-event {
+    max-width: 720px;
+}
+
+.delete-event > * + * {
+    margin-top: var(--space-4);
+}
+
+.delete-event > p {
+    margin-bottom: 0;
+}
+
+.delete-event-name {
+    color: var(--color-text);
+    font-size: var(--text-lg);
+    font-weight: 700;
+}
+
+.delete-event > .delete-event-when {
+    margin-top: var(--space-1);
+    color: var(--color-text-muted);
+}
+
+.delete-event-lead {
+    font-weight: 700;
+}
+
+.delete-event > .delete-counts {
+    margin-top: var(--space-2);
+}
+
+.delete-counts {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--color-border);
+}
+
+.delete-counts > li {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.delete-count {
+    min-width: 2.5ch;
+    color: var(--color-danger);
+    font-size: var(--text-lg);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.delete-counts > li.is-zero,
+.delete-counts > li.is-zero .delete-count {
+    color: var(--color-text-muted);
+    font-weight: 400;
+}
+
+.delete-actions {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.delete-actions > form {
+    margin: 0;
+}
+
+/* ---------------------------------------------------------- posts editor */
+
+.posts-summary {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-weight: 600;
+}
+
+.posts-summary:empty {
+    display: none;
+}
+
+.posts-body > * + * {
+    margin-top: var(--space-3);
+}
+
+.posts-body > .posts-next {
+    margin-top: var(--space-6);
+}
+
+.posts-next:empty {
+    display: none;
+}
+
+#posts-body > .post-list {
+    margin-top: var(--space-3);
+}
+
+/* One post: a row that opens in place to its ushers, order, pair group and Remove. */
+.post-fold > summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.post-fold > summary::-webkit-details-marker {
+    display: none;
+}
+
+.post-fold > summary > .icon {
+    transform: rotate(90deg);
+}
+
+.post-fold[open] > summary > .icon {
+    transform: rotate(-90deg);
+}
+
+.post-fold-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-1) var(--space-4) var(--space-2);
+}
+
+.post-fold-body > form {
+    margin: 0;
+}
+
+.post-line {
+    display: flex;
+    flex-wrap: wrap;
+    min-height: var(--tap);
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+}
+
+.post-line-label {
+    color: var(--color-text);
+    font-size: var(--text-base);
+    font-weight: 500;
+}
+
+.post-line-set {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+/* The buttons grow with the text, but never so far that + is pushed off a phone screen (B11). */
+.post-line .button-icon {
+    width: max(var(--tap), min(2.6em, 20vw));
+    height: max(var(--tap), min(2.6em, 20vw));
+    font-size: var(--text-base);
+}
+
+.post-line .button-icon:disabled {
+    opacity: .35;
+}
+
+.post-line .stepper-value {
+    min-width: 1.75em;
+    text-align: center;
+}
+
+.post-line .stepper-number {
+    font-size: var(--text-lg);
+    font-weight: 700;
+}
+
+.post-line input[type="text"] {
+    width: 10em;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 1 auto;
+}
+
+.post-remove {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+    gap: var(--space-3);
+    margin-left: calc(-1 * var(--space-2));
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--color-danger);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.post-remove .icon {
+    width: 20px;
+    height: 20px;
+}
+
+.post-remove:active {
+    background: var(--color-danger-soft);
+}
+
+.posts-empty form {
+    width: 100%;
+    max-width: 420px;
+}
+
+.posts-empty > .button-secondary,
+.posts-empty > .button {
+    max-width: 420px;
+}
+
+/* The "Add a post" sheet. */
+.sheet-help {
+    margin: 0 0 var(--space-3);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.add-post-list > li > form {
+    margin: 0;
+}
+
+.add-post-list .list-row-lead {
+    color: var(--color-text);
+}
+
+/* ------------------------------------------------------------------ wide */
+
+@media (hover: hover) {
+    .event-step.is-current > .list-row:hover,
+    .event-step.is-current > form > .list-row:hover {
+        background: var(--color-primary-soft-strong);
+    }
+
+    .post-remove:hover {
+        background: var(--color-danger-soft);
+    }
+}
+
+/* ----------------------------------------------------------------- phone */
+
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    /*
+     * The date, type and time get the full width; the status and fill pills
+     * sit under them, so nothing is squeezed into a narrow column (A6, C9).
+     */
+    .event-list .event-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "main chevron"
+            "trail chevron";
+        gap: var(--space-2) var(--space-3);
+        padding-top: var(--space-3);
+        padding-bottom: var(--space-3);
+    }
+
+    .event-row > .list-row-main {
+        grid-area: main;
+    }
+
+    .event-row > .event-row-trail {
+        grid-area: trail;
+        max-width: none;
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    .event-row > .list-row-chevron {
+        grid-area: chevron;
+    }
+
+    /* The heading only repeats the top bar here: no empty gap above the content. */
+    .app-content > .page-header:has(> h1.title-dup:first-child) + * {
+        margin-top: 0;
+    }
+
+    .event-form .field-pair {
+        gap: 0 var(--space-3);
+    }
+
+    /* A long name and its fill pill: the pill drops under the name. */
+    .roster-member .list-row-trail {
+        max-width: 45%;
+    }
+}
+
+/* Very narrow phones or very large text: one column for the times. */
+@media screen and (max-width: 340px) {
+    .event-form .field-pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ----------------------------------------------------------------- print */
+
+@media print {
+    .event-steps,
+    .posts-next,
+    .post-fold-body,
+    .post-fold > summary > .icon,
+    .roster-open,
+    .delete-actions {
+        display: none !important;
+    }
+
+    .event-step.is-current > .list-row {
+        box-shadow: none;
+    }
+}

@@ -1,0 +1,1462 @@
+/*
+ * pages-members styles for version 1.3: the sign-in screen (pink band with
+ * the heart, form on the plain background), the Dashboard (Do first,
+ * To do next, the next service with its line-up, shortcuts), the members list (search
+ * and chips), the member profile (compact header, Call/Text, history tabs),
+ * the add/edit form, the photo sheet and the CSV import. Colours are theme
+ * tokens only, so dark mode follows html[data-theme="dark"]. Hover styles
+ * live under (hover: hover) (B8).
+ */
+
+/* ------------------------------------------------------------- sign in */
+
+body.auth-page {
+    background: var(--color-bg);
+}
+
+.auth-screen {
+    display: flex;
+    min-height: 100vh;
+    min-height: 100dvh;
+    flex-direction: column;
+    overflow-x: hidden;
+    background: var(--color-bg);
+}
+
+@supports (overflow-x: clip) {
+    .auth-screen {
+        overflow-x: clip;
+    }
+}
+
+.auth-band {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: calc(var(--space-6) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-5);
+    color: var(--color-on-brand-pink);
+    background: var(--color-brand-pink);
+    text-align: center;
+}
+
+.auth-heart {
+    display: block;
+    width: 76px;
+    height: auto;
+}
+
+.auth-brand {
+    margin: 0;
+    color: inherit;
+    font-size: var(--text-lg);
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: .01em;
+}
+
+.auth-main {
+    width: min(100%, 440px);
+    margin: 0 auto;
+    padding: var(--space-6) max(var(--space-4), env(safe-area-inset-right, 0px)) calc(var(--space-6) + env(safe-area-inset-bottom, 0px)) max(var(--space-4), env(safe-area-inset-left, 0px));
+}
+
+.auth-title {
+    margin: 0 0 var(--space-5);
+    font-size: var(--text-2xl);
+    line-height: 1.2;
+}
+
+.auth-title:focus {
+    outline: none;
+}
+
+.auth-main > .auth-notice {
+    margin: 0 0 var(--space-4);
+}
+
+.auth-error {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+    border: 1px solid var(--color-danger-border);
+    border-left: 4px solid var(--color-danger);
+    border-radius: var(--radius-sm);
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.auth-error[hidden] {
+    display: none;
+}
+
+.auth-error .icon {
+    margin-top: .1em;
+}
+
+.auth-form .field > input,
+.auth-form .password-field input {
+    width: 100%;
+}
+
+.auth-submit {
+    margin-top: var(--space-1);
+}
+
+.auth-forgot {
+    margin-top: var(--space-3);
+}
+
+/* In the dark the band is a deep pink, so it doesn't glare in a dim hall. */
+:root[data-theme="dark"] .auth-band {
+    color: var(--color-text);
+    background: var(--color-primary-soft);
+    border-bottom: 3px solid var(--color-brand-pink);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .auth-band {
+        color: var(--color-text);
+        background: var(--color-primary-soft);
+        border-bottom: 3px solid var(--color-brand-pink);
+    }
+}
+
+/* A sideways phone: a slim band so the form fits above the keyboard. */
+@media screen and (max-height: 500px) {
+    .auth-band {
+        flex-direction: row;
+        padding-top: calc(var(--space-3) + env(safe-area-inset-top, 0px));
+        padding-bottom: var(--space-3);
+    }
+
+    .auth-heart {
+        width: 40px;
+    }
+
+    .auth-main {
+        padding-top: var(--space-4);
+    }
+
+    .auth-title {
+        margin-bottom: var(--space-3);
+        font-size: var(--text-xl);
+    }
+}
+
+@media screen and (min-width: 721px) and (min-height: 501px) {
+    .auth-band {
+        padding-top: var(--space-8);
+        padding-bottom: var(--space-6);
+    }
+
+    .auth-heart {
+        width: 96px;
+    }
+
+    .auth-main {
+        padding-top: var(--space-8);
+    }
+}
+
+/* ----------------------------------------------------------- dashboard */
+
+/*
+ * 1.23: "Do first" (the charcoal card, coloured in redesign.css), "To do next" (one list of rows),
+ * the next service with its line-up, and shortcuts. 16px between blocks inside a card, 8px from a
+ * section title to its card.
+ */
+.dash-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin: 0 var(--space-1) var(--space-2);
+}
+
+.dash-section-head h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+}
+
+.dash-section-head span {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.dash-next-relative::first-letter {
+    text-transform: uppercase;
+}
+
+.dash-next-relative {
+    display: inline-block;
+}
+
+.dash-attention {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.dash-attention > * {
+    margin: 0;
+}
+
+.dash-kicker,
+.dash-event-meta {
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+.dash-kicker {
+    font-weight: 600;
+}
+
+.dash-event-title,
+.dash-event-meta {
+    overflow-wrap: anywhere;
+}
+
+.dash-event-title a {
+    display: flex;
+    min-height: var(--tap);
+    align-items: center;
+    color: inherit;
+    text-decoration: none;
+}
+
+.dash-attention .dash-event-action {
+    margin-top: var(--space-3);
+}
+
+.dash-rows {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    list-style: none;
+}
+
+.dash-rows > li {
+    margin: 0;
+}
+
+.dash-rows > li + li {
+    border-top: 1px solid var(--color-border);
+}
+
+.dash-row {
+    display: flex;
+    min-height: 64px;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    color: var(--color-text);
+    text-decoration: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.dash-row:active,
+.dash-next-event:active,
+.answer-count:active,
+.dash-shortcut-grid a:active {
+    background: var(--color-primary-soft);
+}
+
+.dash-row:focus-visible,
+.answer-count:focus-visible {
+    outline-offset: -3px;
+}
+
+.dash-row > .icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    color: var(--color-text-muted);
+}
+
+.dash-row-icon {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    place-items: center;
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-radius: 50%;
+}
+
+.dash-row-icon .icon {
+    width: 20px;
+    height: 20px;
+}
+
+.dash-row-text {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+.dash-row-title {
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.dash-row-meta {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+.dash-next .dash-card {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-4);
+}
+
+.dash-next .dash-card > * {
+    margin: 0;
+}
+
+.dash-next .dash-next-event {
+    display: grid;
+    min-height: var(--tap);
+    align-content: center;
+    gap: var(--space-1);
+    margin: calc(-1 * var(--space-2));
+    padding: var(--space-2);
+    color: var(--color-text);
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.dash-next-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-2);
+}
+
+.dash-next-title {
+    min-width: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: 650;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.dash-next-when,
+.dash-next-none {
+    color: var(--color-text-muted);
+}
+
+.dash-next-when {
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+/* Side by side; one under the other when the words do not fit (large text). */
+.dash-next-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.dash-next-actions > * {
+    margin: 0;
+    padding-right: var(--space-2);
+    padding-left: var(--space-2);
+    flex: 1 1 calc(50% - var(--space-2));
+    white-space: nowrap;
+}
+
+.lineup,
+.lineup-people {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lineup-post {
+    margin: 0;
+    padding: var(--space-2) 0;
+}
+
+.lineup-post:first-child {
+    padding-top: 0;
+}
+
+.lineup-post + .lineup-post {
+    border-top: 1px solid var(--color-border);
+}
+
+.lineup-role {
+    margin: 0 0 var(--space-1);
+    color: var(--color-text-muted);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+}
+
+.lineup-person {
+    display: flex;
+    min-height: 36px;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+}
+
+.lineup-face {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    place-items: center;
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-radius: 50%;
+    object-fit: cover;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.lineup-name {
+    min-width: 0;
+    flex: 1;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.lineup-word {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+}
+
+.lineup-mark {
+    display: grid;
+    width: 20px;
+    height: 20px;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+}
+
+.lineup-mark .icon {
+    width: 14px;
+    height: 14px;
+    stroke-width: 3;
+}
+
+.lineup-person[data-tone="ok"] .lineup-mark {
+    color: var(--color-success);
+    background: var(--color-success-soft);
+}
+
+.lineup-person[data-tone="no"] .lineup-mark {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+}
+
+.lineup-person[data-tone="wait"] .lineup-mark {
+    color: var(--color-warning);
+    background: var(--color-warning-soft);
+}
+
+.lineup-person.is-open {
+    color: var(--color-text-muted);
+}
+
+.lineup-person.is-open .lineup-face {
+    color: inherit;
+    background: none;
+    border: 1px dashed var(--color-border-strong);
+}
+
+.lineup-person.is-open .icon {
+    width: 16px;
+    height: 16px;
+}
+
+.answer-counts {
+    display: flex;
+    flex-wrap: wrap;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+/* Each cell draws its own left and top line; the outer ones are clipped by the frame. */
+.answer-count {
+    display: grid;
+    min-height: 56px;
+    flex: 1 1 5.6em;
+    place-content: center;
+    margin: -1px 0 0 -1px;
+    padding: var(--space-1);
+    color: var(--color-text);
+    border-top: 1px solid var(--color-border);
+    border-left: 1px solid var(--color-border);
+    font-size: var(--text-sm);
+    line-height: 1.3;
+    text-align: center;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.answer-count-n {
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: 700;
+}
+
+.dash-shortcut-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(4.6em, 1fr));
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+}
+
+.dash-shortcut-grid a {
+    display: grid;
+    min-height: 80px;
+    align-content: center;
+    justify-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2) 1px;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.dash-shortcut-grid .icon {
+    width: 24px;
+    height: 24px;
+}
+
+/* --------------------------------------------------------- members list */
+
+.members-tools {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.search-box {
+    position: relative;
+}
+
+.search-box > .icon {
+    position: absolute;
+    top: 50%;
+    left: 14px;
+    width: 1.25em;
+    height: 1.25em;
+    color: var(--color-text-muted);
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+.search-box input[type="search"] {
+    width: 100%;
+    padding-left: 2.75em;
+    border-radius: var(--radius-pill);
+}
+
+.members-count {
+    margin-bottom: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+.app-content > .members-tools + .members-count {
+    margin-top: var(--space-4);
+}
+
+.app-content > .members-count + .member-list {
+    margin-top: var(--space-2);
+}
+
+.member-row[data-status="Inactive"] .list-row-title,
+li[data-status="Inactive"] > .member-row .list-row-title {
+    color: var(--color-text-muted);
+}
+
+.member-list-empty .empty-state {
+    padding: var(--space-6) var(--space-4);
+}
+
+/* ------------------------------------------------------- member profile */
+
+.profile-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+
+.profile-avatar-button {
+    position: relative;
+    display: block;
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+    flex: 0 0 auto;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    box-shadow: none;
+    line-height: 0;
+}
+
+.profile-avatar-button:active {
+    color: inherit;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    transform: scale(.97);
+}
+
+.profile-avatar-button:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 4px;
+}
+
+/* Sizes in em (84 px at normal text) so the initials never spill out with large text. */
+.profile-avatar-button .avatar-large {
+    width: 2.8em;
+    height: 2.8em;
+    font-size: 30px;
+}
+
+.profile-avatar-badge {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px var(--color-bg);
+}
+
+.profile-avatar-badge .icon {
+    width: 18px;
+    height: 18px;
+}
+
+/* Beside the photo while there is room; under it with large text. */
+.profile-id {
+    display: grid;
+    min-width: 0;
+    flex: 1 1 10em;
+    gap: 2px;
+}
+
+.profile-name {
+    margin: 0;
+    font-size: var(--text-xl);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.profile-meta,
+.profile-phone {
+    margin: 0;
+    color: var(--color-text-muted);
+    line-height: 1.4;
+}
+
+.profile-phone {
+    font-variant-numeric: tabular-nums;
+}
+
+.profile-status {
+    margin: var(--space-1) 0 0;
+}
+
+.app-content > .profile-head + .profile-contact {
+    margin-top: var(--space-4);
+}
+
+.profile-contact {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+
+/* 1.22: Message takes the whole first row; Call and Text (or "Add a phone number") sit below it. */
+.profile-message,
+.profile-add-phone {
+    grid-column: 1 / -1;
+}
+
+.profile-contact-button {
+    width: 100%;
+}
+
+.profile-add-phone {
+    justify-self: start;
+    margin-left: calc(-1 * var(--space-3));
+}
+
+.profile-summary {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.app-content > .profile-contact + .profile-summary,
+.app-content > .profile-replace + .profile-summary {
+    margin-top: var(--space-4);
+}
+
+.profile-stats {
+    margin: 0;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.profile-last,
+.profile-next {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+.profile-next {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.profile-next .icon {
+    width: 1.1em;
+    height: 1.1em;
+}
+
+.profile-notes {
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.profile-notes-title {
+    margin: 0 0 var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 700;
+}
+
+.profile-notes p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.profile-replace .notice-actions .button-secondary {
+    white-space: nowrap;
+}
+
+/*
+ * History tabs: one row with an underline on the open tab. The four tabs
+ * sit in two pairs, so with large text they wrap to two rows of two instead
+ * of running off the screen (nothing scrolls sideways out of sight).
+ */
+.profile-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0 calc(-1 * var(--space-4));
+    padding: 0 var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.profile-tab-pair {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+}
+
+.profile-tab {
+    display: inline-flex;
+    min-width: 0;
+    min-height: 56px;
+    flex: 1 0 auto;
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    margin: 0;
+    padding: var(--space-1) 6px;
+    color: var(--color-text-muted);
+    background: transparent;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.profile-tab:active {
+    color: var(--color-text);
+    background: var(--color-primary-soft);
+    border-color: transparent;
+    border-bottom-color: transparent;
+    box-shadow: none;
+    transform: none;
+}
+
+.profile-tab[aria-selected="true"],
+.profile-tab[aria-selected="true"]:active {
+    color: var(--color-text);
+    border-bottom-color: var(--color-primary);
+}
+
+.profile-tab:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -3px;
+}
+
+/* The count sits above its label, so all four tabs fit on a 360 px phone. */
+.profile-tab-count {
+    color: inherit;
+    font-size: var(--text-lg);
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.profile-panel {
+    margin-top: var(--space-3);
+}
+
+.profile-panel:focus {
+    outline: none;
+}
+
+.profile-panel:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.history-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    margin-top: var(--space-1);
+}
+
+.history-empty .empty-state {
+    padding: var(--space-6) var(--space-4);
+}
+
+/* ------------------------------------------------------- add/edit member */
+
+.member-form > * + * {
+    margin-top: 0;
+}
+
+.member-form .form-actions {
+    margin-top: var(--space-2);
+}
+
+/* A field focused for its error scrolls in with its label showing, not under the top bar. */
+.member-form .field input,
+.member-form .field textarea,
+.member-form .field select {
+    scroll-margin-top: 2.75rem;
+}
+
+.form-alert {
+    margin-bottom: var(--space-4);
+}
+
+.field-optional {
+    color: var(--color-text-muted);
+    font-weight: 400;
+}
+
+/* Gender and status: a label above a two-way segmented choice. */
+fieldset.field-choice {
+    display: block;
+    min-width: 0;
+    margin: 0 0 var(--space-5);
+    padding: 0;
+    border: 0;
+}
+
+fieldset.field-choice[aria-invalid="true"] {
+    border: 0;
+    box-shadow: none;
+}
+
+fieldset.field-choice > legend {
+    margin: 0 0 6px;
+    padding: 0;
+    color: var(--color-text);
+    font-weight: 700;
+}
+
+fieldset.field-choice > .form-help,
+fieldset.field-choice > .field-error {
+    margin: 6px 0 0;
+}
+
+fieldset.field-choice[aria-invalid="true"] .segmented {
+    border-color: var(--color-danger);
+    box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+/* Radio segments: the radio stays in the form (and reachable), the label shows the choice. */
+.choice-group > .choice {
+    position: relative;
+    padding: 0;
+    align-items: stretch;
+}
+
+.choice-group > .choice > input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.choice-group > .choice > span {
+    display: flex;
+    width: 100%;
+    min-height: var(--tap);
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 12px;
+}
+
+.choice-group > .choice > input:checked + span {
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+}
+
+.choice-group > .choice > input:checked + span::before {
+    content: '✓';
+    font-weight: 800;
+}
+
+.choice-group > .choice > input:focus-visible + span {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -4px;
+}
+
+/* The photo: a small picture with its buttons beside it. */
+.member-form .field-photo .photo-field {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+}
+
+.member-form .photo-preview .avatar-large {
+    width: 2.86em;
+    height: 2.86em;
+    font-size: 28px;
+}
+
+.member-form .photo-controls {
+    flex: 1 1 180px;
+}
+
+.member-form .photo-buttons {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.member-form .photo-buttons > * {
+    width: 100%;
+}
+
+.member-form .photo-remove[hidden] {
+    display: none;
+}
+
+/* A camera photo recovered after Android restarted the app (A10). */
+.photo-confirm {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+    text-align: center;
+}
+
+.photo-confirm-image {
+    display: block;
+    width: min(220px, 60vw);
+    height: min(220px, 60vw);
+    object-fit: cover;
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px var(--color-surface), 0 0 0 5px var(--color-border);
+}
+
+.photo-confirm-text {
+    margin: 0;
+}
+
+.photo-confirm .form-actions {
+    width: 100%;
+    justify-content: center;
+    margin-top: 0;
+}
+
+/* -------------------------------------------------------- photo sheet */
+
+.photo-sheet-field {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    padding-top: var(--space-3);
+}
+
+.photo-sheet-field .avatar-large {
+    width: 3em;
+    height: 3em;
+    font-size: 32px;
+}
+
+.photo-sheet-status {
+    margin: 0;
+    text-align: center;
+}
+
+.photo-sheet-status:empty {
+    display: none;
+}
+
+.photo-sheet-actions {
+    width: 100%;
+}
+
+.photo-sheet-item {
+    position: relative;
+}
+
+.photo-sheet-item > input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.photo-sheet-item:focus-within {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+}
+
+.photo-sheet-item[hidden] {
+    display: none;
+}
+
+/* ------------------------------------------------------------ CSV import */
+
+.import-format {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding-left: 1.25em;
+}
+
+.import-help .muted {
+    margin-bottom: 0;
+    font-size: var(--text-sm);
+}
+
+.import-file {
+    position: relative;
+    margin: 0;
+    cursor: pointer;
+}
+
+.import-file > input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.import-file:focus-within {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.import-summary {
+    margin-bottom: 0;
+    line-height: 1.5;
+}
+
+.app-content > .import-summary + .import-preview {
+    margin-top: var(--space-3);
+}
+
+.import-row-number {
+    min-width: 2em;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+}
+
+.import-row.is-skipped .list-row-title {
+    color: var(--color-text-muted);
+}
+
+.import-row.is-flagged {
+    background: var(--color-warning-soft);
+    box-shadow: inset 4px 0 0 var(--color-warning);
+}
+
+.import-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 2px;
+    color: var(--color-warning);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.import-note .icon {
+    width: 1.1em;
+    height: 1.1em;
+    flex: 0 0 auto;
+    margin-top: .1em;
+}
+
+.import-row.is-skipped .import-note {
+    color: var(--color-text-muted);
+}
+
+.import-gender {
+    min-width: 0;
+    margin: 0;
+    padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 2em + var(--space-3));
+    border: 0;
+}
+
+.import-gender .segmented {
+    background: var(--color-surface);
+}
+
+.import-preview .form-actions {
+    margin-top: var(--space-5);
+}
+
+.import-result .notice-actions .button-secondary .icon {
+    width: 1.1em;
+    height: 1.1em;
+}
+
+/* ------------------------------------------------------- hover (mouse) */
+
+@media (hover: hover) {
+    .dash-row:hover,
+    .dash-next-event:hover,
+    .answer-count:hover,
+    .dash-shortcut-grid a:hover {
+        background: var(--color-surface-2);
+    }
+
+    .profile-tab:hover {
+        color: var(--color-text);
+    }
+}
+
+/* ------------------------------------------------------------- print */
+
+@media print {
+    .profile-avatar-badge,
+    .profile-contact,
+    .profile-tabs,
+    .dash-event-action,
+    .dash-next-actions,
+    .dash-next-action,
+    .dash-shortcuts {
+        display: none !important;
+    }
+
+    .profile-panel[hidden] {
+        display: block !important;
+    }
+}
+
+/* The person outline in an empty photo circle (Add member before a name is typed). */
+.avatar-initials > .icon {
+    width: 45%;
+    height: 45%;
+}
+
+/* Wide screens: the profile keeps a readable width. */
+@media screen and (min-width: 721px) and (min-height: 501px) {
+    .app-content > :is(.profile-head, .profile-contact, .profile-replace, .profile-summary, .profile-notes, .profile-history) {
+        max-width: 760px;
+    }
+
+    .profile-contact {
+        grid-template-columns: repeat(2, minmax(0, 200px));
+    }
+
+    .profile-tabs {
+        margin: 0;
+        padding: 0;
+    }
+}
+
+/* ---------------------------------------------- photo crop and zoom (1.10) */
+
+html.photo-crop-open,
+html.photo-crop-open body {
+    overflow: hidden;
+}
+
+.photo-crop-root {
+    position: fixed;
+    z-index: 1150;
+    inset: 0;
+    background: #111;
+    color: #fff;
+}
+
+.photo-crop,
+.photo-crop-step {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.photo-crop-step[hidden] {
+    display: none;
+}
+
+.photo-crop-step {
+    padding: calc(env(safe-area-inset-top, 0px) + var(--space-3, 12px)) max(var(--space-4, 16px), env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + var(--space-4, 16px)) max(var(--space-4, 16px), env(safe-area-inset-left, 0px));
+    gap: var(--space-3, 12px);
+}
+
+.photo-crop-head {
+    text-align: center;
+}
+
+.photo-crop-title {
+    margin: 0;
+    font-size: var(--text-lg, 18px);
+    color: #fff;
+}
+
+.photo-crop-help {
+    margin: 4px 0 0;
+    font-size: var(--text-sm, 14px);
+    color: rgba(255, 255, 255, .75);
+}
+
+.photo-crop-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 200px;
+    overflow: hidden;
+    border-radius: var(--radius-md, 12px);
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.photo-crop-stage:active {
+    cursor: grabbing;
+}
+
+.photo-crop-image {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    max-width: none;
+    transform-origin: 50% 50%;
+    pointer-events: none;
+}
+
+/* The round frame; everything outside it is dimmed. */
+.photo-crop-frame {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 0 0 9999px rgba(0, 0, 0, .6);
+    pointer-events: none;
+}
+
+.photo-crop-tools {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2, 8px);
+    max-width: 560px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+.photo-crop-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: var(--tap, 48px);
+    accent-color: var(--color-brand-pink, #f89bad);
+}
+
+.photo-crop-tools .button-icon {
+    flex: 0 0 auto;
+    min-width: var(--tap, 48px);
+    min-height: var(--tap, 48px);
+    color: #fff;
+    background: rgba(255, 255, 255, .12);
+    border: 0;
+    border-radius: var(--radius-pill, 999px);
+    font-size: 24px;
+    line-height: 1;
+}
+
+.photo-crop-actions {
+    display: flex;
+    gap: var(--space-3, 12px);
+    max-width: 560px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+.photo-crop-actions > * {
+    flex: 1 1 0;
+    min-height: var(--tap, 48px);
+}
+
+.photo-crop-actions .button {
+    background: var(--color-brand-pink, #f89bad);
+    color: var(--color-on-brand-pink, #292929);
+    border-color: var(--color-brand-pink, #f89bad);
+}
+
+.photo-crop-actions .button-secondary {
+    background: transparent;
+    color: #fff;
+    border-color: rgba(255, 255, 255, .6);
+}
+
+.photo-crop-result {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+}
+
+.photo-crop-preview {
+    width: min(70vw, 50vh, 320px);
+    height: min(70vw, 50vh, 320px);
+    border-radius: 50%;
+    object-fit: cover;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, .9);
+}
+
+.photo-crop-question {
+    margin: 0 auto;
+    max-width: 480px;
+    text-align: center;
+    font-size: var(--text-base, 16px);
+}
+
+.photo-crop-question strong {
+    color: var(--color-brand-pink, #f89bad);
+}
+
+/* 1.13 Rotation history import: the choices sit under the name, lined up with it. */
+.rot-preview .import-row .field {
+    margin: 0;
+    padding: 0 var(--space-4, 16px) var(--space-3, 12px) calc(var(--space-4, 16px) + 2em + var(--space-3, 12px));
+}
+.rot-preview .import-row .field label {
+    font-size: var(--text-sm);
+}
+.rot-preview .rot-status {
+    display: flex;
+    gap: var(--space-2, 8px);
+    align-items: center;
+    padding: 0 var(--space-4, 16px) var(--space-3, 12px) calc(var(--space-4, 16px) + 2em + var(--space-3, 12px));
+    font-size: var(--text-sm);
+}
+.rot-paste {
+    margin-top: var(--space-4, 16px);
+}
+.rot-paste summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.rot-paste textarea {
+    width: 100%;
+    font-family: var(--font-mono, monospace);
+    font-size: var(--text-sm);
+}
+.rot-preview .field[hidden] {
+    display: none;
+}
+.rot-dates {
+    margin-bottom: var(--space-4);
+}
+.rot-date-list {
+    display: grid;
+    gap: var(--space-2);
+}
+.rot-date {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    font-size: var(--text-sm);
+}
+.rot-people-heading {
+    margin: var(--space-5) 0 var(--space-2);
+    font-size: var(--text-lg, 1.1rem);
+}

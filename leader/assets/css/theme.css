@@ -1,0 +1,1856 @@
+/*
+ * Ushering Ministry theme: colour, type and spacing tokens, base elements,
+ * buttons, form fields and the original page components.
+ *
+ * Brand (D1): charcoal #292929 (the USHER wordmark) is the primary colour
+ * with white text; pink #f89bad is for surfaces and highlights with charcoal
+ * text; the heart's red #e51421 is only for small non-text accents. Danger
+ * stays #b42318 so Delete never looks like the main button. In dark mode
+ * (html[data-theme="dark"], B9) the primary becomes the pink with charcoal
+ * text. Every colour below is a token, so dark mode reaches every screen.
+ *
+ * Shared components added in 1.3 (pills, chips, list rows, empty states,
+ * stacked tables...) are in app.css. Phone = (max-width: 720px) or
+ * (max-height: 500px); phone-only rules that would break printed tables are
+ * screen-only.
+ */
+
+:root {
+    color-scheme: light;
+
+    /* Surfaces and text */
+    --color-bg: #f6f4f5;
+    --color-surface: #ffffff;
+    --color-surface-2: #f1eef0;
+    --color-surface-3: #e7e3e5;
+    --color-field: #ffffff;
+    --color-text: #211d1f;
+    --color-text-muted: #5d5659;
+    --color-border: #e2dddf;
+    --color-border-strong: #857c80;
+
+    /* Brand */
+    --color-primary: #292929;
+    --color-primary-hover: #000000;
+    --color-primary-pressed: #000000;
+    --color-on-primary: #ffffff;
+    --color-primary-soft: #fde8ec;
+    --color-primary-soft-strong: #fbd3dc;
+    --color-on-primary-soft: #292929;
+    --color-brand-pink: #f89bad;
+    --color-on-brand-pink: #292929;
+    --color-accent: #e51421;
+    --color-link: #292929;
+
+    /* Status */
+    --color-danger: #b42318;
+    --color-danger-fill: #b42318;
+    --color-danger-pressed: #8f1d14;
+    --color-on-danger: #ffffff;
+    --color-danger-soft: #fdecea;
+    --color-danger-border: #f3b8b1;
+    --color-success: #087443;
+    --color-success-soft: #e5f5ec;
+    --color-success-border: #a9dcbf;
+    --color-warning: #8a5000;
+    --color-warning-soft: #fdf2df;
+    --color-warning-border: #ecc98c;
+    --color-info: #285ca8;
+    --color-info-soft: #eaf1fb;
+    --color-info-border: #b9cef0;
+    --color-on-status: #ffffff;
+
+    /* Interaction */
+    --color-focus: #292929;
+    --color-focus-halo: rgba(248, 155, 173, .55);
+    --color-pressed: rgba(41, 41, 41, .08);
+    --color-scrim: rgba(17, 12, 20, .48);
+    --color-selection: #f89bad;
+    --color-on-selection: #292929;
+    --color-count-on-fill: rgba(255, 255, 255, .22);
+
+    /* Type scale (D3): 14px is the smallest text, body 16px. */
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+    --text-sm: 14px;
+    --text-base: 16px;
+    --text-lg: 18px;
+    --text-xl: 22px;
+    --text-2xl: 26px;
+    --leading: 1.5;
+
+    /* Spacing, radii, shadows */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-7: 28px;
+    --space-8: 32px;
+    --section-gap: var(--space-6);
+    --card-pad: var(--space-5);
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-pill: 999px;
+    --shadow-sm: 0 1px 2px rgba(33, 29, 31, .06);
+    --shadow-md: 0 8px 24px rgba(33, 29, 31, .10);
+
+    /* Sizes */
+    --tap: 48px;
+    --topbar-h: 56px;
+    --tabs-h: 0px;
+    --sidebar-width: 264px;
+    --sidebar-collapsed-width: 76px;
+
+    /* Old names, kept so rules written before 1.3 still render. */
+    --color-surface-elevated: var(--color-surface);
+    --topbar-height: var(--topbar-h);
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --color-bg: #121011;
+    --color-surface: #1c191a;
+    --color-surface-2: #262223;
+    --color-surface-3: #332e30;
+    --color-field: #161314;
+    --color-text: #f2eef0;
+    --color-text-muted: #bdb4b8;
+    --color-border: #3a3437;
+    --color-border-strong: #8e8589;
+
+    --color-primary: #f89bad;
+    --color-primary-hover: #fab4c2;
+    --color-primary-pressed: #fcc8d2;
+    --color-on-primary: #292929;
+    --color-primary-soft: #3d2329;
+    --color-primary-soft-strong: #553039;
+    --color-on-primary-soft: #fde8ec;
+    --color-brand-pink: #f89bad;
+    --color-on-brand-pink: #292929;
+    --color-accent: #ff4b57;
+    --color-link: #f89bad;
+
+    --color-danger: #ff8a80;
+    --color-danger-fill: #c62a1f;
+    --color-danger-pressed: #a3221a;
+    --color-on-danger: #ffffff;
+    --color-danger-soft: #3b1916;
+    --color-danger-border: #7a2c25;
+    --color-success: #74d6a0;
+    --color-success-soft: #13301f;
+    --color-success-border: #285d40;
+    --color-warning: #f2b862;
+    --color-warning-soft: #33250d;
+    --color-warning-border: #6b4c16;
+    --color-info: #9dbff5;
+    --color-info-soft: #16243a;
+    --color-info-border: #34507a;
+    --color-on-status: #121011;
+
+    --color-focus: #f89bad;
+    --color-focus-halo: rgba(248, 155, 173, .35);
+    --color-pressed: rgba(255, 255, 255, .10);
+    --color-scrim: rgba(0, 0, 0, .62);
+    --color-selection: #f89bad;
+    --color-on-selection: #292929;
+    --color-count-on-fill: rgba(41, 41, 41, .16);
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .5);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, .55);
+
+    --color-surface-elevated: #242022;
+}
+
+/* Phones: the bottom tabs exist (core.js sets the real height). */
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    :root {
+        --tabs-h: 64px;
+        --section-gap: var(--space-5);
+        --card-pad: var(--space-4);
+    }
+}
+
+/* Hidden means hidden, whatever a component's display says (A2). */
+[hidden] {
+    display: none !important;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    background: var(--color-bg);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+body {
+    min-height: 100vh;
+    margin: 0;
+    color: var(--color-text);
+    background: var(--color-bg);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--leading);
+    -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, input, select, textarea) {
+    font: inherit;
+    color: inherit;
+}
+
+img,
+svg,
+video,
+canvas {
+    max-width: 100%;
+}
+
+img {
+    height: auto;
+}
+
+::selection {
+    color: var(--color-on-selection);
+    background: var(--color-selection);
+}
+
+a {
+    color: var(--color-link);
+    font-weight: 700;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+/* Text links in the page get a pink press (B8); styled links have their own. */
+:where(main a:not([class]):active) {
+    background: var(--color-primary-soft);
+    border-radius: 4px;
+}
+
+/* One clear 2px focus ring everywhere (D8). */
+:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+/* Headings and other script focus targets (tabindex="-1") show no ring. */
+[tabindex="-1"]:focus,
+[tabindex="-1"]:focus-visible {
+    outline: none;
+}
+
+h1,
+h2,
+h3 {
+    margin: 0;
+    color: var(--color-text);
+    line-height: 1.25;
+    letter-spacing: -.01em;
+    overflow-wrap: break-word;
+}
+
+h1 {
+    font-size: var(--text-2xl);
+}
+
+h2 {
+    margin-top: var(--space-8);
+    font-size: var(--text-xl);
+}
+
+h3 {
+    font-size: var(--text-lg);
+}
+
+p {
+    max-width: 76ch;
+    overflow-wrap: break-word;
+}
+
+small {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+hr {
+    height: 1px;
+    margin: var(--space-6) 0;
+    border: 0;
+    background: var(--color-border);
+}
+
+.icon {
+    display: inline-block;
+    width: 1.25em;
+    height: 1.25em;
+    flex: 0 0 auto;
+    vertical-align: -.25em;
+}
+
+/* ------------------------------------------------------------- buttons */
+
+/*
+ * .button (filled primary), .button-secondary (outlined), .button-ghost
+ * (text), .button-danger (filled red), .button-block (full width) and
+ * .button-icon (48 x 48, icon only, needs aria-label). Every button is at
+ * least 48 px tall (D2) and has a pressed state (B8). A plain <button> and
+ * <input type="submit"> look like .button.
+ */
+button,
+:where(input[type="submit"], input[type="button"], input[type="reset"]),
+.button,
+.button-secondary,
+.button-ghost,
+.button-danger,
+.button-icon {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 10px 18px;
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-size: var(--text-base);
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease, box-shadow .14s ease, transform .08s ease;
+}
+
+/* Pressed (B8). Zero specificity for bare buttons, so components that style
+   their own buttons keep their look; the classes below get it in full. */
+:where(button:active, input[type="submit"]:active, input[type="button"]:active, input[type="reset"]:active) {
+    color: var(--color-on-primary);
+    background: var(--color-primary-pressed);
+    border-color: var(--color-primary-pressed);
+}
+
+:where(button:not([class]):active, input[type="submit"]:active, input[type="button"]:active),
+.button:active {
+    color: var(--color-on-primary);
+    background: var(--color-primary-pressed);
+    border-color: var(--color-primary-pressed);
+    box-shadow: 0 0 0 3px var(--color-focus-halo);
+    transform: scale(.98);
+}
+
+.button .icon,
+button .icon,
+.button-secondary .icon,
+.button-ghost .icon,
+.button-danger .icon {
+    width: 1.25em;
+    height: 1.25em;
+}
+
+.button-secondary,
+:where(.page-actions, .action-row) a.button-secondary {
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
+}
+
+.button-secondary:active,
+:where(.page-actions, .action-row) a.button-secondary:active {
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-color: var(--color-primary);
+    box-shadow: none;
+    transform: scale(.98);
+}
+
+.button-ghost {
+    color: var(--color-link);
+    background: transparent;
+    border-color: transparent;
+    padding-right: var(--space-3);
+    padding-left: var(--space-3);
+}
+
+.button-ghost:active {
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-color: transparent;
+    box-shadow: none;
+    transform: scale(.98);
+}
+
+.button-danger,
+.danger-action button,
+.danger-action input[type="submit"] {
+    color: var(--color-on-danger);
+    background: var(--color-danger-fill);
+    border-color: var(--color-danger-fill);
+}
+
+.button-danger:active,
+.danger-action button:active,
+.danger-action input[type="submit"]:active {
+    color: var(--color-on-danger);
+    background: var(--color-danger-pressed);
+    border-color: var(--color-danger-pressed);
+    box-shadow: 0 0 0 3px var(--color-danger-soft);
+}
+
+/* Outlined danger: .button-secondary.button-danger (e.g. "Remove" in a row). */
+.button-secondary.button-danger {
+    color: var(--color-danger);
+    background: var(--color-surface);
+    border-color: var(--color-danger);
+}
+
+.button-secondary.button-danger:active {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+}
+
+.button-ghost.button-danger {
+    color: var(--color-danger);
+    background: transparent;
+    border-color: transparent;
+}
+
+.button-ghost.button-danger:active {
+    background: var(--color-danger-soft);
+}
+
+.button-block {
+    display: flex;
+    width: 100%;
+}
+
+/* Icon only: a neutral 48 x 48 circle; combine with .button for a filled one. */
+.button-icon {
+    /* 48 x 48, larger when the phone's text size is large (the icon is in em, B11). */
+    width: max(var(--tap), 2.6em);
+    min-width: var(--tap);
+    height: max(var(--tap), 2.6em);
+    flex: 0 0 auto;
+    padding: 0;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
+    border-radius: 50%;
+    font-size: var(--text-lg);
+}
+
+.button-icon:active {
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-color: var(--color-primary);
+    box-shadow: none;
+    transform: scale(.96);
+}
+
+.button-icon .icon {
+    width: 1.35em;
+    height: 1.35em;
+}
+
+.button.button-icon {
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+.button-icon.button-ghost {
+    background: transparent;
+    border-color: transparent;
+}
+
+.button-icon.button-danger {
+    color: var(--color-on-danger);
+    background: var(--color-danger-fill);
+    border-color: var(--color-danger-fill);
+}
+
+button:disabled,
+input[type="submit"]:disabled,
+input[type="button"]:disabled,
+.button[aria-disabled="true"],
+.button-secondary[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: .6;
+    box-shadow: none;
+    transform: none;
+}
+
+button[aria-busy="true"],
+input[type="submit"][aria-busy="true"] {
+    cursor: wait;
+}
+
+/* Links laid out as buttons in the original action rows (A5: the classes win). */
+:where(.page-actions, .action-row, .event-actions) a {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: 10px 18px;
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+:where(.event-actions) a:where(:not(:first-child)) {
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
+}
+
+.page-actions a.button-secondary,
+.action-row a.button-secondary,
+.event-actions a.button-secondary {
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-color: var(--color-border-strong);
+}
+
+.page-actions a.button-danger,
+.action-row a.button-danger {
+    color: var(--color-on-danger);
+    background: var(--color-danger-fill);
+    border-color: var(--color-danger-fill);
+}
+
+.page-actions,
+.action-row,
+.event-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.event-actions {
+    margin-top: var(--space-4);
+}
+
+.danger-action {
+    margin-top: var(--space-5);
+}
+
+/* --------------------------------------------------------- form fields */
+
+label {
+    display: inline-block;
+    margin-bottom: var(--space-1);
+    color: var(--color-text);
+    font-weight: 700;
+}
+
+/* Text-like fields, selects and text areas: 48 px tall, borders >= 3:1 (D8). */
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="image"]):not([type="hidden"])),
+select,
+textarea {
+    max-width: 100%;
+    min-height: var(--tap);
+    padding: 10px 12px;
+    color: var(--color-text);
+    background: var(--color-field);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-base);
+    line-height: 1.4;
+}
+
+input[type="search"],
+input[type="text"],
+input[type="date"],
+input[type="time"],
+input[type="number"],
+input[type="password"],
+input[type="tel"],
+input[type="email"] {
+    min-width: min(100%, 240px);
+}
+
+textarea {
+    min-height: 112px;
+    resize: vertical;
+}
+
+select {
+    cursor: pointer;
+}
+
+::placeholder {
+    color: var(--color-text-muted);
+    opacity: 1;
+}
+
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="image"]):not([type="hidden"])):focus,
+select:focus,
+textarea:focus {
+    border-color: var(--color-focus);
+    outline: 2px solid var(--color-focus);
+    outline-offset: 0;
+}
+
+:where(input, select, textarea):disabled {
+    color: var(--color-text-muted);
+    background: var(--color-surface-2);
+    cursor: not-allowed;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+    width: 22px;
+    height: 22px;
+    margin: 0 var(--space-2) 0 0;
+    vertical-align: -5px;
+    accent-color: var(--color-primary);
+    cursor: pointer;
+}
+
+input[type="file"] {
+    max-width: 100%;
+    min-height: var(--tap);
+    padding: var(--space-2) 0;
+    font-size: var(--text-base);
+}
+
+input[type="file"]::file-selector-button {
+    min-height: 40px;
+    margin-right: var(--space-3);
+    padding: 8px 14px;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* A label around a checkbox or radio is a 48 px row you can tap anywhere. */
+label:has(> input[type="checkbox"]),
+label:has(> input[type="radio"]) {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+    margin-bottom: 0;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* An invalid field (E7). */
+[aria-invalid="true"],
+:where(input, select, textarea)[aria-invalid="true"] {
+    border-color: var(--color-danger);
+    box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+[aria-invalid="true"]:focus {
+    border-color: var(--color-danger);
+    outline-color: var(--color-danger);
+}
+
+/* .field: label, control, .form-help and .field-error stacked. */
+.field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    margin: 0 0 var(--space-5);
+}
+
+.field > label {
+    display: block;
+    margin: 0;
+}
+
+.field > input,
+.field > select,
+.field > textarea,
+.field > .password-field {
+    width: 100%;
+}
+
+.form-help {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 400;
+    line-height: 1.45;
+}
+
+.field > .form-help,
+.field > .field-error {
+    margin: 0;
+}
+
+.field-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 6px 0 0;
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1.45;
+}
+
+.field-error::before {
+    display: inline-grid;
+    width: 1.3em;
+    height: 1.3em;
+    flex: 0 0 auto;
+    place-items: center;
+    margin-top: .05em;
+    color: var(--color-on-danger);
+    background: var(--color-danger-fill);
+    border-radius: 50%;
+    content: '!';
+    font-size: .85em;
+    line-height: 1;
+}
+
+.field-error:empty {
+    display: none;
+}
+
+/* Save first, then Cancel as a real button, 16 px apart (D2). */
+.form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    margin-top: var(--space-6);
+}
+
+.form-actions > form {
+    margin: 0;
+}
+
+form p {
+    margin: 0 0 var(--space-4);
+}
+
+form p:last-child {
+    margin-bottom: 0;
+}
+
+/* Before the pages are rebuilt: "Save · Cancel" in one paragraph gets a real Cancel button. */
+:where(form p) > input[type="submit"] ~ a,
+:where(form p) > button[type="submit"] ~ a {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+    justify-content: center;
+    margin-left: var(--space-3);
+    padding: 10px 18px;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* Password visibility toggle */
+.password-field {
+    position: relative;
+    display: block;
+    width: 100%;
+}
+
+.password-field input {
+    width: 100%;
+    padding-right: 56px;
+}
+
+.password-toggle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    display: inline-grid;
+    width: 48px;
+    min-width: 48px;
+    min-height: 0;
+    padding: 0;
+    place-items: center;
+    color: var(--color-text-muted);
+    background: transparent;
+    border: 0;
+    border-left: 1px solid var(--color-border-strong);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    box-shadow: none;
+    cursor: pointer;
+    transition: color .14s ease, background .14s ease;
+}
+
+.password-toggle:active,
+.password-toggle[aria-pressed="true"] {
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-color: var(--color-border);
+    box-shadow: none;
+    transform: none;
+}
+
+.password-toggle:focus-visible {
+    z-index: 1;
+    outline-offset: -3px;
+}
+
+.icon-eye {
+    width: 1.25em;
+    height: 1.25em;
+    pointer-events: none;
+}
+
+/* -------------------------------------------- application shell (base) */
+
+/* shell.css (core) styles the shell; these are the layout basics it builds on. */
+.skip-link {
+    position: fixed;
+    z-index: 100;
+    top: 8px;
+    left: 8px;
+    padding: 12px 16px;
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+    border-radius: var(--radius-sm);
+    transform: translateY(-160%);
+}
+
+.skip-link:focus {
+    transform: translateY(0);
+}
+
+.app-sidebar {
+    position: fixed;
+    z-index: 60;
+    inset: 0 auto 0 0;
+    display: flex;
+    width: var(--sidebar-width);
+    flex-direction: column;
+    padding: var(--space-4) var(--space-3);
+    overflow-y: auto;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-right: 1px solid var(--color-border);
+    transition: width .18s ease, transform .18s ease;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    min-height: 58px;
+    gap: var(--space-2);
+    padding: 0 var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.brand-mark,
+.profile-dot {
+    display: grid;
+    /* 36 px at normal text size; grows with large text so initials never spill (B11). */
+    width: 2.572em;
+    height: 2.572em;
+    flex: 0 0 auto;
+    place-items: center;
+    color: var(--color-on-brand-pink);
+    background: var(--color-brand-pink);
+    border-radius: 10px;
+    font-size: var(--text-sm);
+    font-weight: 700;
+}
+
+.brand-text {
+    display: grid;
+    min-width: 0;
+    gap: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.brand-text strong {
+    font-size: var(--text-sm);
+}
+
+.brand-text small {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.sidebar-toggle {
+    width: 40px;
+    min-height: 40px;
+    margin-left: auto;
+    padding: 0;
+    color: var(--color-text);
+    background: transparent;
+    border-color: var(--color-border);
+}
+
+.app-sidebar nav {
+    display: grid;
+    gap: var(--space-1);
+    margin-top: var(--space-4);
+}
+
+.nav-label {
+    margin: var(--space-3) 0 var(--space-1);
+    padding: 0 var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 700;
+}
+
+.app-sidebar a {
+    display: flex;
+    min-height: var(--tap);
+    align-items: center;
+    gap: var(--space-3);
+    padding: 10px var(--space-2);
+    color: var(--color-text);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-base);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.app-sidebar a:active {
+    background: var(--color-surface-2);
+}
+
+.app-sidebar a.active {
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    box-shadow: inset 3px 0 var(--color-accent);
+}
+
+.app-sidebar .nav-account-label {
+    margin-top: auto;
+}
+
+.app-sidebar .logout {
+    margin-top: var(--space-1);
+}
+
+.nav-label-text {
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.app-shell {
+    min-height: 100vh;
+    margin-left: var(--sidebar-width);
+}
+
+.app-topbar {
+    position: sticky;
+    z-index: 40;
+    top: 0;
+    display: flex;
+    min-height: 56px;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: 0 var(--space-8);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.topbar-context,
+.topbar-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.eyebrow {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.topbar-title {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.topbar-meta {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.profile-dot {
+    border-radius: 50%;
+}
+
+.mobile-menu-button {
+    display: none;
+    width: var(--tap);
+    min-height: var(--tap);
+    padding: 0;
+    color: var(--color-text);
+    background: transparent;
+    border-color: transparent;
+}
+
+/* The page never scrolls sideways; wide tables scroll inside .table-scroll (A6). */
+.app-content {
+    min-height: calc(100vh - var(--topbar-h));
+    padding: var(--space-6) var(--space-8) var(--space-8);
+    overflow-x: hidden;
+}
+
+@supports (overflow-x: clip) {
+    .app-content {
+        overflow-x: clip;
+    }
+}
+
+.app-content > * {
+    max-width: 1240px;
+}
+
+@media (min-width: 1025px) {
+    .sidebar-collapsed .app-sidebar {
+        width: var(--sidebar-collapsed-width);
+    }
+
+    .sidebar-collapsed .app-shell {
+        margin-left: var(--sidebar-collapsed-width);
+    }
+
+    .sidebar-collapsed .brand {
+        justify-content: center;
+        padding-right: var(--space-2);
+    }
+
+    .sidebar-collapsed .brand-mark,
+    .sidebar-collapsed .brand-text,
+    .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .nav-label-text {
+        display: none;
+    }
+
+    .sidebar-collapsed .sidebar-toggle {
+        display: inline-grid;
+        margin-left: 0;
+        place-items: center;
+    }
+
+    .sidebar-collapsed .app-sidebar a {
+        justify-content: center;
+        padding-right: 0;
+        padding-left: 0;
+    }
+}
+
+.nav-overlay {
+    display: none;
+}
+
+/* ---------------------------------------------- layout and content */
+
+.page-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-5);
+    margin-bottom: var(--space-6);
+}
+
+.page-header p {
+    margin: var(--space-2) 0 0;
+    color: var(--color-text-muted);
+}
+
+.card,
+.form-box,
+.event-info,
+.login-card {
+    padding: var(--card-pad);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+}
+
+.card > :first-child,
+.event-info > :first-child,
+.form-box > :first-child {
+    margin-top: 0;
+}
+
+.card > :last-child,
+.event-info > :last-child,
+.form-box > :last-child {
+    margin-bottom: 0;
+}
+
+.card-heading {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-lg);
+}
+
+.form-box {
+    max-width: 720px;
+    margin-top: var(--space-5);
+}
+
+/* A pink edge marks the event the page is about (D1 highlight). */
+.event-info {
+    margin-top: var(--space-5);
+    border-left: 4px solid var(--color-brand-pink);
+}
+
+/* The event's step links ("Edit event | Availability | ...") are 48 px targets (D2). */
+.event-info p > a:not([class]) {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+}
+
+/* "Date:" is the same size as "Time:" (D3). */
+.event-info strong:first-child {
+    font-size: inherit;
+}
+
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-4);
+}
+
+.availability-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: var(--space-5);
+}
+
+.kpi-card {
+    min-width: 0;
+    padding: var(--space-4) var(--space-5);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.kpi-value {
+    display: block;
+    font-size: var(--text-2xl);
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -.02em;
+}
+
+.kpi-label {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 700;
+}
+
+.content-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(280px, .8fr);
+    gap: var(--space-5);
+    margin-top: var(--space-6);
+}
+
+.section-heading {
+    margin: var(--space-8) 0 var(--space-3);
+    font-size: var(--text-lg);
+}
+
+.module-grid,
+.report-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: var(--space-4);
+}
+
+.module,
+.report-card {
+    display: block;
+    min-height: 120px;
+    padding: var(--space-5);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    text-decoration: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.module:active,
+.report-card:active {
+    color: var(--color-text);
+    background: var(--color-primary-soft);
+    border-color: var(--color-brand-pink);
+}
+
+.module p,
+.report-card p {
+    margin-bottom: 0;
+    color: var(--color-text-muted);
+    font-weight: 400;
+}
+
+/* ----------------------------------------- status, feedback and tables */
+
+/* The original status badges, now tinted like .pill (D6). */
+.status-badge {
+    display: inline-flex;
+    min-height: 28px;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px 2px 8px;
+    color: var(--color-text-muted);
+    background: var(--color-surface-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.status-badge::before {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 auto;
+    content: '';
+    background: currentColor;
+    border-radius: 50%;
+}
+
+.status-badge.status-success {
+    background: var(--color-success-soft);
+    border-color: var(--color-success-border);
+}
+
+.status-badge.status-warning {
+    background: var(--color-warning-soft);
+    border-color: var(--color-warning-border);
+}
+
+.status-badge.status-danger {
+    background: var(--color-danger-soft);
+    border-color: var(--color-danger-border);
+}
+
+.status-badge.status-info {
+    background: var(--color-info-soft);
+    border-color: var(--color-info-border);
+}
+
+.status-success,
+.available,
+.complete {
+    color: var(--color-success);
+}
+
+.status-warning,
+.incomplete,
+.not-submitted {
+    color: var(--color-warning);
+}
+
+.status-danger,
+.unavailable {
+    color: var(--color-danger);
+}
+
+.status-info {
+    color: var(--color-info);
+}
+
+.status-neutral {
+    color: var(--color-text-muted);
+}
+
+.available,
+.complete,
+.unavailable,
+.incomplete,
+.not-submitted {
+    font-weight: 700;
+}
+
+/* Result messages. Empty ones never show as a blank strip (A2). */
+.message,
+.error,
+.empty {
+    display: block;
+    margin: var(--space-4) 0;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid;
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+}
+
+.message:empty,
+.error:empty,
+.notice:empty {
+    display: none;
+}
+
+.message {
+    color: var(--color-success);
+    background: var(--color-success-soft);
+    border-color: var(--color-success-border);
+}
+
+.error {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+    border-color: var(--color-danger-border);
+}
+
+.empty {
+    color: var(--color-text-muted);
+    background: var(--color-surface);
+    border-style: dashed;
+    border-color: var(--color-border-strong);
+    font-weight: 400;
+}
+
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-3);
+    margin: var(--space-4) 0;
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.filter-bar label {
+    display: block;
+}
+
+.filter-bar input:not([type="submit"]):not([type="button"]) {
+    min-width: min(100%, 260px);
+}
+
+.table-scroll {
+    max-width: 100%;
+    margin-top: var(--space-4);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    border-radius: var(--radius-md);
+}
+
+.table-scroll table {
+    margin-top: 0;
+}
+
+/* Inside .table-scroll a table keeps its columns and scrolls sideways (A6). */
+.table-scroll > table:not(.stack-mobile) {
+    min-width: 620px;
+}
+
+.unassigned-section {
+    margin-top: var(--space-6);
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+summary {
+    min-height: var(--tap);
+    padding: var(--space-3) 0;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.unassigned-section summary {
+    color: var(--color-text-muted);
+    font-weight: 700;
+}
+
+.unassigned-section[open] summary {
+    color: var(--color-text);
+}
+
+/* A bare table fits the screen; it never widens the page (A6). */
+table {
+    width: 100%;
+    margin-top: var(--space-4);
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+}
+
+th,
+td {
+    padding: var(--space-3) var(--space-4);
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--color-border);
+    overflow-wrap: break-word;
+}
+
+th {
+    color: var(--color-text-muted);
+    background: var(--color-surface-2);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+thead th:first-child {
+    border-top-left-radius: var(--radius-md);
+}
+
+thead th:last-child {
+    border-top-right-radius: var(--radius-md);
+}
+
+tbody tr:last-child > td,
+tbody tr:last-child > th {
+    border-bottom: 0;
+}
+
+td form {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+}
+
+td form button,
+td form input[type="submit"] {
+    min-height: var(--tap);
+    padding: 8px 14px;
+    font-size: var(--text-base);
+}
+
+/* "View | Edit" and name links in table rows are 48 px tall targets (D2). */
+td > a,
+td a:not([class]) {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+    padding: 0 var(--space-1);
+}
+
+td a + a {
+    margin-left: var(--space-2);
+}
+
+/* Login remains intentionally separate from the authenticated shell. */
+.login-page {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    padding: var(--space-5) var(--space-4);
+    overflow-x: hidden;
+    background: var(--color-bg);
+}
+
+@supports (overflow-x: clip) {
+    .login-page {
+        overflow-x: clip;
+    }
+}
+
+.login-container {
+    width: min(100%, 440px);
+}
+
+.login-card {
+    padding: var(--space-8);
+    border-top: 6px solid var(--color-brand-pink);
+    box-shadow: var(--shadow-md);
+}
+
+.login-card h1 {
+    color: var(--color-text);
+}
+
+.login-card input {
+    width: 100%;
+}
+
+.login-card input[type="submit"] {
+    width: 100%;
+}
+
+/* ----------------------------------------------------- responsive */
+
+/* Icon rail between 721 and 1024 px (a sideways phone is a phone, see shell.css). */
+@media (max-width: 1024px) {
+    .app-sidebar {
+        width: var(--sidebar-collapsed-width);
+    }
+
+    .app-shell {
+        margin-left: var(--sidebar-collapsed-width);
+    }
+
+    .app-topbar {
+        padding: 0 var(--space-5);
+    }
+
+    .brand {
+        justify-content: center;
+        padding-right: 0;
+    }
+
+    .brand-text,
+    .nav-label,
+    .nav-label-text,
+    .sidebar-toggle {
+        display: none;
+    }
+
+    .app-sidebar a {
+        justify-content: center;
+        padding-right: 0;
+        padding-left: 0;
+    }
+}
+
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    .app-sidebar {
+        width: min(86vw, 320px);
+        transform: translateX(-105%);
+    }
+
+    .app-shell,
+    .sidebar-collapsed .app-shell {
+        margin-left: 0;
+    }
+
+    .app-topbar,
+    .sidebar-collapsed .app-topbar {
+        padding: 0 var(--space-4);
+    }
+
+    .app-content {
+        padding: var(--space-4) var(--space-4) calc(var(--tabs-h) + var(--space-6));
+    }
+
+    .brand {
+        justify-content: flex-start;
+        padding-right: var(--space-2);
+    }
+
+    .brand-text {
+        display: grid;
+    }
+
+    .nav-label,
+    .nav-label-text {
+        display: initial;
+    }
+
+    .app-sidebar a {
+        justify-content: flex-start;
+        padding-right: var(--space-2);
+        padding-left: var(--space-2);
+    }
+
+    .mobile-menu-button {
+        display: inline-grid;
+        place-items: center;
+    }
+
+    .topbar-meta .leader {
+        display: none;
+    }
+
+    .mobile-nav-open .app-sidebar {
+        transform: translateX(0);
+    }
+
+    .mobile-nav-open .nav-overlay {
+        position: fixed;
+        z-index: 50;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        background: var(--color-scrim);
+        border: 0;
+        border-radius: 0;
+    }
+
+    .page-header {
+        flex-direction: column;
+        gap: var(--space-3);
+    }
+
+    .page-actions {
+        width: 100%;
+    }
+
+    .page-actions a,
+    .page-actions button {
+        flex: 1 1 auto;
+    }
+
+    .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+    }
+
+    .content-grid,
+    .module-grid,
+    .report-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .filter-bar input,
+    .filter-bar select {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .filter-bar > *,
+    .filter-bar input[type="submit"],
+    .filter-bar button {
+        width: 100%;
+    }
+
+    td form {
+        display: grid;
+        min-width: min(190px, 100%);
+    }
+
+    td form button,
+    td form input,
+    td form select {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .event-actions a {
+        flex: 1 1 130px;
+    }
+
+    .login-card {
+        padding: var(--space-6) var(--space-4);
+    }
+
+    :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="image"]):not([type="hidden"])),
+    select,
+    textarea {
+        width: 100%;
+    }
+
+    .form-box button:not(.password-toggle):not(.link-button),
+    .form-box input[type="submit"] {
+        width: 100%;
+    }
+
+    /* Cancel under Save, 16 px apart, both full width (D2). */
+    .form-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .form-actions > *,
+    .form-actions > form > * {
+        width: 100%;
+    }
+
+    :where(form p) > input[type="submit"] ~ a,
+    :where(form p) > button[type="submit"] ~ a {
+        display: flex;
+        width: 100%;
+        margin: var(--space-4) 0 0;
+    }
+
+    .table-scroll > table:not(.stack-mobile) {
+        min-width: 560px;
+    }
+
+    /* A bare table (not yet in .table-scroll or stacked) scrolls inside itself (A6). */
+    :not(.table-scroll) > table:not(.stack-mobile) {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    :not(.table-scroll) > table:not(.stack-mobile) td {
+        overflow-wrap: normal;
+    }
+}
+
+@media (max-width: 380px) {
+    .kpi-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .app-content {
+        padding-right: var(--space-3);
+        padding-left: var(--space-3);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+}
+
+/* ------------------------------------------------------------- print */
+
+@media print {
+
+    /* Printouts are black on white, whatever the theme. */
+    :root,
+    :root[data-theme="dark"] {
+        color-scheme: light;
+        --color-bg: #ffffff;
+        --color-surface: #ffffff;
+        --color-surface-2: #f2f2f2;
+        --color-field: #ffffff;
+        --color-text: #000000;
+        --color-text-muted: #333333;
+        --color-border: #999999;
+        --color-border-strong: #555555;
+        --color-link: #000000;
+        --color-primary: #000000;
+        --color-on-primary: #ffffff;
+        --color-primary-soft: #ffffff;
+        --color-on-primary-soft: #000000;
+        --color-success: #000000;
+        --color-warning: #000000;
+        --color-danger: #000000;
+        --color-info: #000000;
+        --color-success-soft: #ffffff;
+        --color-warning-soft: #ffffff;
+        --color-danger-soft: #ffffff;
+        --color-info-soft: #ffffff;
+        --shadow-sm: none;
+        --shadow-md: none;
+    }
+
+    body {
+        font-size: 12pt;
+    }
+
+    .app-sidebar,
+    .app-topbar,
+    .nav-overlay,
+    .mobile-menu-button,
+    .page-actions,
+    .event-actions,
+    .action-row,
+    .filter-bar,
+    .form-box,
+    .skip-link,
+    .form-help {
+        display: none !important;
+    }
+
+    .app-shell {
+        margin-left: 0;
+    }
+
+    .app-content {
+        padding: 16px;
+        overflow: visible;
+    }
+
+    .app-content > * {
+        max-width: none;
+    }
+
+    .card,
+    .event-info,
+    .kpi-card {
+        break-inside: avoid;
+        box-shadow: none;
+    }
+
+    table {
+        min-width: 0 !important;
+        border-collapse: collapse;
+        box-shadow: none;
+    }
+
+    .table-scroll {
+        overflow: visible;
+    }
+
+    th,
+    td {
+        border: 1px solid #000;
+    }
+
+    thead {
+        display: table-header-group;
+    }
+
+    tr {
+        break-inside: avoid;
+    }
+
+    a {
+        color: #000;
+        text-decoration: none;
+    }
+}

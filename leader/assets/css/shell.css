@@ -1,0 +1,1449 @@
+/*
+ * App shell (core.js): top bar, menu and drawer, bottom tabs, round action
+ * button, overflow menu, progress bar, save banner, lock screen, boot error
+ * card and print header. Colours come from the theme tokens (theme.css) with
+ * fallbacks, so the shell also follows html[data-theme="dark"].
+ *
+ * Phone = (max-width: 720px) or (max-height: 500px): top bar, bottom tabs and
+ * a slide-in drawer. Wide = the sidebar (an icon rail from 721 to 1024 px,
+ * collapsible above 1025 px). Phone rules are screen-only so printouts keep
+ * the wide layout.
+ */
+
+:root {
+    --shell-pad-x: var(--space-8, 32px);
+}
+
+html {
+    /* Focused fields and in-page links never end up under the top bar, the tabs or a toast. */
+    scroll-padding-top: calc(var(--topbar-h, 56px) + 8px);
+    scroll-padding-bottom: calc(var(--tabs-h, 0px) + 16px);
+}
+
+html.toast-visible {
+    scroll-padding-bottom: calc(var(--tabs-h, 0px) + var(--toast-h, 56px) + 32px);
+}
+
+.app-topbar,
+.app-sidebar,
+.bottom-tabs,
+.fab,
+.overflow-menu,
+.lock-actions {
+    -webkit-tap-highlight-color: transparent;
+}
+
+.app-sidebar,
+.bottom-tabs,
+.app-topbar .topbar-icon,
+.app-topbar .profile-link,
+.fab,
+.overflow-item {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* ------------------------------------------------------------ top bar */
+
+/*
+ * The top bar is part of the page flow (sticky), so it can grow with large
+ * text (B11) without covering the page. core.js publishes its real height as
+ * --topbar-h for anything that sticks below it.
+ */
+.app-topbar,
+.sidebar-collapsed .app-topbar {
+    position: sticky;
+    z-index: 40;
+    top: 0;
+    right: auto;
+    left: auto;
+    display: flex;
+    height: auto;
+    min-height: 64px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-2, 8px);
+    padding: 0 var(--shell-pad-x);
+    color: var(--color-text, #201a2e);
+    background: var(--color-surface, #ffffff);
+    border-bottom: 1px solid var(--color-border, #e5e1ef);
+}
+
+.app-topbar .topbar-context {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: var(--space-2, 8px);
+    min-width: 0;
+    padding: 4px 0;
+}
+
+.app-topbar .topbar-meta {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1, 4px);
+    min-width: 0;
+    color: var(--color-text-muted, #675f73);
+    font-size: var(--text-sm, 14px);
+}
+
+.app-topbar .topbar-title {
+    display: -webkit-box;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--color-text, #201a2e);
+    font-size: var(--text-lg, 18px);
+    font-weight: 700;
+    line-height: 1.3;
+    /* Breaks between words only; a word that can't fit makes room instead (core.js fitTopbar). */
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+/* Measured as a plain block for a moment (core.js titleOverflows): the clamp hides overflow. */
+.app-topbar .topbar-title.topbar-title-measure {
+    display: block;
+    overflow: visible;
+    text-overflow: clip;
+    -webkit-line-clamp: none;
+}
+
+/* Large text: a long title word takes the profile dot's place (My account stays in the menu)… */
+.app-topbar.topbar-tight .profile-link,
+.app-topbar.topbar-tight .leader {
+    display: none;
+}
+
+/* …and, if it still doesn't fit, the title steps down one size. */
+.app-topbar.topbar-tighter .topbar-title {
+    font-size: var(--text-base, 16px);
+}
+
+/* Icon buttons in the top bar: ☰, ← and ⋮ (48 x 48). */
+.app-topbar .topbar-icon {
+    display: inline-grid;
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+    flex: 0 0 auto;
+    place-items: center;
+    padding: 0;
+    color: var(--color-text, #201a2e);
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    box-shadow: none;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.app-topbar .topbar-icon:hover {
+    color: var(--color-text, #201a2e);
+    background: transparent;
+    border-color: transparent;
+}
+
+.app-topbar .topbar-icon .icon {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+}
+
+.app-topbar .topbar-icon:active,
+.app-topbar .profile-link:active {
+    background: var(--color-primary-soft, #f1ebff);
+}
+
+.app-topbar .topbar-icon:focus-visible,
+.app-topbar .profile-link:focus-visible {
+    outline: 2px solid var(--color-focus, var(--color-primary, #292929));
+    outline-offset: -2px;
+}
+
+/* ☰ only exists for the phone drawer. */
+.app-topbar .mobile-menu-button {
+    display: none;
+}
+
+.app-topbar .leader {
+    max-width: 16em;
+    overflow: hidden;
+    color: var(--color-text-muted, #675f73);
+    font-size: var(--text-sm, 14px);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.app-topbar .profile-link {
+    display: inline-grid;
+    min-width: 48px;
+    min-height: 48px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 50%;
+    text-decoration: none;
+}
+
+/* 36 px at normal text size; em sizing grows the circle with large text so the initials stay inside (B11). */
+.app-topbar .profile-dot {
+    display: grid;
+    width: 2.77em;
+    height: 2.77em;
+    place-items: center;
+    color: var(--color-on-brand-pink, #292929);
+    background: var(--color-brand-pink, #f89bad);
+    border-radius: 50%;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    line-height: 1;
+}
+
+/* The save banner sits in its own row of the top bar, edge to edge. */
+.app-topbar .save-banner-slot {
+    flex: 0 0 calc(100% + 2 * var(--shell-pad-x));
+    min-width: 0;
+    margin: 0 calc(-1 * var(--shell-pad-x));
+}
+
+.app-topbar .save-banner-slot:empty {
+    display: none;
+}
+
+/* ----------------------------------------------------- overflow menu */
+
+.overflow-menu {
+    position: absolute;
+    z-index: 70;
+    top: calc(100% + 4px);
+    right: 0;
+    display: grid;
+    min-width: 232px;
+    max-width: min(320px, calc(100vw - 16px));
+    max-height: calc(100vh - var(--topbar-h, 56px) - 16px);
+    gap: 2px;
+    padding: var(--space-1, 4px);
+    overflow-y: auto;
+    color: var(--color-text, #201a2e);
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e5e1ef);
+    border-radius: var(--radius-md, 12px);
+    box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, .12));
+    font-size: var(--text-base, 16px);
+}
+
+.overflow-menu[hidden] {
+    display: none;
+}
+
+.overflow-list {
+    display: grid;
+    gap: 2px;
+}
+
+.overflow-menu .action-form,
+.overflow-list .action-form {
+    display: block;
+    margin: 0;
+}
+
+.overflow-menu .overflow-item,
+.overflow-list .overflow-item {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-3, 12px);
+    margin: 0;
+    padding: 0 var(--space-4, 16px);
+    color: var(--color-text, #201a2e);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm, 8px);
+    box-shadow: none;
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--text-base, 16px);
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: left;
+    text-decoration: none;
+}
+
+.overflow-menu .overflow-item:hover,
+.overflow-list .overflow-item:hover {
+    color: var(--color-text, #201a2e);
+    background: transparent;
+}
+
+.overflow-menu .overflow-item .icon,
+.overflow-list .overflow-item .icon {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    color: var(--color-text-muted, #675f73);
+}
+
+.overflow-menu .overflow-item.is-danger,
+.overflow-list .overflow-item.is-danger,
+.overflow-menu .overflow-item.is-danger .icon,
+.overflow-list .overflow-item.is-danger .icon {
+    color: var(--color-danger, #b42318);
+}
+
+.overflow-menu .overflow-item:active,
+.overflow-list .overflow-item:active {
+    background: var(--color-primary-soft, #f1ebff);
+}
+
+.overflow-menu .overflow-item:focus-visible,
+.overflow-list .overflow-item:focus-visible {
+    outline: 2px solid var(--color-focus, var(--color-primary, #292929));
+    outline-offset: -2px;
+}
+
+/* --------------------------------------------- sidebar (wide) and drawer */
+
+.app-sidebar {
+    color: var(--color-text, #201a2e);
+    background: var(--color-surface, #ffffff);
+    border-right: 1px solid var(--color-border, #e5e1ef);
+    box-shadow: none;
+}
+
+.app-sidebar .brand {
+    border-bottom-color: var(--color-border, #e5e1ef);
+}
+
+.app-sidebar .brand-text strong {
+    color: var(--color-text, #201a2e);
+}
+
+.app-sidebar .brand-text small {
+    color: var(--color-text-muted, #675f73);
+}
+
+.app-sidebar .brand-mark {
+    border-radius: 10px;
+}
+
+.app-sidebar .sidebar-toggle {
+    width: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    place-items: center;
+    padding: 0;
+    color: var(--color-text, #201a2e);
+    background: transparent;
+    border: 1px solid var(--color-border, #e5e1ef);
+    border-radius: 50%;
+}
+
+.app-sidebar .sidebar-toggle:hover {
+    color: var(--color-text, #201a2e);
+    background: transparent;
+    border-color: var(--color-border, #e5e1ef);
+}
+
+.app-sidebar .sidebar-toggle .icon {
+    transform: rotate(180deg);
+    transition: transform .18s ease;
+}
+
+.sidebar-collapsed .app-sidebar .sidebar-toggle .icon {
+    transform: none;
+}
+
+/* × closes the drawer; it only exists on phones. */
+.app-sidebar .drawer-close {
+    display: none;
+}
+
+.app-sidebar .nav-label {
+    color: var(--color-text-muted, #675f73);
+}
+
+.app-sidebar .nav-account-label {
+    padding-top: var(--space-4, 16px);
+}
+
+.app-sidebar nav {
+    gap: 2px;
+}
+
+.app-sidebar a {
+    min-height: 48px;
+    gap: var(--space-3, 12px);
+    color: var(--color-text, #201a2e);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-md, 12px);
+    box-shadow: none;
+    font-size: var(--text-base, 16px);
+    font-weight: 600;
+}
+
+/* theme.css lights links up on hover; on a touch screen that sticks after the tap. */
+.app-sidebar a:hover {
+    color: var(--color-text, #201a2e);
+    background: transparent;
+}
+
+.app-sidebar a:active {
+    background: var(--color-surface-2, #f1eff5);
+}
+
+/* Menu icons at 24 px (D5). */
+.app-sidebar .icon {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    max-width: none;
+    max-height: none;
+    color: var(--color-text-muted, #675f73);
+}
+
+.app-sidebar a.active,
+.app-sidebar a[aria-current="page"] {
+    color: var(--color-text, #201a2e);
+    background: var(--color-primary-soft, #f1ebff);
+    box-shadow: none;
+    font-weight: 700;
+}
+
+.app-sidebar a.active .icon,
+.app-sidebar a[aria-current="page"] .icon {
+    color: var(--color-text, #201a2e);
+}
+
+.app-sidebar .logout {
+    margin-top: var(--space-1, 4px);
+    color: var(--color-text, #201a2e);
+    background: transparent;
+}
+
+.app-sidebar a:focus-visible,
+.app-sidebar button:focus-visible {
+    outline: 2px solid var(--color-focus, var(--color-primary, #292929));
+    outline-offset: -2px;
+}
+
+.nav-overlay {
+    display: none;
+}
+
+/* ---------------------------------------------------------- content */
+
+.app-content {
+    min-height: calc(100vh - var(--topbar-h, 56px));
+    padding: var(--space-6, 24px) var(--space-8, 32px) var(--space-8, 32px);
+}
+
+/* While a toast shows (ui.js), the end of the page can still scroll above it. */
+html.toast-visible .app-content {
+    padding-bottom: calc(var(--toast-h, 56px) + var(--space-8, 32px) + var(--space-4, 16px));
+}
+
+@supports (overflow-x: clip) {
+    .app-content {
+        overflow-x: clip;
+    }
+}
+
+@supports not (overflow-x: clip) {
+    .app-content {
+        overflow-x: hidden;
+    }
+}
+
+/* Focus lands on the heading after every page change (D9); no ring for that. */
+.app-content h1[tabindex="-1"]:focus,
+.lock-card h1:focus,
+.boot-error-card h1:focus,
+#main-content:focus {
+    outline: none;
+}
+
+/* Wide screens: the main action is a filled button in the page header (C7). */
+.page-primary {
+    display: flex;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    margin-left: auto;
+}
+
+.app-content > .page-primary {
+    margin-bottom: var(--space-4, 16px);
+}
+
+/* Title and description on the left, the main action on the right. */
+.page-header.has-primary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0 var(--space-4, 16px);
+}
+
+.page-header.has-primary > * {
+    grid-column: 1;
+}
+
+.page-header.has-primary > .page-primary {
+    grid-row: 1 / span 6;
+    grid-column: 2;
+    margin-left: 0;
+}
+
+.page-primary .action-form {
+    margin: 0;
+}
+
+.page-primary .page-primary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2, 8px);
+    white-space: nowrap;
+}
+
+.page-primary .page-primary-button .icon {
+    width: 1.25em;
+    height: 1.25em;
+    flex: 0 0 auto;
+}
+
+.back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2, 8px);
+}
+
+.back-link .icon {
+    width: 1.25em;
+    height: 1.25em;
+    flex: 0 0 auto;
+}
+
+/* Hidden everywhere on screen: bottom tabs, round button and print header. */
+.bottom-tabs,
+.fab,
+.print-header {
+    display: none;
+}
+
+/* Icon rail between 721 and 1024 px wide (not a sideways phone). */
+@media screen and (min-width: 721px) and (max-width: 1024px) and (min-height: 501px) {
+    .app-topbar,
+    .sidebar-collapsed .app-topbar {
+        --shell-pad-x: var(--space-5, 20px);
+    }
+
+    .app-content {
+        padding-right: var(--space-5, 20px);
+        padding-left: var(--space-5, 20px);
+    }
+}
+
+/* The collapse chevron only works above 1025 px (the rail can't collapse further). */
+@media (max-width: 1024px) {
+    .app-sidebar .sidebar-toggle {
+        display: none;
+    }
+}
+
+@media (min-width: 1025px) {
+    .app-sidebar .sidebar-toggle {
+        display: inline-grid;
+    }
+
+    .sidebar-collapsed .app-sidebar .sidebar-toggle {
+        display: inline-grid;
+        margin-left: 0;
+    }
+}
+
+/* ------------------------------------------------------------ phones */
+
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    .app-topbar,
+    .sidebar-collapsed .app-topbar {
+        --shell-pad-x: max(4px, env(safe-area-inset-left, 0px));
+        min-height: calc(56px + env(safe-area-inset-top, 0px));
+        padding: env(safe-area-inset-top, 0px) max(4px, env(safe-area-inset-right, 0px)) 0 max(4px, env(safe-area-inset-left, 0px));
+    }
+
+    .app-topbar .topbar-context {
+        gap: var(--space-1, 4px);
+    }
+
+    .app-topbar .topbar-title {
+        padding-left: var(--space-2, 8px);
+    }
+
+    .app-topbar .topbar-icon + .topbar-title {
+        padding-left: 0;
+    }
+
+    .app-topbar .mobile-menu-button {
+        display: inline-grid;
+    }
+
+    .app-topbar .topbar-meta {
+        gap: 0;
+    }
+
+    .app-topbar .leader {
+        display: none;
+    }
+
+    .app-shell,
+    .sidebar-collapsed .app-shell {
+        margin-left: 0;
+    }
+
+    /* The drawer: off screen, hidden and inert while closed (A9). */
+    .app-sidebar,
+    .sidebar-collapsed .app-sidebar {
+        position: fixed;
+        z-index: 60;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: min(86vw, 320px);
+        padding: calc(env(safe-area-inset-top, 0px) + var(--space-2, 8px)) var(--space-3, 12px) calc(env(safe-area-inset-bottom, 0px) + var(--space-4, 16px)) max(var(--space-3, 12px), env(safe-area-inset-left, 0px));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        visibility: hidden;
+        border-right: 0;
+        box-shadow: 0 0 32px rgba(0, 0, 0, .24);
+        transform: translateX(-105%);
+        transition: transform .22s ease, visibility 0s linear .22s;
+    }
+
+    .mobile-nav-open .app-sidebar {
+        visibility: visible;
+        transform: translateX(0);
+        transition: transform .22s ease, visibility 0s linear 0s;
+    }
+
+    .app-sidebar .brand,
+    .sidebar-collapsed .app-sidebar .brand {
+        justify-content: flex-start;
+        min-height: 56px;
+        padding: 0 0 var(--space-3, 12px) var(--space-2, 8px);
+    }
+
+    .app-sidebar .brand-mark,
+    .sidebar-collapsed .app-sidebar .brand-mark {
+        display: grid;
+    }
+
+    .app-sidebar .brand-text,
+    .sidebar-collapsed .app-sidebar .brand-text {
+        display: grid;
+    }
+
+    .app-sidebar .nav-label,
+    .sidebar-collapsed .app-sidebar .nav-label {
+        display: block;
+        margin: var(--space-4, 16px) 0 var(--space-1, 4px);
+        padding: 0 var(--space-4, 16px);
+    }
+
+    .app-sidebar .nav-label-text,
+    .sidebar-collapsed .app-sidebar .nav-label-text {
+        display: inline;
+    }
+
+    /* No collapse chevron on phones (A9); × closes the drawer instead. */
+    .app-sidebar .sidebar-toggle,
+    .sidebar-collapsed .app-sidebar .sidebar-toggle {
+        display: none;
+    }
+
+    .app-sidebar .drawer-close {
+        display: inline-grid;
+        width: 48px;
+        height: 48px;
+        min-height: 48px;
+        flex: 0 0 auto;
+        place-items: center;
+        margin-left: auto;
+        padding: 0;
+        color: var(--color-text, #201a2e);
+        background: transparent;
+        border: 0;
+        border-radius: 50%;
+    }
+
+    .app-sidebar .drawer-close:hover {
+        color: var(--color-text, #201a2e);
+        background: transparent;
+    }
+
+    .app-sidebar .drawer-close:active {
+        background: var(--color-surface-2, #f1eff5);
+    }
+
+    .app-sidebar .drawer-close .icon {
+        width: 24px;
+        height: 24px;
+    }
+
+    .app-sidebar a,
+    .sidebar-collapsed .app-sidebar a {
+        justify-content: flex-start;
+        padding: 0 var(--space-4, 16px);
+    }
+
+    /* The phone menu (1.28): My account on top, then the pages that are not in the tabs. */
+    .app-sidebar .drawer-top {
+        padding: 0 0 var(--space-2, 8px);
+    }
+
+    .app-sidebar .drawer-account {
+        min-width: 0;
+        min-height: 56px;
+        flex: 1 1 auto;
+        padding: 4px var(--space-3, 12px);
+    }
+
+    .app-sidebar .drawer-account .profile-dot {
+        border-radius: 50%;
+    }
+
+    .app-sidebar .drawer-account .brand-text strong {
+        overflow: hidden;
+        font-size: var(--text-base, 16px);
+        text-overflow: ellipsis;
+    }
+
+    .app-sidebar .drawer-account .brand-text small {
+        font-weight: 500;
+    }
+
+    .app-sidebar .drawer-nav {
+        gap: 0;
+        margin-top: var(--space-2, 8px);
+    }
+
+    .app-sidebar .drawer-nav .nav-label {
+        margin: var(--space-2, 8px) 0 2px;
+    }
+
+    .app-sidebar .drawer-nav .logout {
+        margin-top: 0;
+    }
+
+    .mobile-nav-open .nav-overlay {
+        position: fixed;
+        z-index: 50;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        padding: 0;
+        background: rgba(17, 12, 20, .48);
+        border: 0;
+        border-radius: 0;
+        cursor: default;
+    }
+
+    .mobile-nav-open .nav-overlay:hover {
+        background: rgba(17, 12, 20, .48);
+    }
+
+    /* Content: room below for the tabs and the round button, and the notch. */
+    .app-content {
+        min-height: 0;
+        padding: var(--space-4, 16px) max(var(--space-4, 16px), env(safe-area-inset-right, 0px)) calc(max(var(--tabs-h, 0px), env(safe-area-inset-bottom, 0px)) + var(--space-6, 24px)) max(var(--space-4, 16px), env(safe-area-inset-left, 0px));
+    }
+
+    .has-fab .app-content {
+        padding-bottom: calc(max(var(--tabs-h, 0px), env(safe-area-inset-bottom, 0px)) + 56px + var(--space-4, 16px) + var(--space-6, 24px));
+    }
+
+    /* While a toast shows (ui.js), the end of the page can still scroll above it. */
+    html.toast-visible .app-content {
+        padding-bottom: calc(max(var(--tabs-h, 0px), env(safe-area-inset-bottom, 0px)) + var(--toast-h, 56px) + var(--space-4, 16px) + var(--space-6, 24px));
+    }
+
+    html.toast-visible .has-fab .app-content {
+        padding-bottom: calc(max(var(--tabs-h, 0px), env(safe-area-inset-bottom, 0px)) + 56px + 12px + var(--toast-h, 56px) + var(--space-4, 16px) + var(--space-6, 24px));
+    }
+
+    /* Bottom tabs (C1). */
+    .bottom-tabs {
+        position: fixed;
+        z-index: 45;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: flex;
+        padding: 4px max(4px, env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
+        background: var(--color-surface, #ffffff);
+        border-top: 1px solid var(--color-border, #e5e1ef);
+        box-shadow: 0 -2px 8px rgba(0, 0, 0, .04);
+    }
+
+    /* A longer label gets a wider tab, so "Attendance" stays whole on a narrow phone (1.28). */
+    .bottom-tabs .tab {
+        display: flex;
+        min-width: 48px;
+        flex: 1 1 auto;
+        min-height: 56px;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        padding: 4px 0;
+        color: var(--color-text-muted, #675f73);
+        border-radius: var(--radius-md, 12px);
+        font-size: var(--text-sm, 14px);
+        font-weight: 600;
+        line-height: 1.2;
+        text-decoration: none;
+    }
+
+    .bottom-tabs .tab-icon {
+        display: grid;
+        width: 56px;
+        max-width: 100%;
+        height: 30px;
+        place-items: center;
+        border-radius: 15px;
+        transition: background .16s ease;
+    }
+
+    .bottom-tabs .tab-icon .icon {
+        width: 24px;
+        height: 24px;
+        flex: 0 0 24px;
+    }
+
+    /*
+     * Labels use the smallest step of the type scale; on a narrow phone or with
+     * large text core.js (fitTabs) shrinks all five together so the longest one
+     * fits its tab (never below 11 px), rather than cutting it to "Attendan…".
+     */
+    .bottom-tabs .tab-label {
+        max-width: 100%;
+        padding: 0 2px;
+        overflow: hidden;
+        font-size: calc(var(--text-sm, 14px) * var(--tab-label-fit, 1));
+        letter-spacing: -.005em;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .bottom-tabs.tabs-measuring .tab-label {
+        font-weight: 700;
+    }
+
+    .bottom-tabs .tab[aria-current="page"] {
+        color: var(--color-text, #201a2e);
+        font-weight: 700;
+    }
+
+    .bottom-tabs .tab[aria-current="page"] .tab-icon {
+        background: var(--color-primary-soft, #f1ebff);
+    }
+
+    .bottom-tabs .tab:active .tab-icon {
+        background: var(--color-primary-soft, #f1ebff);
+    }
+
+    /*
+     * Dark: the dark rose pill barely stood out from the other tabs, so the
+     * active tab gets the brand pink pill with a charcoal icon (8:1), like
+     * a pressed chip.
+     */
+    :root[data-theme="dark"] .bottom-tabs .tab[aria-current="page"] .tab-icon {
+        color: var(--color-on-brand-pink, #292929);
+        background: var(--color-brand-pink, #f89bad);
+    }
+
+    :root[data-theme="dark"] .bottom-tabs .tab[aria-current="page"]:active .tab-icon {
+        background: var(--color-primary-hover, #fab4c2);
+    }
+
+    .bottom-tabs .tab:focus-visible {
+        outline: 2px solid var(--color-focus, var(--color-primary, #292929));
+        outline-offset: -2px;
+    }
+
+    /* The page's main action as a round button above the tabs (C7). */
+    .fab {
+        position: fixed;
+        z-index: 46;
+        right: max(var(--space-4, 16px), env(safe-area-inset-right, 0px));
+        bottom: calc(max(var(--tabs-h, 0px), env(safe-area-inset-bottom, 0px)) + var(--space-4, 16px));
+        display: inline-grid;
+        width: 56px;
+        height: 56px;
+        min-height: 56px;
+        place-items: center;
+        margin: 0;
+        padding: 0;
+        color: var(--color-on-primary, #ffffff);
+        background: var(--color-primary, #292929);
+        border: 0;
+        border-radius: 50%;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, .28);
+        cursor: pointer;
+        text-decoration: none;
+    }
+
+    .fab:hover {
+        color: var(--color-on-primary, #ffffff);
+        background: var(--color-primary, #292929);
+    }
+
+    .fab:active {
+        background: var(--color-primary-hover, #000000);
+        transform: scale(.96);
+    }
+
+    .fab:focus-visible {
+        outline: 3px solid var(--color-focus, var(--color-brand-pink, #f89bad));
+        outline-offset: 2px;
+    }
+
+    .fab .icon {
+        width: 26px;
+        height: 26px;
+        flex: 0 0 26px;
+    }
+
+    .fab .action-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .fab-form,
+    .app-shell > .action-form {
+        margin: 0;
+    }
+
+    .page-header.has-primary {
+        grid-template-columns: minmax(0, 1fr);
+        column-gap: 0;
+    }
+
+    /* The round button replaces the header button, and ← replaces Back bars (B7). */
+    .page-primary,
+    .app-content .back-link {
+        display: none !important;
+    }
+
+    /* One title on phones: a heading that repeats the top bar is read, not shown (C7, D9). */
+    .app-content h1.title-dup {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .app-content .page-desc {
+        display: none;
+    }
+
+    .app-topbar .save-banner {
+        padding-right: max(var(--space-3, 12px), env(safe-area-inset-right, 0px));
+        padding-left: max(var(--space-4, 16px), env(safe-area-inset-left, 0px));
+    }
+}
+
+/* A sideways phone has little height: icon and label side by side in shorter tabs (B11). */
+@media screen and (max-height: 500px) and (min-width: 560px) {
+    .bottom-tabs .tab {
+        min-height: 48px;
+        flex-direction: row;
+        gap: var(--space-2, 8px);
+        padding: 0 4px;
+    }
+
+    .bottom-tabs .tab-icon {
+        width: 44px;
+        height: 32px;
+        flex: 0 0 auto;
+        border-radius: 16px;
+    }
+}
+
+/* Very narrow phones: keep the title readable. */
+@media screen and (max-width: 340px) {
+    .app-topbar .profile-link {
+        display: none;
+    }
+}
+
+/* The on-screen keyboard is open: tabs and the round button step aside. */
+html.keyboard-open .bottom-tabs,
+html.keyboard-open .fab {
+    display: none !important;
+}
+
+/* ------------------------------------------------------ progress bar */
+
+.progress-bar {
+    position: fixed;
+    z-index: 1300;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 3px;
+    overflow: hidden;
+    pointer-events: none;
+    background: transparent;
+}
+
+.progress-bar[hidden] {
+    display: none;
+}
+
+.progress-bar::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -40%;
+    width: 40%;
+    background: var(--color-accent, #e51421);
+    border-radius: 3px;
+    content: '';
+    animation: shell-progress 1.1s ease-in-out infinite;
+}
+
+@keyframes shell-progress {
+    from {
+        left: -40%;
+    }
+
+    to {
+        left: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .progress-bar::before {
+        left: 0;
+        width: 100%;
+        opacity: .7;
+        animation: none !important;
+    }
+
+    .app-sidebar,
+    .sidebar-collapsed .app-sidebar,
+    .mobile-nav-open .app-sidebar {
+        transition: none !important;
+    }
+}
+
+/* ------------------------------------------------- save-failed banner */
+
+.save-banner {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3, 12px);
+    padding: var(--space-2, 8px) var(--shell-pad-x, 16px);
+    color: var(--color-danger, #b42318);
+    background: var(--color-danger-soft, #fdecea);
+    border-top: 1px solid var(--color-danger, #b42318);
+    border-left: 4px solid var(--color-danger, #b42318);
+    font-size: var(--text-base, 16px);
+    line-height: 1.4;
+}
+
+.save-banner[hidden] {
+    display: none;
+}
+
+.save-banner > .icon {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+}
+
+.save-banner .save-banner-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    color: var(--color-danger, #b42318);
+    overflow-wrap: anywhere;
+}
+
+.save-banner .save-banner-text strong {
+    font-weight: 700;
+}
+
+.save-banner .save-banner-retry {
+    display: inline-flex;
+    min-width: 48px;
+    min-height: 48px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--space-4, 16px);
+    color: var(--color-danger, #b42318);
+    background: transparent;
+    border: 2px solid var(--color-danger, #b42318);
+    border-radius: var(--radius-sm, 8px);
+    font-weight: 700;
+}
+
+.save-banner .save-banner-retry:hover {
+    color: var(--color-danger, #b42318);
+    background: transparent;
+    border-color: var(--color-danger, #b42318);
+}
+
+.save-banner .save-banner-retry:active {
+    background: rgba(180, 35, 24, .12);
+}
+
+.save-banner .save-banner-retry:disabled {
+    cursor: wait;
+    opacity: .7;
+}
+
+/* Pages without the shell (sign-in) show it pinned to the top. */
+.save-banner.is-floating {
+    position: fixed;
+    z-index: 900;
+    top: 0;
+    right: 0;
+    left: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + var(--space-2, 8px)) max(var(--space-3, 12px), env(safe-area-inset-right, 0px)) var(--space-2, 8px) max(var(--space-4, 16px), env(safe-area-inset-left, 0px));
+    border-top: 0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .12);
+}
+
+/* ------------------------------------------------------- lock screen */
+
+html.is-locked,
+html.is-locked body {
+    overflow: hidden;
+}
+
+.lock-screen {
+    position: fixed;
+    z-index: 1200;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: calc(env(safe-area-inset-top, 0px) + var(--space-6, 24px)) var(--space-4, 16px) calc(env(safe-area-inset-bottom, 0px) + var(--space-6, 24px));
+    overflow-y: auto;
+    color: var(--color-text, #201a2e);
+    background: var(--color-bg, #f7f7fb);
+}
+
+.lock-card {
+    display: grid;
+    width: min(100%, 400px);
+    justify-items: center;
+    gap: var(--space-3, 12px);
+    padding: var(--space-8, 32px) var(--space-6, 24px);
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e5e1ef);
+    border-radius: var(--radius-lg, 16px);
+    box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, .08));
+    text-align: center;
+}
+
+.lock-card .lock-logo {
+    width: 72px;
+    height: auto;
+}
+
+.lock-card h1 {
+    margin: 0;
+    font-size: var(--text-xl, 22px);
+    line-height: 1.3;
+}
+
+.lock-card .lock-user {
+    margin: 0;
+    color: var(--color-text-muted, #675f73);
+}
+
+.lock-card .lock-message {
+    min-height: 1.5em;
+    margin: 0;
+    color: var(--color-text-muted, #675f73);
+}
+
+.lock-card .lock-message:empty {
+    min-height: 0;
+}
+
+.lock-actions {
+    display: grid;
+    width: 100%;
+    gap: var(--space-3, 12px);
+    margin-top: var(--space-2, 8px);
+}
+
+.lock-actions button {
+    display: inline-flex;
+    width: 100%;
+    min-height: 52px;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2, 8px);
+}
+
+.lock-actions .icon {
+    width: 1.25em;
+    height: 1.25em;
+    flex: 0 0 auto;
+}
+
+/* ---------------------------------------------------- boot error card */
+
+.boot-error {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    padding: calc(env(safe-area-inset-top, 0px) + var(--space-6, 24px)) var(--space-4, 16px) calc(env(safe-area-inset-bottom, 0px) + var(--space-6, 24px));
+}
+
+.boot-error-card {
+    display: grid;
+    width: min(100%, 460px);
+    gap: var(--space-3, 12px);
+    padding: var(--space-6, 24px);
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e5e1ef);
+    border-top: 4px solid var(--color-danger, #b42318);
+    border-radius: var(--radius-lg, 16px);
+    box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, .08));
+}
+
+.boot-error-card .boot-error-logo {
+    width: 56px;
+    height: auto;
+}
+
+.boot-error-card h1 {
+    margin: 0;
+    font-size: var(--text-xl, 22px);
+    line-height: 1.3;
+}
+
+.boot-error-card p {
+    margin: 0;
+}
+
+.boot-error-actions {
+    display: grid;
+    gap: var(--space-3, 12px);
+    margin-top: var(--space-2, 8px);
+}
+
+.boot-error-actions button,
+.boot-error-actions .boot-file {
+    display: inline-flex;
+    width: 100%;
+    min-height: 52px;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2, 8px);
+    margin: 0;
+    text-align: center;
+}
+
+.boot-error-actions .icon {
+    width: 1.25em;
+    height: 1.25em;
+    flex: 0 0 auto;
+}
+
+/* "Restore a backup file": a label around a visually hidden file input. */
+.boot-file {
+    position: relative;
+    padding: 10px 16px;
+    color: var(--color-text, #201a2e);
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border-strong, #8a8292);
+    border-radius: var(--radius-sm, 8px);
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.boot-file input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    opacity: 0;
+}
+
+.boot-file:focus-within {
+    outline: 2px solid var(--color-focus, var(--color-primary, #292929));
+    outline-offset: 2px;
+}
+
+.boot-file.is-disabled {
+    cursor: wait;
+    opacity: .6;
+    pointer-events: none;
+}
+
+.boot-error-status {
+    min-height: 1.5em;
+    color: var(--color-text-muted, #675f73);
+}
+
+.boot-error-status:empty {
+    min-height: 0;
+}
+
+.boot-error-status.is-error {
+    color: var(--color-danger, #b42318);
+    font-weight: 700;
+}
+
+.boot-error-details {
+    color: var(--color-text-muted, #675f73);
+    font-size: var(--text-sm, 14px);
+}
+
+.boot-error-details summary {
+    min-height: 48px;
+    padding: 12px 0;
+    cursor: pointer;
+}
+
+.boot-error-details p {
+    overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------- hover (mouse and trackpad) */
+
+@media (hover: hover) {
+    .app-topbar .topbar-icon:hover,
+    .app-topbar .profile-link:hover {
+        background: var(--color-surface-2, #f1eff5);
+    }
+
+    .app-sidebar a:not(.active):not([aria-current="page"]):hover {
+        background: var(--color-surface-2, #f1eff5);
+    }
+
+    .app-sidebar .sidebar-toggle:hover {
+        background: var(--color-surface-2, #f1eff5);
+    }
+
+    .overflow-menu .overflow-item:hover,
+    .overflow-list .overflow-item:hover {
+        background: var(--color-surface-2, #f1eff5);
+    }
+
+    .bottom-tabs .tab:hover .tab-icon {
+        background: var(--color-surface-2, #f1eff5);
+    }
+
+    .bottom-tabs .tab[aria-current="page"]:hover .tab-icon {
+        background: var(--color-primary-soft, #f1ebff);
+    }
+
+    :root[data-theme="dark"] .bottom-tabs .tab[aria-current="page"]:hover .tab-icon {
+        background: var(--color-primary-hover, #fab4c2);
+    }
+
+    .fab:hover {
+        background: var(--color-primary-hover, #000000);
+    }
+
+    .save-banner .save-banner-retry:hover {
+        background: rgba(180, 35, 24, .08);
+    }
+}
+
+/* ------------------------------------------------------------- print */
+
+@media print {
+    .app-topbar,
+    .app-sidebar,
+    .nav-overlay,
+    .bottom-tabs,
+    .fab,
+    .page-primary,
+    .overflow-menu,
+    .progress-bar,
+    .save-banner,
+    .lock-screen,
+    .skip-link,
+    .back-link {
+        display: none !important;
+    }
+
+    .app-shell,
+    .sidebar-collapsed .app-shell {
+        margin-left: 0;
+    }
+
+    .app-content {
+        min-height: 0;
+        padding: 0;
+        overflow: visible;
+    }
+
+    /* Ministry name and heart logo on every printout (B4). */
+    .print-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 0 0 16px;
+        padding: 0 0 10px;
+        color: #000;
+        border-bottom: 2px solid #000;
+        break-after: avoid;
+    }
+
+    .print-header img {
+        width: 40px;
+        height: auto;
+    }
+
+    .print-header-name {
+        font-size: 20px;
+        font-weight: 700;
+    }
+
+    .app-content h1.title-dup {
+        position: static;
+        width: auto;
+        height: auto;
+        margin: 0 0 12px;
+        overflow: visible;
+        clip: auto;
+        clip-path: none;
+        white-space: normal;
+    }
+}
