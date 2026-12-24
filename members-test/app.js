@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.32-test';
+    const APP_VERSION = 'web-1.33-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1001,7 +1001,7 @@
         : `<p class="notice notice-info">${T('Open <strong>Ushering</strong> from your Home Screen. The request is on top.', 'Buksan ang <strong>Ushering</strong> sa Home Screen mo. Nasa itaas ang request.')}</p>`}
             <button type="button" class="button-secondary button-block" data-act="proxy-join">${T('I have an invite code', 'May invite code ako')}</button>
             <p class="help">${T('Not on the app? Reply in Messenger that you can. Your Director will confirm it.', 'Wala sa app? Mag-reply sa Messenger na puwede ka. Ang Director ang magkukumpirma.')}</p>`;
-        render(onPhone() ? `<div class="uh-home uh-join uh-link">${page}</div>` : page);
+        render(HV ? `<div class="uh-home uh-join uh-link">${page}</div>` : page);
     }
 
     /* ---------------------------------------------------------------- chat */
@@ -1898,19 +1898,28 @@
     function askEntry() {
         return helperOn ? `<a class="button-secondary button-block messages-button" href="#ask">${T('Ask the AI helper', 'Magtanong sa AI helper')}</a>` : '';
     }
+    /** web-1.33, on a computer: the questions the app answers itself, beside the chat (the same as in ask.js). */
+    function askSide() {
+        const asks = [T('When is my next duty?', 'Kailan ang susunod kong duty?'), T('Who serves with me?', 'Sino ang mga kasama ko?'),
+            T('When is the next service?', 'Kailan ang susunod na service?'), T('How do I find a replacement?', 'Paano humanap ng kapalit?')];
+        return `<aside class="ask-side" aria-labelledby="ask-side-title"><h2 id="ask-side-title">${T('Answered at once', 'Agad na nasasagot')}</h2>
+            <ul>${asks.map((q) => `<li><button type="button" data-ask-chip>${esc(q)}</button></li>`).join('')}</ul></aside>`;
+    }
     async function askScreen(info) {
         stopLive();
-        const phone = onPhone();
-        const head = phone ? '<h1 class="title sr-only">AI helper</h1>' : subHead(T('AI helper', 'AI helper'));
-        render(phone ? HV.skeleton(T('Opening the AI helper…', 'Binubuksan ang AI helper…')) : head + '<p class="loading">…</p>');
+        const head = HV ? '<h1 class="title sr-only">AI helper</h1>' : subHead(T('AI helper', 'AI helper'));
+        render(HV ? HV.skeleton(T('Opening the AI helper…', 'Binubuksan ang AI helper…')) : head + '<p class="loading">…</p>');
         try {
             await withTimeout(ensureFirebase().ready, NET_MS);
         } catch (error) {
-            if (screen === 'ask') render(phone ? `<div class="uh-home">${HV.failed(plain(error), T('Can’t open the AI helper', 'Hindi mabuksan ang AI helper'))}</div>` : head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
+            if (screen === 'ask') render(HV ? `<div class="uh-home">${HV.failed(plain(error), T('Can’t open the AI helper', 'Hindi mabuksan ang AI helper'))}</div>` : head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
             return;
         }
         if (screen !== 'ask') return;
-        render(`<div class="ask-page">${head}${helper.html(myKey(info))}</div>`);
+        const beside = HV && wide.matches;
+        render(`<div class="ask-page">${head}${helper.html(myKey(info))}${beside ? askSide() : ''}</div>`);
+        /* What the answers are based on, and how many are left, stand under those questions. */
+        if (beside) main.querySelector('.ask-side').append(main.querySelector('.ask-note'));
         const log = document.getElementById('chat-log');
         log.scrollTop = log.scrollHeight;
         helper.ready().then((on) => { helperOn = on; placeRail(); });
@@ -2100,7 +2109,7 @@
     }
 
     function installScreen() {
-        if (onPhone()) return render(HV.install(langSwitch(), pendingCode ? showCode(pendingCode) : ''));
+        if (HV) return render(HV.install(langSwitch(), pendingCode ? showCode(pendingCode) : ''));
         render(`
             <h1 class="title">Add to Home Screen first</h1>
             <p>So you can get notifications on your iPhone, open this app from your Home Screen. It takes 3 taps:</p>
@@ -2117,7 +2126,7 @@
 
     function joinScreen(problem, code) {
         const value = code || pendingCode;
-        if (onPhone()) return render(HV.join(langSwitch() + flashHtml(), value ? showCode(value) : '', problem));
+        if (HV) return render(HV.join(langSwitch() + flashHtml(), value ? showCode(value) : '', problem, wide.matches));
         render(`
             <h1 class="title">${T('Join as an usher', 'Sumali bilang usher')}</h1>
             ${langSwitch()}

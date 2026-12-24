@@ -2,7 +2,7 @@
  * web-1.18: the wide layout for a computer (index.html loads this file with
  * media="(min-width: 1024px)", so a phone never applies it). Same colours, fonts and parts as
  * app.css, board.css and home.css; only the arrangement changes. web-1.28: the menu, the bar on top
- * and Home look like the leader app on a computer; the other pages follow one at a time.
+ * and every page (web-1.33) look like the leader app on a computer.
  */
 .wide-only { display: block; }
 :focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
@@ -264,7 +264,38 @@ a.uh-row:hover { background: var(--surface-2); }
 .chat-main .chat-send { min-height: 48px; margin: 0; border-radius: 14px; }
 @media (min-width: 1320px) { .chat-two { grid-template-columns: 400px minmax(0, 1fr); } }
 
-/* 1.19: the AI helper: one column, the box at the bottom of the window. */
-.ask-page { display: flex; flex-direction: column; max-width: 820px; height: calc(100vh - 116px); min-height: 480px; }
-.ask-page .ask-screen { flex: 1; height: auto; min-height: 0; }
+/* ------------------------------------------------------------ AI helper */
+/* The chat, and beside it the questions the app answers itself. */
+.ask-page { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; height: calc(100vh - 96px); min-height: 440px; }
+.ask-page .ask-screen, .ask-side { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.ask-page .ask-screen { height: 100%; min-height: 0; overflow: hidden; }
+.ask-page .chat-log { padding: 16px 20px; font-size: 17px; line-height: 1.4; scrollbar-width: thin; }
+.ask-page .chat-log > :first-child { margin-top: auto; }
+.ask-page .chat-log > .chat-empty { max-width: 420px; margin: auto; }
+.ask-page .chat-empty + .ask-chips { display: none; }
 .ask-page .chat-msg { max-width: min(80%, 620px); }
+.ask-page .chat-msg:not(.is-mine) { background: var(--surface-2); }
+.ask-page .chat-msg.is-mine { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
+.ask-page .chat-form { gap: 12px; padding: 12px 20px; }
+.ask-page .chat-form textarea { min-height: 48px; padding: 10px 16px; border: 1px solid var(--muted); border-radius: 14px; font-size: 17px; field-sizing: content; }
+.ask-page .chat-send { min-height: 48px; margin: 0; border-radius: 14px; }
+.ask-side { max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
+.ask-side h2 { margin: 0; padding: 16px 20px 8px; font-size: 18px; line-height: 1.25; }
+.ask-side ul { margin: 0; padding: 0; list-style: none; }
+.ask-side li button { display: block; width: 100%; min-height: 48px; margin: 0; padding: 10px 20px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 16px; line-height: 1.35; text-align: left; cursor: pointer; }
+.ask-side li button:hover { background: var(--surface-2); }
+.ask-side li button:focus-visible { outline-offset: -3px; }
+.ask-side .ask-note { margin: 0; padding: 14px 20px 16px; border-top: 1px solid var(--border); font-size: 15px; line-height: 1.4; }
+.ask-side #ask-left { display: block; margin-top: 6px; color: var(--text); }
+@media (min-width: 1320px) { .ask-page { grid-template-columns: minmax(0, 1fr) 340px; } }
+
+/* ----------------------------------------------------------------- join */
+/* Before the code is typed there is no menu: the name on top, as on the sign-in of the leader app. */
+body.is-sub:not(.is-joined) .band { display: block; padding: 32px max(24px, calc((100% - 480px) / 2)) 28px; }
+body.is-sub:not(.is-joined) .band-heart { width: 64px; margin: 0 0 8px; }
+body.is-sub:not(.is-joined) .band-brand { font-size: 34px; }
+body.is-sub:not(.is-joined) .band::after { display: block; }
+body:not(.is-joined) .main { max-width: 528px; padding: 28px 24px 40px; }
+.uh-join form, .uh-install { padding: 24px; }
+.uh-join .lang-btn { min-height: 44px; }
+
