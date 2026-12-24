@@ -419,7 +419,9 @@
         if (!onlineEnabled() || !config()) return;
         clearTimeout(leader.sync.timer);
         clearTimeout(leader.sync.boardTimer);
-        const run = (opts) => { syncNow(opts).catch((e) => console.warn(e)); };
+        const run = (opts) => {
+            try { if (!DB.value('SELECT (SELECT COUNT(*) FROM members) + (SELECT COUNT(*) FROM events)')) return; } catch (_) { return; /* another tab has the app open */ }
+            syncNow(opts).catch((e) => console.warn(e)); };
         if (delay === undefined) leader.sync.boardTimer = setTimeout(() => run({ quiet: true }), BOARD_DELAY_MS);
         leader.sync.timer = setTimeout(() => run(), delay === undefined ? SYNC_DELAY_MS : delay);
     }
@@ -457,6 +459,7 @@
             if (!user || user.isAnonymous) throw new Error('Sign in to the online account first.');
             await readRole();
             if (!isLeaderRole()) throw new Error('This online account is not the ministry’s leader account.');
+            if (!DB.value('SELECT (SELECT COUNT(*) FROM members) + (SELECT COUNT(*) FROM events)')) throw new Error('Wait until the schedule is on this computer.');
 
             const docs = buildSnapshot();
             const publishedKey = scopeKey('published');
@@ -852,11 +855,16 @@
         if (dataShared()) return true;
         const ref = fb.db.doc('config/sync');
         const snap = await withTimeout(ref.get({ source: 'server' }), NET_TIMEOUT_MS);
+        const empty = !DB.value('SELECT (SELECT COUNT(*) FROM members) + (SELECT COUNT(*) FROM events)');
+        if (snap.exists && empty) {
+            await adoptShared();
+            return true;
+        }
         if (snap.exists) {
             data.needsAdopt = true;
             return false;
         }
-        if (leader.role !== 'owner') {
+        if (empty || leader.role !== 'owner') {
             data.waitingOwner = true;
             return false;
         }
@@ -983,6 +991,7 @@
     }
 
     function onRows(snap) {
+        if (snap.empty && snap.metadata.fromCache && !DB.value('SELECT (SELECT COUNT(*) FROM members) + (SELECT COUNT(*) FROM events)')) return;
         const me = deviceId();
         const changes = [];
         let newest = null;
@@ -1244,7 +1253,7 @@
         return `
     <section class="card online-card" aria-labelledby="online-signin-heading">
         <h2 class="card-heading" id="online-signin-heading">Leader account</h2>
-        <p>Sign in with the e-mail and password of the ministry’s online account. The first time, choose <strong>Create account</strong>.</p>
+        <p>Use the same e-mail and password as on your phone. A new leader with a code chooses <strong>Create account</strong> first.</p>
         ${problem ? `<div class="notice-danger" role="alert"><p>${esc(problem)}</p></div>` : ''}
         <form method="post" data-action="online/index" class="online-signin" novalidate>
             <div class="field"><label for="online-email">E-mail</label>
