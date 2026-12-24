@@ -1,7 +1,7 @@
 /*
  * reports/, backup/ and auth/restore.
  *
- * The data lives only on this phone, so the backup page says when the last
+ * The data lives only on this computer, so the backup page says when the last
  * backup was made, sends a backup to Drive, Gmail or Messenger in two taps,
  * and makes restoring safe (E1, E3): it shows what a backup holds first,
  * warns that sign-in changes with it, keeps a copy of the current data and
@@ -454,7 +454,7 @@
         <div class="backup-status" id="backup-status" data-tone="${tone}">
             <div class="backup-status-text">
                 <p class="backup-status-line"><strong>${esc(line)}</strong>${changeText ? ` · ${esc(changeText)}` : ''}</p>
-                <p class="backup-status-detail">${status.lastBackupAt ? esc(fmt(status.lastBackupAt, 'datetime')) : 'Share a backup so your data is safe if this phone is lost or broken.'}</p>
+                <p class="backup-status-detail">${status.lastBackupAt ? esc(fmt(status.lastBackupAt, 'datetime')) : 'Download a backup so your data is safe if this computer is lost or broken.'}</p>
             </div>
         </div>`;
     }
@@ -515,7 +515,7 @@
             toast('The backup was not shared.', 'info');
         } else {
             haptic('reject');
-            toast("Sharing isn't available on this phone. Use Save to a file instead.", 'error');
+            toast("Sharing isn't available on this computer. Use Save to a file instead.", 'error');
         }
     }
 
@@ -576,7 +576,7 @@
         if (handled) return;
         if (!pending || pending.kind !== 'backup') {
             if (saved) toast('File saved.', 'success');
-            else if (detail === 'unavailable') toast('No app on this phone can save files.', 'error');
+            else if (detail === 'unavailable') toast('No app on this computer can save files.', 'error');
             else if (detail !== 'cancelled') toast("The file wasn't saved.", 'error');
             return;
         }
@@ -589,7 +589,7 @@
         }
         /* The person closed the Save screen themselves: nothing to say (the status line still shows the last backup). */
         if (detail === 'cancelled') return;
-        if (detail === 'unavailable') toast('Backup was not saved. No app on this phone can save files; use Share backup instead.', 'error');
+        if (detail === 'unavailable') toast('Backup was not saved. No app on this computer can save files; use Share backup instead.', 'error');
         else toast('Backup was not saved. Try again, or use Share backup.', 'error');
     }
 
@@ -657,8 +657,8 @@
         const summary = `This backup has ${count(c.members, 'member')}, ${count(c.events, 'event')}${info.lastChange ? `, last change ${fmt(info.lastChange, 'short')}` : ''}.`;
         const users = info.users || [];
         const signIn = users.length
-            ? `After restoring, sign in with the username and password saved in this backup (${users.join(', ')}). The phone number for reset codes also becomes the one in the backup.`
-            : 'After restoring, sign in with the username and password saved in this backup. The phone number for reset codes also becomes the one in the backup.';
+            ? `After restoring, sign in with the username and password saved in this backup (${users.join(', ')}).`
+            : 'After restoring, sign in with the username and password saved in this backup.';
         return `
     <section class="card restore-preview" id="restore-preview" aria-labelledby="preview-heading">
         <h2 class="card-heading" id="preview-heading">Check before you restore</h2>
@@ -669,7 +669,7 @@
             <p class="notice-title">Your sign-in will change</p>
             <p>${esc(signIn)}</p>
         </div>
-        <p class="restore-note">Everything on this phone now is replaced. A copy of your current data is kept first, so you can undo the restore.</p>
+        <p class="restore-note">Everything on this computer now is replaced. A copy of your current data is kept first, so you can undo the restore.</p>
         <div class="form-actions">
             <form method="post" data-action="${action}">
                 <input type="hidden" name="action" value="restore">
@@ -761,7 +761,7 @@
      */
     async function replaceData(swap, kind, label, fallback) {
         const copied = await DB.saveCopy(BEFORE_RESTORE);
-        if (!copied) return "A copy of your current data couldn't be kept, so nothing was replaced. Free up some storage on the phone and try again.";
+        if (!copied) return "A copy of your current data couldn't be kept, so nothing was replaced. Free up some storage on this computer and try again.";
         const info = await DB.copyInfo(BEFORE_RESTORE);
         try {
             await swap();
@@ -927,7 +927,7 @@
         const undo = await undoableRestore();
 
         return layout('Backup & restore', `
-    <div class="page-header"><h1>Backup &amp; restore</h1><p class="page-desc">All ministry data is kept only on this phone. Keep a recent backup somewhere safe.</p></div>
+    <div class="page-header"><h1>Backup &amp; restore</h1><p class="page-desc">All ministry data is kept only on this computer. Keep a recent backup somewhere safe.</p></div>
     ${undo && !preview ? undoHtml(undo, 'backup/index') : ''}
     ${preview ? previewHtml(preview, 'backup/index') : ''}
     <section class="card backup-card" aria-label="Back up">
@@ -936,7 +936,7 @@
             <button type="button" class="button button-block" data-backup-share>${icon('share')}<span class="button-label">Share backup</span></button>
             <button type="button" class="button-secondary button-block" data-backup-save data-download-backup>${icon('backup')}<span class="button-label">Save to a file</span></button>
         </div>
-        <p class="form-help">${count(counts.members, 'member')}, ${count(counts.events, 'event')}, ${count(counts.assignments, 'assignment')} and ${count(counts.attendance, 'attendance record')}. Android may also back up this app to your Google account, but don't rely on it.</p>
+        <p class="form-help">${count(counts.members, 'member')}, ${count(counts.events, 'event')}, ${count(counts.assignments, 'assignment')} and ${count(counts.attendance, 'attendance record')}.</p>
     </section>
     <section class="restore-section" aria-labelledby="restore-heading">
         <div class="dash-section-head"><h2 id="restore-heading">Restore</h2></div>
@@ -961,9 +961,9 @@
                     ${icon('chevron')}
                 </summary>
                 <div class="online-fold-body">
-                    <p>Replaces everything on this phone with a database export from phpMyAdmin (Export → SQL). A copy of your current data is kept first.</p>
+                    <p>Replaces everything on this computer with a database export from phpMyAdmin (Export → SQL). A copy of your current data is kept first.</p>
                     ${importProblem ? `<div class="notice-danger" role="alert"><p>${esc(importProblem)}</p></div>` : ''}
-                    <form method="post" data-action="backup/index" data-confirm="Replace all data on this phone with the contents of the SQL export?" data-confirm-title="Replace your data?" data-confirm-ok="Replace my data" data-confirm-danger data-busy-label="Importing…">
+                    <form method="post" data-action="backup/index" data-confirm="Replace all data on this computer with the contents of the SQL export?" data-confirm-title="Replace your data?" data-confirm-ok="Replace my data" data-confirm-danger data-busy-label="Importing…">
                         <input type="hidden" name="action" value="import_sql">
                         <label class="button-secondary button-block file-pick">${icon('upload')}<span class="button-label">Choose the SQL export</span><input type="file" id="sql_file" name="backup_file"></label>
                         <div class="form-actions"><button type="submit" class="button-secondary" data-needs-file data-ready-class="button-danger" disabled data-busy-label="Importing…">Import SQL export</button></div>
@@ -1024,7 +1024,7 @@
         const undo = await undoableRestore();
         return publicPage('Restore a backup file', `
             <h1 class="recovery-title">Restore a backup file</h1>
-            <p class="recovery-lead">Use a backup you shared or saved from this app. The data on this phone, and the username and password, become the backup's.</p>
+            <p class="recovery-lead">Use a backup you shared or saved from this app. The data on this computer, and the username and password, become the backup's.</p>
             ${problem ? `<div class="notice-danger" role="alert"><p>${esc(problem)}</p></div>` : ''}
             ${undo && !preview ? undoHtml(undo, 'auth/restore') : ''}
             ${preview ? previewHtml(preview, 'auth/restore') : `
@@ -1032,7 +1032,7 @@
                 <input type="hidden" name="action" value="inspect">
                 <label class="button button-block file-pick">${icon('upload')}<span class="button-label">Choose a backup file</span><input type="file" id="backup_file" name="backup_file" data-autosubmit></label>
             </form>
-            <p class="form-help">You'll see what's in the file before anything changes, and a copy of the data on this phone is kept first.</p>`}
+            <p class="form-help">You'll see what's in the file before anything changes, and a copy of the data on this computer is kept first.</p>`}
             <p class="recovery-foot"><a class="button-ghost button-block" href="#/auth/forgot" data-back>Other ways back in</a></p>`);
     }, { public: true });
 
