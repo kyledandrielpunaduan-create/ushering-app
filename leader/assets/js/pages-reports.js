@@ -651,9 +651,32 @@
         return staged;
     }
 
+    /*
+     * 1.43: with the shared schedule on (online, more than one leader), a restore is sent to every phone and what the backup
+     * lacks is deleted there too, so the page says so. Read from storage: it must also work before anyone is signed in.
+     */
+    const EVERYONE = 'The shared schedule changes too: the other leaders and the ushers get this data.';
+
+    function sharesSchedule() {
+        try {
+            if (localStorage.getItem('ushering-online-enabled') !== '1') return false;
+            for (let i = 0; i < localStorage.length; i += 1) {
+                const key = localStorage.key(i);
+                if (key.startsWith('ushering-online-data-init:') && localStorage.getItem(key) === '1') return true;
+            }
+        } catch (_) { /* no storage */ }
+        return false;
+    }
+
+    /** A copy without members, such as the first automatic copy of a new phone, would empty the shared schedule for everyone. */
+    function wouldEmptyShared(info) {
+        return !info.counts.members && sharesSchedule() && Number(DB.value('SELECT COUNT(*) FROM members')) > 0;
+    }
+
     function previewHtml(stageInfo, action) {
         const info = stageInfo.info;
         const c = info.counts;
+        const blocked = wouldEmptyShared(info);
         const summary = `This backup has ${count(c.members, 'member')}, ${count(c.events, 'event')}${info.lastChange ? `, last change ${fmt(info.lastChange, 'short')}` : ''}.`;
         const users = info.users || [];
         const signIn = users.length
@@ -665,17 +688,24 @@
         <p class="restore-source">${icon(stageInfo.source === 'daily' ? 'clock' : 'note')}<span>${esc(stageInfo.label)}</span></p>
         <p class="restore-summary"><strong>${esc(summary)}</strong></p>
         ${statGrid('What the backup holds', [stat(c.members, 'Members'), stat(c.events, 'Events'), stat(c.assignments, 'Assignments'), stat(c.attendance, 'Attendance')])}
+        ${blocked ? `<div class="notice-danger restore-everyone">
+            <p class="notice-title">This copy has no members</p>
+            <p>Restoring it would empty the shared schedule for everyone, so it can’t be used while the schedule is shared.</p>
+        </div>` : `${sharesSchedule() ? `<div class="notice-danger restore-everyone">
+            <p class="notice-title">This is not only for this computer</p>
+            <p>${esc(EVERYONE)}</p>
+        </div>` : ''}
         <div class="notice-warn">
             <p class="notice-title">Your sign-in will change</p>
             <p>${esc(signIn)}</p>
         </div>
-        <p class="restore-note">Everything on this computer now is replaced. A copy of your current data is kept first, so you can undo the restore.</p>
+        <p class="restore-note">Everything on this computer now is replaced. A copy of your current data is kept first, so you can undo the restore.</p>`}
         <div class="form-actions">
-            <form method="post" data-action="${action}">
+            ${blocked ? '' : `<form method="post" data-action="${action}">
                 <input type="hidden" name="action" value="restore">
                 <input type="hidden" name="token" value="${esc(stageInfo.token)}">
                 <button type="submit" class="button-danger" data-busy-label="Restoring…">Replace my data</button>
-            </form>
+            </form>`}
             <form method="post" data-action="${action}">
                 <input type="hidden" name="action" value="cancel_restore">
                 <button type="submit" class="button-secondary" data-busy-label="Cancelling…">Cancel</button>
@@ -702,7 +732,7 @@
         <p class="notice-title">${esc(what)} ${esc(whenText(marker.at))}</p>
         <p>${esc(undoLabel)} puts back the data you had before. Changes made since then would be lost.</p>
         <div class="notice-actions">
-            <form method="post" data-action="${action}" data-confirm="Put back the data you had before? Changes made since then will be lost." data-confirm-title="${esc(undoLabel)}?" data-confirm-ok="${esc(undoLabel)}" data-confirm-danger>
+            <form method="post" data-action="${action}" data-confirm="Put back the data you had before? Changes made since then will be lost.${sharesSchedule() ? ` ${esc(EVERYONE)}` : ''}" data-confirm-title="${esc(undoLabel)}?" data-confirm-ok="${esc(undoLabel)}" data-confirm-danger>
                 <input type="hidden" name="action" value="undo_restore">
                 <button type="submit" class="button-secondary" data-busy-label="Restoring…">${icon('undo')}<span class="button-label">${esc(undoLabel)}</span></button>
             </form>
@@ -871,6 +901,8 @@
                 const ready = stagedFor('backup', post.token);
                 if (!ready) {
                     problem = 'That restore is no longer ready. Choose the backup again.';
+                } else if (wouldEmptyShared(ready.info)) {
+                    problem = 'This copy has no members. Restoring it would empty the shared schedule for everyone.';
                 } else {
                     const before = signInNow();
                     problem = await replaceData(() => DB.restoreBytes(ready.bytes), ready.source, ready.label);
@@ -963,7 +995,7 @@
                 <div class="online-fold-body">
                     <p>Replaces everything on this computer with a database export from phpMyAdmin (Export → SQL). A copy of your current data is kept first.</p>
                     ${importProblem ? `<div class="notice-danger" role="alert"><p>${esc(importProblem)}</p></div>` : ''}
-                    <form method="post" data-action="backup/index" data-confirm="Replace all data on this computer with the contents of the SQL export?" data-confirm-title="Replace your data?" data-confirm-ok="Replace my data" data-confirm-danger data-busy-label="Importing…">
+                    <form method="post" data-action="backup/index" data-confirm="Replace all data on this computer with the contents of the SQL export?${sharesSchedule() ? ` ${esc(EVERYONE)}` : ''}" data-confirm-title="Replace your data?" data-confirm-ok="Replace my data" data-confirm-danger data-busy-label="Importing…">
                         <input type="hidden" name="action" value="import_sql">
                         <label class="button-secondary button-block file-pick">${icon('upload')}<span class="button-label">Choose the SQL export</span><input type="file" id="sql_file" name="backup_file"></label>
                         <div class="form-actions"><button type="submit" class="button-secondary" data-needs-file data-ready-class="button-danger" disabled data-busy-label="Importing…">Import SQL export</button></div>
@@ -1007,6 +1039,8 @@
                 const ready = stagedFor('public', post.token);
                 if (!ready) {
                     problem = 'That restore is no longer ready. Choose the backup again.';
+                } else if (wouldEmptyShared(ready.info)) {
+                    problem = 'This copy has no members. Restoring it would empty the shared schedule for everyone.';
                 } else {
                     problem = await replaceData(() => DB.restoreBytes(ready.bytes), ready.source, ready.label);
                     if (!problem) {

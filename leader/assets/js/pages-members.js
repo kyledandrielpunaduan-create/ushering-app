@@ -131,13 +131,14 @@
                 invalid.username = username === '';
                 invalid.password = username !== '' && password === '';
             } else {
-                const user = DB.one('SELECT id, username, full_name, password_hash FROM users WHERE username = :username LIMIT 1', { username });
-                if (user && await verifyPassword(password, user.password_hash)) {
+                const byEmail = username.includes('@') ? await App.emailSignIn(username, password) : null;
+                const user = byEmail ? byEmail.user : DB.one('SELECT id, username, full_name, password_hash FROM users WHERE username = :username LIMIT 1', { username });
+                if (user && (byEmail || await verifyPassword(password, user.password_hash))) {
                     Session.login({ id: user.id, username: user.username, full_name: user.full_name });
                     /* Core sends the leader on to App.safeNext(next), replacing this page. */
                     return redirect('index');
                 }
-                error = 'That username and password don’t match. Please try again.';
+                error = (byEmail && byEmail.problem) || 'That username and password don’t match. Please try again.';
                 invalid.password = true;
             }
         }
@@ -160,7 +161,7 @@
             <form method="post" data-action="${esc(action)}" class="auth-form" data-login-form novalidate>
                 <input type="hidden" name="next" value="${esc(next)}">
                 <div class="field">
-                    <label for="username">Username</label>
+                    <label for="username">Username or e-mail</label>
                     <input id="username" type="text" name="username" value="${esc(username)}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next"${errorAttrs('username')}>
                 </div>
                 <div class="field">

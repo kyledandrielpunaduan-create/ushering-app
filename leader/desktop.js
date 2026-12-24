@@ -124,7 +124,7 @@
     </div>`;
     }
 
-    route('setup/index', async ({ post }) => {
+    route('setup/code', async ({ post }) => {
         if (hasLogin()) return redirect(Session.user ? 'index' : 'auth/login');
         const values = { full_name: '', username: '' };
         const errors = {};
@@ -140,21 +140,125 @@
                 DB.run('INSERT INTO users (username, password_hash, full_name) VALUES (:username, :hash, :full_name)', { username: values.username, hash, full_name: values.full_name });
                 const user = DB.one('SELECT id, username, full_name FROM users WHERE username = :username', { username: values.username });
                 Session.login(user);
-                setFlash('success', 'This computer has its own sign-in now. Next, get the schedule.');
+                setFlash('success', 'This computer has its own sign-in now. Next, choose Create account, then type your leader code.');
                 return redirect('online/index');
             }
         }
         return authPage('Set up this computer', `
-            <p>For leaders. First make a sign-in for this computer. After that you sign in to your online account, and the same schedule as on your phone comes in.</p>
-            <form method="post" data-action="setup/index" class="auth-form" novalidate>
+            <p>For a new leader with a code. First make a sign-in for this computer. After that you make an online account and type the code.</p>
+            <form method="post" data-action="setup/code" class="auth-form" novalidate>
                 ${input(errors, 'full_name', 'Your name', values.full_name, 'type="text" autocomplete="name"')}
                 ${input(errors, 'username', 'Username', values.username, 'type="text" autocomplete="username" autocapitalize="none" spellcheck="false"')}
                 ${newPassword(errors)}
                 <button type="submit" class="button button-block auth-submit" data-busy-label="Saving…">Continue</button>
             </form>
             <p class="form-help">Only use your own computer: the schedule is kept in this browser, so it also opens without internet.</p>
-            <a class="button-ghost button-block" href="../">I’m an usher: open the usher app</a>`);
+            <a class="button-ghost button-block" href="#/setup/index">I already have a leader account</a>`);
     }, { public: true });
+
+    /*
+     * One sign-in: the leader's online account opens the app here, and the shared schedule comes in by itself
+     * (dataReady in pages-online.js, see build.py: only on a computer that has nothing of its own).
+     */
+    const EMAIL_KEY = 'ushering-leader-email';
+    const accountEmail = () => online().getItem(EMAIL_KEY) || '';
+    const firstUser = () => DB.one('SELECT id, username, full_name, password_hash FROM users ORDER BY id LIMIT 1');
+
+    async function connect(email, password) {
+        const o = online();
+        const { leader } = App.Online;
+        await o.withTimeout(App.Online.ensureFirebase(), o.NET_TIMEOUT_MS);
+        await o.withTimeout(o.fb.auth.signInWithEmailAndPassword(email, password), o.NET_TIMEOUT_MS);
+        leader.role = null;
+        await o.readRole();
+        if (!o.isLeaderRole()) {
+            await o.fb.auth.signOut();
+            leader.role = null;
+            throw new Error('That account is not a leader account. Use the e-mail shown on your phone.');
+        }
+        o.setItem('ushering-online-enabled', '1');
+        o.setItem(EMAIL_KEY, email.toLowerCase());
+    }
+
+    /** Starts getting the schedule; the Dashboard shows it coming in. */
+    function fetchSchedule() {
+        App.Online.pushData().catch((error) => console.warn(error));
+        return redirect('index');
+    }
+
+    async function connectPage(post, first) {
+        const errors = {};
+        const values = { full_name: post ? field(post.full_name) : '', email: post ? field(post.email) : accountEmail() };
+        let problem = '';
+        let sent = '';
+        if (post) {
+            const password = typeof post.password === 'string' ? post.password : '';
+            const reset = post.action === 'reset';
+            if (!values.email) errors.email = 'Enter the e-mail of your leader account.';
+            if (!reset && !password) errors.password = 'Enter the password of your leader account.';
+            if (!reset && first && !values.full_name) errors.full_name = 'Enter your name.';
+            if (!Object.keys(errors).length) {
+                try {
+                    if (reset) {
+                        const o = online();
+                        await o.withTimeout(App.Online.ensureFirebase(), o.NET_TIMEOUT_MS);
+                        await o.withTimeout(o.fb.auth.sendPasswordResetEmail(values.email), o.NET_TIMEOUT_MS);
+                        sent = `If there is an account for ${values.email}, an e-mail to choose a new password is on its way.`;
+                    } else {
+                        await connect(values.email, password);
+                        if (first) {
+                            /* The same password also opens the app here without internet. */
+                            const name = values.email.split('@')[0].replace(/[^A-Za-z0-9._-]/g, '').slice(0, 30);
+                            const username = name.length < 3 ? 'leader' : name;
+                            const hash = await window.dcodeIO.bcrypt.hash(password, 10);
+                            DB.run('INSERT INTO users (username, password_hash, full_name) VALUES (:username, :hash, :full_name)', { username, hash, full_name: values.full_name });
+                            Session.login(firstUser());
+                        }
+                        return fetchSchedule();
+                    }
+                } catch (error) {
+                    console.warn(error);
+                    problem = online().plain(error);
+                }
+            }
+        }
+        return authPage(first ? 'Sign in' : 'One more step', `
+            <p>${first ? 'For leaders.' : 'This computer has no schedule yet.'} Use the e-mail and password of your online leader account, the same one as on your phone. All members, services and assignments then come in by themselves.</p>
+            ${problem ? `<p class="auth-error" role="alert">${icon('alert')}<span>${esc(problem)}</span></p>` : ''}
+            ${sent ? `<p class="notice-success auth-notice" role="status">${esc(sent)}</p>` : ''}
+            <form method="post" data-action="setup/${first ? 'index' : 'connect'}" class="auth-form" novalidate>
+                ${first ? input(errors, 'full_name', 'Your name', values.full_name, 'type="text" autocomplete="name"') : ''}
+                ${input(errors, 'email', 'E-mail', values.email, 'type="email" autocomplete="username" autocapitalize="none" spellcheck="false"', 'To see it on your phone: Online &amp; notifications, then Online account.')}
+                ${input(errors, 'password', 'Password', '', 'type="password" autocomplete="current-password"')}
+                <button type="submit" class="button button-block auth-submit" name="action" value="sign_in" data-busy-label="Signing in…">Sign in</button>
+                <button type="submit" class="button-ghost button-block" name="action" value="reset" data-busy-label="Sending…">Forgot password</button>
+            </form>
+            <p class="form-help">Only use your own device: the schedule is kept in this browser, so it also opens without internet.</p>
+            ${first ? `<a class="button-ghost button-block" href="#/setup/code">I have a leader code</a>
+            <a class="button-ghost button-block" href="../">I’m an usher: open the usher app</a>`
+        : `<a class="button-ghost button-block" href="#/online/index">Other options</a>
+            <a class="button-ghost button-block" href="#/auth/logout">Sign out</a>`}`);
+    }
+
+    route('setup/index', ({ post }) => (hasLogin() ? redirect(Session.user ? 'index' : 'auth/login') : connectPage(post, true)), { public: true });
+    route('setup/connect', ({ post }) => (needsAccount() ? connectPage(post, false) : redirect('index')));
+
+    /** The sign-in page also takes the e-mail of the leader account (build.py calls this). */
+    App.emailSignIn = async (email, password) => {
+        const user = firstUser();
+        if (!user) return { problem: 'Set up this computer first.' };
+        /* Without internet the password this computer knows is enough. */
+        if (email.toLowerCase() === accountEmail() && await App.verifyPassword(password, user.password_hash)) return { user };
+        try {
+            if (online().onlineEnabled() && usesShared()) await checkOnlineLeader(email, password);
+            else await connect(email, password);
+            App.Online.pushData().catch((error) => console.warn(error));
+            return { user };
+        } catch (error) {
+            console.warn(error);
+            return { problem: online().plain(error) };
+        }
+    };
 
     /*
      * Forgot the password of this computer: the online leader account proves who it is. It is checked
@@ -235,15 +339,44 @@
     function syncState() {
         const waiting = DB.sync.pendingCount();
         if (!online().onlineEnabled()) return { tone: 'wait', text: 'Not online yet', setup: true };
-        if (navigator.onLine === false) return { tone: 'no', text: 'Not connected', problem: 'Not connected to the internet.', waiting };
+        if (navigator.onLine === false) return { tone: 'no', text: 'Not connected', problem: 'Not connected to the internet.', waiting, filling: isEmpty() && !sync().lastPull };
         const s = sync();
         if (s.needsAdopt) return { tone: 'wait', text: 'Not shared yet', setup: true };
-        if (s.error) return { tone: 'no', text: 'Not connected', problem: s.error, waiting };
-        if (!online().currentUser() || !s.lastPull) return { tone: 'wait', text: usesShared() && !hasMembers() ? 'Getting the schedule…' : 'Checking…', filling: usesShared() && !hasMembers() };
+        if (s.error) return { tone: 'no', text: 'Not connected', problem: s.error, waiting, filling: isEmpty() && !s.lastPull };
+        if (online().fb.app && !online().currentUser()) return { tone: 'no', text: 'Sign in again', setup: true };
+        if (['other', 'unclaimed'].includes(App.Online.leader.role)) return { tone: 'no', text: 'Not a leader account', setup: true };
+        if (s.waitingOwner) return { tone: 'wait', text: 'Not shared yet', setup: true, unshared: true };
+        if (!online().currentUser() || !s.lastPull) return { tone: 'wait', text: isEmpty() ? 'Getting the schedule…' : 'Checking…', filling: isEmpty() };
         if (waiting) return { tone: 'wait', text: 'Sending changes…' };
         return { tone: 'ok', text: 'Up to date' };
     }
     const hasMembers = () => !!DB.value('SELECT COUNT(*) FROM members');
+    const isEmpty = () => !hasMembers() && !DB.value('SELECT COUNT(*) FROM events');
+
+    /** Signed in here, but this computer has nothing and no online account to get it from. */
+    function needsAccount() {
+        const state = syncState();
+        return isEmpty() && !!state.setup && !state.unshared && !sync().needsAdopt;
+    }
+    /** Signed in on the Online page of an empty computer: go and show the schedule coming in. */
+    let cameEmpty = false;
+    function arriving(path) {
+        if (path !== 'online/index' || !usesShared()) {
+            cameEmpty = path === 'online/index' && isEmpty();
+            return false;
+        }
+        if (!cameEmpty) return false;
+        cameEmpty = false;
+        App.navigate('index', { replace: true });
+        return true;
+    }
+    const OWN_PAGES = ['setup/connect', 'setup/code', 'online/index', 'backup/index', 'account/index', 'auth/logout'];
+    /** An empty list here says "No members yet"; the sign-in that brings them in is shown instead. */
+    function askAccount(path) {
+        if (OWN_PAGES.includes(path) || !needsAccount()) return false;
+        App.navigate('setup/connect', { replace: true });
+        return true;
+    }
 
     function messageHtml(state) {
         const last = sync().lastPull;
@@ -357,8 +490,8 @@
 
     const setupHtml = () => `
     <section class="card dt-empty" aria-labelledby="dt-setup-heading"><span class="dash-row-icon">${icon('cloud')}</span>
-        <h2 id="dt-setup-heading">Get the schedule on this computer</h2>
-        <p>Sign in to the same online account as on your phone, then choose “Use the shared schedule”.</p>
+        <h2 id="dt-setup-heading">${sync().waitingOwner ? 'The schedule is not online yet' : 'Get the schedule on this computer'}</h2>
+        <p>${sync().waitingOwner ? 'On your phone, open Online &amp; notifications with this same account. The schedule then comes in here by itself.' : 'Choose “Use the shared schedule” to bring it in.'}</p>
         <a class="button" href="#/online/index">Go to Online &amp; notifications</a></section>`;
 
     function drawDashboard() {
@@ -3635,20 +3768,21 @@
                 if (Number(stat.querySelector('.stat-value').textContent) !== now[i]) stat.insertAdjacentHTML('beforeend', `<span class="dt-now">Now ${now[i]}</span>`);
             });
             /* A new computer's first automatic copy is empty; restoring it would empty the shared schedule for everyone. */
-            if (shared && now[0] && Number(values[0].querySelector('.stat-value').textContent) === 0) {
+            if (shared && now[0] && preview.querySelector('.button-danger') && Number(values[0].querySelector('.stat-value').textContent) === 0) {
                 preview.querySelectorAll('.notice-warn, .restore-note').forEach((el) => el.remove());
                 preview.querySelector('.button-danger').closest('form').remove();
                 preview.querySelector('.form-actions').insertAdjacentHTML('beforebegin', '<div class="notice-danger dt-everyone"><p class="notice-title">This copy has no members</p><p>It is from before this computer got the shared schedule. Restoring it would empty the schedule for everyone, so it can’t be used here.</p></div>');
             }
         }
         if (shared) {
-            if (preview && preview.querySelector('.button-danger')) {
+            /* From app 1.43 on, the app's own page says this. */
+            if (preview && preview.querySelector('.button-danger') && !preview.querySelector('.restore-everyone')) {
                 const warn = document.createElement('div');
                 warn.className = 'notice-danger dt-everyone';
                 warn.innerHTML = `<p class="notice-title">This is not only for this computer</p><p>${everyone}</p>`;
                 preview.querySelector('.notice-warn').before(warn);
             }
-            main.querySelectorAll('.undo-restore form, .import-card form').forEach((form) => { form.dataset.confirm += ` ${everyone}`; });
+            main.querySelectorAll('.undo-restore form, .import-card form').forEach((form) => { if (!form.dataset.confirm.includes('The shared schedule changes too')) form.dataset.confirm += ` ${everyone}`; });
         }
 
         const pick = restore.querySelector('.restore-options .file-pick');
@@ -3851,7 +3985,8 @@
             const forgot = document.querySelector('.auth-forgot');
             if (forgot) forgot.href = '#/setup/forgot';
         }
-        if (!Session.user) return;
+        if (!Session.user || (path || '').startsWith('setup/')) return;
+        if (askAccount(path) || arriving(path)) return;
         shownMessage = '';
         drawSync();
         drawBadges();
@@ -3889,6 +4024,9 @@
 
     function tick() {
         if (!ready || document.hidden || !Session.user) return;
+        const here = App.currentRoute().path;
+        if (here.startsWith('setup/') || askAccount(here)) return;
+        if (arriving(here)) return;
         drawSync();
         drawBadges();
         /* The "getting the schedule" picture goes away by itself, also when the shared schedule is empty. */
