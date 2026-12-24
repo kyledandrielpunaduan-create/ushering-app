@@ -1540,7 +1540,16 @@
             if (leader.role !== 'owner') throw new Error('Only the main leader can remove leaders.');
             const uid = String(post.leader_uid || '');
             if (!uid || uid === currentUser().uid) throw new Error('That leader was not found.');
-            await withTimeout(fb.db.doc('admins/' + uid).delete(), NET_TIMEOUT_MS);
+            /* 1.48: their phone also stops getting the leaders' notifications, and unused leader codes end. */
+            const [devices, codes] = await Promise.all([
+                withTimeout(fb.db.collection('leaderDevices').where('uid', '==', uid).get({ source: 'server' }), NET_TIMEOUT_MS),
+                withTimeout(fb.db.collection('invites').where('role', '==', 'leader').get({ source: 'server' }), NET_TIMEOUT_MS),
+            ]);
+            const batch = fb.db.batch();
+            batch.delete(fb.db.doc('admins/' + uid));
+            devices.forEach((doc) => batch.delete(doc.ref));
+            codes.forEach((doc) => { if (!doc.data().claimedBy) batch.delete(doc.ref); });
+            await withTimeout(batch.commit(), NET_TIMEOUT_MS);
             setFlash('success', 'Leader removed.');
             return;
         }
