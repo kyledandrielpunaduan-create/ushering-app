@@ -172,7 +172,7 @@
 
     .app-content.dt-page { display: block; max-width: 1680px; margin: 0 auto; padding: 20px 24px 40px; }
     .dt-page > * { max-width: none; }
-    .dt-page > .dt-assign { margin: 0; }
+    .dt-page > .dt-board { margin: 0; }
     .dt-page > .page-header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .dt-tools { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
     .dt-tools .event-bar { position: static; width: auto; max-width: 430px; flex: 0 1 auto; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
@@ -193,7 +193,7 @@
 
     .dt-columns { display: grid; grid-template-columns: minmax(0, 1fr) 372px; align-items: start; gap: 20px; }
     .dt-services { display: none; }
-    .dt-assign .card { margin: 0; padding: 0; overflow: hidden; }
+    .dt-board .card { margin: 0; padding: 0; overflow: hidden; }
 
     .dt-table-tools { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
     .dt-search { position: relative; display: block; min-width: 0; max-width: 240px; flex: 1 1 200px; margin: 0; }
@@ -293,6 +293,67 @@
     .dt-menu .overflow-item { min-height: 40px; font-size: 15px; }
     .dt-menu .overflow-item:is(:hover, :focus) { background: var(--color-surface-2); }
     .dt-menu .overflow-item.is-danger { color: var(--color-danger); }
+    /* --------------------------------------------------- Availability */
+
+    .dt-avail .dt-columns { grid-template-columns: minmax(0, 1fr); }
+    .dt-avail .dt-table { overflow: clip; }
+    .dt-avail .dt-table tbody tr { cursor: default; }
+    .dt-avail table { table-layout: fixed; }
+    /* Search, filters and the bar for the selected members stay in view down a long list. */
+    .dt-avail .dt-search { flex: 0 0 240px; }
+    .dt-avail .dt-table-tools { position: sticky; z-index: 3; top: var(--topbar-h, 56px); min-height: 64px; }
+    .dt-avail .dt-table-tools:not(.is-under) { background: var(--color-surface); }
+    .dt-avail thead th { border-top: 1px solid var(--color-border); }
+    .dt-bar { display: block; height: 6px; overflow: hidden; background: var(--color-surface-3, var(--color-border)); border-radius: 3px; }
+    .dt-bar i { display: block; height: 100%; background: var(--color-success); border-radius: inherit; }
+    .dt-fill { display: flex; align-items: center; gap: 10px; }
+    .dt-fill > span { color: var(--color-text-muted); font-size: 14px; white-space: nowrap; }
+    .dt-fill :is(p, h2, h3) { display: none; }
+    .dt-fill form { margin: 0; }
+    .dt-chips b { margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+    /* What to do with the selected members lies over the filters: the table does not jump, and the search still finds the next name. */
+    .dt-picked { position: absolute; inset: 0 0 0 268px; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+    .dt-picked[hidden] { display: none; }
+    .dt-picked strong { margin-right: 8px; font-size: 15px; }
+    .dt-picked form { margin: 0; }
+    .dt-picked button { width: auto; min-height: 40px; margin: 0; padding: 0 18px; }
+    .dt-picked .button-ghost { margin-left: auto; }
+    .dt-table-tools.is-under { background: var(--color-primary-soft); }
+    .dt-table-tools.is-under > .dt-chips { visibility: hidden; }
+
+    .dt-avail .dt-tick { width: 56px; padding: 0; }
+    .dt-tick label { display: flex; width: 56px; height: 44px; align-items: center; justify-content: center; margin: 0; padding: 0; cursor: pointer; }
+    .dt-tick input { width: 18px; min-width: 18px; height: 18px; min-height: 18px; margin: 0; accent-color: var(--color-primary); cursor: pointer; }
+    .dt-avail th.dt-name { width: 20%; }
+    .dt-avail th.dt-answer { display: table-cell; width: 232px; }
+    .dt-avail th.dt-post { width: 20%; }
+    .dt-avail thead th:last-child { width: 96px; }
+    .dt-avail .dt-usher { white-space: normal; }
+    .dt-avail a.dt-usher { text-decoration: none; }
+    .dt-avail a.dt-usher:hover { text-decoration: underline; }
+    .dt-answer-form { margin: 0; padding-top: 6px; }
+    .dt-answer-form:last-child { padding-bottom: 6px; }
+    .dt-answer-form .segmented { display: flex; width: 200px; flex-wrap: nowrap; border-radius: 10px; }
+    .dt-answer-form .segment { min-height: 36px; padding: 0 12px; font-size: 14px; }
+    .dt-answer-form .segment:not([aria-pressed="true"]):hover { background: var(--color-surface-2); }
+    .dt-answer-form .segment:focus-visible { outline-offset: -3px; }
+    .dt-answer-form + small { display: block; margin: 2px 0 6px; color: var(--color-text-muted); font-size: 13px; }
+    .dt-table tbody .dt-reason-cell { overflow-wrap: anywhere; }
+    button.dt-reason { display: inline-flex; max-width: 100%; min-height: 36px; align-items: center; gap: 8px; margin: 0 -8px; padding: 4px 8px; color: var(--color-text); background: none; border: 0; border-radius: 8px; font: inherit; text-align: left; }
+    button.dt-reason:hover { background: var(--color-surface); }
+    button.dt-reason.is-empty { color: var(--color-text-muted); }
+    button.dt-reason .icon { width: 16px; height: 16px; flex: none; color: var(--color-text-muted); }
+    .dt-reason-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+    .dt-reason-form input[type="text"] { width: auto; min-width: 0; min-height: 40px; height: 40px; flex: 1 1 120px; margin: 0; padding: 0 10px; font-size: 15px; }
+    .dt-reason-form button { width: auto; min-height: 40px; margin: 0; padding: 0 16px; }
+    .dt-reason-form .field-error { flex-basis: 100%; margin: 0; }
+    .dt-conflict { padding: 8px 0; font-size: 14px; }
+    .dt-conflict .icon { margin-right: 6px; vertical-align: middle; }
+    .dt-conflict :is(p, .callout) { margin: 0; }
+    .dt-replace { margin: 4px 0; }
+    .dt-replace a { width: auto; min-height: 36px; margin: 0; padding: 0 12px; font-size: 14px; white-space: nowrap; }
+
     .dt-filling.dt-board-filling { display: grid; grid-template-columns: 1fr; padding: 24px; }
 
     /* ---------------------------------------------- empty and loading */
@@ -330,6 +391,9 @@
 
 /* A small window: the panel lies over the table. */
 @media screen and (min-width: 1025px) and (max-width: 1339px) and (min-height: 501px) {
+    .dt-fill > span { display: none; }
+    .dt-avail .dt-tools .event-bar { flex-shrink: 0; }
+    .dt-avail .dt-tools-end :is(.button, .button-secondary) { padding-inline: 14px; }
     .dt-columns { grid-template-columns: minmax(0, 1fr); }
     .dt-assign .dt-panel { display: none; }
     .dt-assign .dt-panel.is-on { position: fixed; z-index: 40; top: calc(var(--topbar-h, 56px) + 8px); right: 8px; bottom: 8px; display: flex; width: 372px; max-height: none; box-shadow: 0 12px 40px rgba(0, 0, 0, .28); }
@@ -339,7 +403,8 @@
 
 @media screen and (min-width: 1700px) and (min-height: 501px) {
     .dt-columns { grid-template-columns: 280px minmax(0, 1fr) 420px; }
-    .dt-assign .dt-services { display: block; }
+    .dt-avail .dt-columns { grid-template-columns: 280px minmax(0, 1fr); }
+    .dt-board .dt-services { display: block; }
     .dt-services h2 { margin: 0; padding: 14px 18px; font-size: 18px; }
     .dt-services ul { margin: 0; padding: 0; list-style: none; }
     .dt-services li a { display: grid; justify-items: start; gap: 4px; padding: 12px 18px; color: inherit; border-top: 1px solid var(--color-border); text-decoration: none; }
