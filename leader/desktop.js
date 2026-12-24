@@ -3586,6 +3586,95 @@
         main.append(wrap);
     }
 
+    /* ------------------------------------------------ Backup & restore */
+
+    /*
+     * The app's own backup card, restore rows and "Check before you restore", side by side. A backup is downloaded
+     * (Share needs a phone), and a file can also be dropped on the page. With the shared schedule on, a restore goes to
+     * every device, so the page says so before the button.
+     */
+    const onBackup = () => !!document.querySelector('.dt-backup');
+
+    function drawBackup() {
+        const main = document.getElementById('main-content');
+        const card = main && main.querySelector('.backup-card');
+        const restore = main && main.querySelector('.restore-section');
+        if (!card || !restore) return;
+        main.classList.add('dt-page');
+        const shared = usesShared();
+        const about = shared
+            ? 'The shared schedule is also online. A backup is a copy you can go back to if something goes wrong.'
+            : 'All ministry data is kept only on this computer. Keep a recent backup somewhere safe.';
+
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-backup';
+        const heading = document.createElement('h2');
+        heading.textContent = 'Back up';
+        const line = document.createElement('p');
+        line.className = 'dt-backup-about';
+        line.textContent = about;
+        card.prepend(heading, line);
+        main.querySelector('.page-desc').remove(); /* said in the card */
+        card.querySelector('[data-backup-share]').remove();
+        const save = card.querySelector('[data-backup-save]');
+        save.className = 'button';
+        save.querySelector('.button-label').textContent = 'Download backup';
+        const holds = card.querySelector('.form-help');
+        holds.textContent = `It holds ${holds.textContent.trim()}`;
+        holds.insertAdjacentHTML('afterend', '<p class="form-help">The file goes to your Downloads folder. Copy it to a USB drive or your own Google Drive. It has the names and numbers of your members, so don’t post it in a group chat.</p>');
+
+        const everyone = 'The shared schedule changes too: your phone, the other leaders and the ushers get this data.';
+        const preview = main.querySelector('.restore-preview');
+        const undo = main.querySelector('.undo-restore');
+        if (preview) {
+            /* What there is now, where the backup has another number. */
+            const now = ['members', 'events', 'assignments', 'attendance'].map((table) => Number(DB.value(`SELECT COUNT(*) FROM ${table}`)));
+            const values = Array.from(preview.querySelectorAll('.stat'));
+            values.forEach((stat, i) => {
+                if (Number(stat.querySelector('.stat-value').textContent) !== now[i]) stat.insertAdjacentHTML('beforeend', `<span class="dt-now">Now ${now[i]}</span>`);
+            });
+            /* A new computer's first automatic copy is empty; restoring it would empty the shared schedule for everyone. */
+            if (shared && now[0] && Number(values[0].querySelector('.stat-value').textContent) === 0) {
+                preview.querySelectorAll('.notice-warn, .restore-note').forEach((el) => el.remove());
+                preview.querySelector('.button-danger').closest('form').remove();
+                preview.querySelector('.form-actions').insertAdjacentHTML('beforebegin', '<div class="notice-danger dt-everyone"><p class="notice-title">This copy has no members</p><p>It is from before this computer got the shared schedule. Restoring it would empty the schedule for everyone, so it can’t be used here.</p></div>');
+            }
+        }
+        if (shared) {
+            if (preview && preview.querySelector('.button-danger')) {
+                const warn = document.createElement('div');
+                warn.className = 'notice-danger dt-everyone';
+                warn.innerHTML = `<p class="notice-title">This is not only for this computer</p><p>${everyone}</p>`;
+                preview.querySelector('.notice-warn').before(warn);
+            }
+            main.querySelectorAll('.undo-restore form, .import-card form').forEach((form) => { form.dataset.confirm += ` ${everyone}`; });
+        }
+
+        const pick = restore.querySelector('.restore-options .file-pick');
+        pick.classList.add('dt-drop');
+        pick.querySelector('.dash-row-title').textContent = 'Choose a backup file, or drop it here';
+        /* One thing at a time: the file being checked takes the place of the ways to choose one. */
+        if (preview) restore.querySelector('.restore-options').replaceWith(preview);
+        wrap.append(card, restore);
+        if (undo) main.append(undo);
+        main.append(wrap);
+    }
+
+    /* A file dropped beside the box must not replace the app with the file. */
+    ['dragover', 'dragleave', 'drop'].forEach((type) => document.addEventListener(type, (event) => {
+        if (!onBackup() || !event.dataTransfer || !Array.from(event.dataTransfer.types).includes('Files')) return;
+        const box = event.target instanceof Element ? event.target.closest('.dt-drop') : null;
+        const input = document.querySelector('.dt-drop input');
+        if (type !== 'dragleave') event.preventDefault();
+        if (type === 'dragover') event.dataTransfer.dropEffect = box ? 'copy' : 'none';
+        document.querySelectorAll('.dt-drop').forEach((el) => el.classList.toggle('is-over', type === 'dragover' && el === box));
+        if (type !== 'drop' || !box || !input || !event.dataTransfer.files.length) return;
+        const one = new DataTransfer();
+        one.items.add(event.dataTransfer.files[0]);
+        input.files = one.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    }));
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -3631,6 +3720,7 @@
         if ((REPORTS[path] || path === 'reports/index') && wide.matches && !onReports()) drawReport(path, lastPath.startsWith('reports/'));
         if (path === 'ask/index' && wide.matches && !onHelper()) drawHelper(lastPath === path);
         if (path === 'account/index' && wide.matches && !onAccount()) drawAccount();
+        if (path === 'backup/index' && wide.matches && !onBackup()) drawBackup();
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */

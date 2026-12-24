@@ -795,6 +795,30 @@
     .dt-helper-side .ask-note { margin-top: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--color-border); font-size: 14px; }
     .dt-helper-side #ask-left { display: block; margin-top: 6px; color: var(--color-text); }
 
+    /* ------------------------------------------------ Backup & restore */
+
+    .dt-page > .dt-backup { display: grid; max-width: 1080px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; }
+    .dt-page > .undo-restore { max-width: 1080px; margin: 0 0 20px; }
+    .dt-backup .card { margin: 0; }
+    .dt-backup > .backup-card { padding: 20px 24px; }
+    .dt-backup h2 { margin: 0; font-size: 20px; line-height: 1.3; }
+    .dt-backup > .restore-section { margin: 0; padding: 20px 24px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg, 16px); }
+    .dt-backup .restore-section .dash-section-head { margin: 0; padding: 0; }
+    .dt-backup .restore-section > .notice-danger { margin: 14px 0 0; }
+    .dt-backup .dt-backup-about { margin: 6px 0 0; color: var(--color-text-muted); }
+    .dt-backup .dt-now { display: block; color: var(--color-text-muted); font-size: 14px; }
+    .dt-backup .backup-status { margin: 14px 0 16px; }
+    .dt-backup .backup-actions { display: flex; }
+    .dt-backup .backup-actions .button { width: auto; }
+    .dt-backup .restore-options { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; overflow: visible; }
+    .dt-backup .restore-options > li > .list-form > .dash-row, .dt-backup .restore-options > li > .dash-row, .dt-backup .import-card > summary { padding-inline: 4px; }
+    .dt-backup .restore-options > li > .list-form > .dt-drop { margin: 14px 0 12px; padding: 20px 16px; border: 2px dashed var(--color-border-strong, var(--color-border)); border-radius: 12px; }
+    .dt-backup .restore-options .dash-row:hover { background: var(--color-surface-muted, var(--color-primary-soft)); }
+    .dt-backup .restore-options .dt-drop:is(:hover, .is-over) { background: var(--color-primary-soft); border-color: var(--color-primary); }
+    .dt-backup .restore-preview { overflow: visible; margin-top: 14px; border-radius: 0; padding: 0; border: 0; box-shadow: none; background: none; }
+    .dt-backup .restore-preview .card-heading { font-size: 17px; }
+    .dt-backup .restore-preview .form-actions { display: flex; gap: 12px; padding: 0; background: none; border: 0; }
+
     /* ----------------------------------------------------- My account */
 
     .dt-page > .dt-account { display: grid; max-width: 1080px; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 20px; }
@@ -872,6 +896,8 @@
     .dt-report-columns { grid-template-columns: 290px minmax(0, 1fr); gap: 16px; }
     .dt-page > .dt-helper { grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
     .dt-page > .dt-account { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+    .dt-page > .dt-backup { gap: 16px; }
+    .dt-backup .restore-preview .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dt-report-tabs a { padding-inline: 12px; }
     .dt-report .report-event > .dt-tools-end { grid-column: 1; grid-row: auto; justify-self: start; margin: 14px 0 0; }
     .dt-plan th.dt-date { width: 184px; }
@@ -925,3 +951,6 @@
 @media print { .dt-sync, .dt-offline, .dt-next { display: none !important; } }
 @media print { .dt-report-tabs, .dt-report-side, .dt-reports .dt-tools-end, .dt-pager, .dt-reports thead button span, .dt-reports tr[hidden] { display: none !important; } .dt-reports thead button { padding: 0; color: inherit; background: none; border: 0; font: inherit; } }
 @media print { .dt-reports thead button { display: inline !important; } .dt-reports .dt-table { padding: 0; border: 0; box-shadow: none; overflow: visible; break-inside: auto; } .dt-reports tr { break-inside: avoid; } .dt-report > * { margin: 0 0 14px !important; } .dt-report .report-event h2 { margin: 0; } }
+
+/* Sharing a file needs a phone; here a backup is downloaded. */
+[data-backup-share] { display: none !important; }
