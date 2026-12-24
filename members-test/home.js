@@ -402,8 +402,8 @@
 
         /* ------------------------------------------------- join, iPhone */
 
-        /** web-1.27, as on Android (1.42): one card; a problem shows under the box. top = the language buttons and a message. */
-        function join(top, code, problem) {
+        /** web-1.27, as on Android (1.42): one card; a problem shows under the box. top = the language buttons and a message; pc = on a computer. */
+        function join(top, code, problem, pc) {
             return `<div class="uh-home uh-join"><h1>${T('Join as an usher', 'Sumali bilang usher')}</h1>${top}
                 <form id="join-form" class="uh-card" novalidate>
                     <label for="code">${T('Type your invite code', 'I-type ang invite code mo')}</label>
@@ -411,7 +411,8 @@
                     <input id="code" name="code" class="code-input" type="text" value="${esc(code)}" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD-1234" enterkeyhint="go" autofocus aria-describedby="${problem ? 'code-error ' : ''}code-help"${problem ? ' aria-invalid="true"' : ''}>
                     ${problem ? `<p class="uh-problem" id="code-error" role="alert">${icon('alert')}<span>${esc(problem)}</span></p>` : ''}
                     <button type="submit" class="button button-block">${T('Join', 'Sumali')}</button>
-                    <p class="uh-aside">${T('You only do this once on this phone. It needs the internet.', 'Isang beses mo lang ito gagawin sa phone na ito. Kailangan ng internet.')}</p>
+                    <p class="uh-aside">${pc ? T('You only do this once on this computer. It needs the internet.', 'Isang beses mo lang ito gagawin sa computer na ito. Kailangan ng internet.')
+                        : T('You only do this once on this phone. It needs the internet.', 'Isang beses mo lang ito gagawin sa phone na ito. Kailangan ng internet.')}</p>
                 </form>
                 <p class="uh-join-foot">${T('No code yet? Ask your leader for one.', 'Wala ka pang code? Humingi sa leader mo.')}</p></div>`;
         }
