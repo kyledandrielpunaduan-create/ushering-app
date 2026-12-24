@@ -583,6 +583,24 @@
     .dt-roster .dt-panel [data-dt-close], .dt-roster .dt-table .posts-empty [data-add-post] { display: none; }
     .dt-roster.is-closed .dt-columns { grid-template-columns: minmax(0, 1fr); }
 
+    /* ------------------------------------------- forms in the panel */
+
+    .is-form :is(.dt-tick label, .dt-act > *) { visibility: hidden; }
+    .dt-form .page-header { display: block; margin: 0; }
+    .dt-form .page-header h1 { margin: 0; font-size: 20px; line-height: 40px; }
+    .dt-form .page-header .page-desc { margin: -4px 0 4px; color: var(--color-text-muted); font-size: 14px; }
+    .dt-board .dt-panel.dt-form { max-height: calc(100vh - var(--topbar-h, 56px) - 104px); }
+    .dt-board .dt-form .dt-panel-body { display: block; padding-bottom: 0; }
+    .dt-board .dt-form .dt-panel-body > form.card { max-width: none; overflow: visible; padding: 0; border: 0; }
+    .dt-board .dt-form .dt-panel-body { scroll-padding: 12px 0 84px; }
+    .dt-form .field { margin-bottom: 14px; }
+    .dt-form fieldset.field-choice { margin-bottom: 14px; }
+    .dt-form .field :is(input:not([type="radio"], [type="checkbox"]), select) { min-height: 44px; }
+    .dt-form .photo-button { min-height: 40px; padding: 0 14px; font-size: 15px; }
+    .dt-form .photo-button[hidden] { display: none; }
+    .dt-form .form-actions { position: sticky; z-index: 1; bottom: 0; display: flex; gap: 10px; margin: 18px -18px 0; padding: 12px 18px; background: var(--color-surface); border-top: 1px solid var(--color-border); }
+    .dt-form .form-actions > * { width: auto; min-height: 44px; flex: 1 1 0; margin: 0; }
+
     .dt-filling.dt-board-filling { display: grid; grid-template-columns: 1fr; padding: 24px; }
 
     /* ---------------------------------------------- empty and loading */
@@ -639,6 +657,7 @@
     .dt-people .dt-tools-end :is(.button, .button-secondary) { padding-inline: 14px; }
     .dt-columns { grid-template-columns: minmax(0, 1fr); }
     :is(.dt-assign, .dt-crew, .dt-events, .dt-roster) .dt-panel { display: none; }
+    .dt-board .dt-panel.dt-form { max-height: none; }
     .dt-roster .dt-panel [data-dt-close], .dt-roster .dt-table .posts-empty [data-add-post] { display: inline-flex; }
     :is(.dt-assign, .dt-crew, .dt-events, .dt-roster) .dt-panel.is-on { position: fixed; z-index: 40; top: calc(var(--topbar-h, 56px) + 8px); right: 8px; bottom: 8px; display: flex; width: 372px; max-height: none; box-shadow: 0 12px 40px rgba(0, 0, 0, .28); }
 }

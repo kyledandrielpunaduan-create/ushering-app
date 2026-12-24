@@ -1,5 +1,5 @@
 /*
- * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability, Replacements, Attendance, Schedule, Members, Events and Posts).
+ * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability, Replacements, Attendance, Schedule, Members, Events, Posts and the forms of events and members).
  *
  * The app itself is the same code as the Android app; build.py copies it here. This file only adds
  * what a wide screen needs, so the Android app never loads it:
@@ -13,7 +13,8 @@
  *  - Schedule as a table of all services, with who serves on each post,
  *  - Members as a table with the chosen member's page beside it,
  *  - Events as a table with the chosen event's page beside it,
- *  - Posts ("Roles" in the menu) as a table with every setting on the row and the posts to add beside it.
+ *  - Posts ("Roles" in the menu) as a table with every setting on the row and the posts to add beside it,
+ *  - the forms of an event and a member in the panel beside the list.
  */
 (function () {
     'use strict';
@@ -831,7 +832,7 @@
 
     document.addEventListener('contextmenu', (event) => {
         const tr = event.target.closest('.dt-board tbody tr[data-key], .dt-swaps li[data-key]');
-        if (!tr || !tr.querySelector('[data-dt-menu]') || event.target.closest('input[type="text"]')) return; /* a text field keeps the browser's own menu */
+        if (!tr || tr.closest('.is-form') || !tr.querySelector('[data-dt-menu]') || event.target.closest('input[type="text"]')) return; /* a text field keeps the browser's own menu */
         event.preventDefault();
         const box = tr.getBoundingClientRect();
         const byKey = !event.clientX && !event.clientY;
@@ -1708,13 +1709,66 @@
     });
     narrow.addEventListener('change', () => { if (onPlan()) drawPlan(); });
 
+    /* ----------------------------------------------- forms in the panel */
+
+    /*
+     * New event, Edit event, Add member and Edit member: the app's own form lies in the panel beside the list. Its checks,
+     * kept drafts and "leave without saving?" stay the app's. Until it is closed, the rows only open other pages.
+     */
+    const formKind = (path) => (/^(events|members)\/(create|edit)$/.test(path) ? path.split('/')[1] : '');
+    const formAt = { hash: '', id: '' };
+
+    function formPanel(main, name) {
+        const panel = document.createElement('aside');
+        panel.className = 'card dt-panel dt-form is-on';
+        panel.setAttribute('aria-label', name);
+        panel.innerHTML = `<header><div class="dt-panel-top"></div><button type="button" class="button-icon button-ghost" data-dt-close aria-label="Cancel" title="Cancel (Esc)">${icon('x')}</button></header><div class="dt-panel-body"></div>`;
+        const menu = document.createElement('div');
+        moveMenu(menu);
+        panel.querySelector('[data-dt-close]').before(menu.firstElementChild || '');
+        panel.querySelector('.dt-panel-top').append(main.querySelector('.page-header'));
+        panel.querySelector('.dt-panel-body').append(...main.childNodes);
+        /* A computer has one way to choose a picture: from its files. */
+        const camera = panel.querySelector('.photo-button:has(input[capture])');
+        if (camera) {
+            camera.hidden = true;
+            panel.querySelector('.photo-button:not([hidden]) > span').textContent = 'Choose a picture';
+        }
+        return panel;
+    }
+
+    /** The first thing to correct, the field that was being filled in, or the first field. */
+    function focusForm(panel) {
+        const fields = 'input:not([type="hidden"], [type="file"]), select, textarea';
+        const wrong = panel.querySelector('[aria-invalid="true"]');
+        const el = wrong ? (wrong.matches(fields) ? wrong : wrong.querySelector(fields) || wrong)
+            : (formAt.hash === location.hash && panel.querySelector(`#${CSS.escape(formAt.id)}`)) || panel.querySelector(fields);
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        (el.closest('.field') || el).scrollIntoView({ block: 'nearest' });
+    }
+    document.addEventListener('focusin', ({ target }) => { if (target.id && target.closest('.dt-form form')) Object.assign(formAt, { hash: location.hash, id: target.id }); });
+
+    /** Esc and ×: the same as the Cancel button, so typed text is not lost without a question. */
+    function cancelForm() {
+        const cancel = document.querySelector('.dt-form [data-cancel]');
+        if (cancel) cancel.click();
+        return !!cancel;
+    }
+
+    /* A form opens and closes without moving the list. */
+    document.addEventListener('click', ({ target }) => {
+        const list = target.closest('.dt-crew') ? crew : (target.closest('.dt-events') ? dates : null);
+        if (list && target.closest('a, [data-cancel], [type="submit"]')) list.y = window.scrollY;
+    }, true);
+
     /* --------------------------------------------------------- Members */
 
     /*
      * One table for members/index and members/view: on members/view the app's own page of the member (contact, numbers,
      * history, ⋮ actions) lies in the panel beside it.
      */
-    const crew = { rows: [], chosen: 0, q: '', show: 'Active', gender: '', sort: 'name', down: false, page: 0, ticked: new Set(), last: 0, at: null, go: '', y: null, link: '', tops: { id: 0, y: 0 } };
+    const crew = { rows: [], chosen: 0, form: '', q: '', show: 'Active', gender: '', sort: 'name', down: false, page: 0, ticked: new Set(), last: 0, at: null, go: '', y: null, link: '', tops: { id: 0, y: 0 } };
     const CREW_PAGE = 20;
     const CREW_COLUMNS = [['name', 'Member'], ['phone', 'Phone'], ['times', 'Served'], ['served', 'Last served'], ['coming', 'Next post']];
     const onCrew = () => !!document.querySelector('.dt-crew');
@@ -1823,18 +1877,22 @@
 
     function drawMembers(path, again) {
         const main = document.getElementById('main-content');
-        if (!main || notHereYet(main)) return;
+        const form = formKind(path);
+        if (!main || (!form && notHereYet(main))) return;
         const viewing = path === 'members/view';
-        if (viewing && !main.querySelector('.profile-head')) return;
+        if ((viewing && !main.querySelector('.profile-head')) || (form && !main.querySelector('form[data-guard]'))) return;
         main.classList.add('dt-page');
         const rows = readCrew();
         if (!rows.length) return; /* the app says how to add the first members */
-        const chosen = viewing ? Number(App.currentRoute().query.id) || 0 : 0;
+        const chosen = viewing || form === 'edit' ? Number(App.currentRoute().query.id) || 0 : 0;
         if (!again) Object.assign(crew, { q: '', show: 'Active', gender: '', sort: 'name', down: false, page: 0, ticked: new Set(), last: 0, at: null, go: '', y: null });
         const moved = chosen !== crew.chosen || !again;
-        Object.assign(crew, { rows, chosen });
+        /* After a form, the keyboard is back where it came from. */
+        if (crew.form && !form) crew.at = chosen ? { key: 'm' + chosen } : { create: true };
+        Object.assign(crew, { rows, chosen, form });
+        if (form) crew.ticked.clear();
         crew.ticked.forEach((id) => { if (!crewRow(id)) crew.ticked.delete(id); });
-        if (!viewing && (!again || (crew.link !== location.hash && location.hash.includes('?')))) {
+        if (!viewing && !form && (!again || (crew.link !== location.hash && location.hash.includes('?')))) {
             /* A link can bring its own search or filter: the app has read it. */
             const chip = main.querySelector('[data-filter-chip][aria-pressed="true"]');
             if (chip) crew.show = chip.dataset.filterChip.replace('status=', '');
@@ -1847,17 +1905,17 @@
             crew.page = Math.floor(shownCrew().findIndex((x) => x.id === chosen) / CREW_PAGE);
         }
 
-        if (viewing) {
+        if (viewing || form) {
             /* One page now: the title and the way back are those of the list. */
             const up = document.querySelector('.topbar-up');
             if (up) up.remove();
             document.querySelector('.topbar-title').textContent = 'Members';
         } else main.querySelectorAll('.members-tools, .members-count, .member-list, .page-primary').forEach((el) => el.remove());
-        const panel = crewPanel(main);
-        if (!viewing) document.querySelectorAll('.topbar-more, #overflow-menu').forEach((el) => el.remove());
+        const panel = form ? formPanel(main, form === 'edit' ? 'Edit member' : 'Add member') : crewPanel(main);
+        if (!viewing && !form) document.querySelectorAll('.topbar-more, #overflow-menu').forEach((el) => el.remove());
 
         const wrap = document.createElement('div');
-        wrap.className = 'dt-board dt-crew';
+        wrap.className = `dt-board dt-crew${form ? ' is-form' : ''}`;
         const chip = (key, label) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`;
         const active = rows.filter((x) => x.status === 'Active').length;
         wrap.innerHTML = `
@@ -1878,10 +1936,11 @@
         else main.append(wrap);
         drawCrew();
         const body = panel.querySelector('.dt-panel-body');
-        if (body && crew.tops.id === chosen) body.scrollTop = crew.tops.y;
+        if (body && !form && crew.tops.id === chosen) body.scrollTop = crew.tops.y;
         if (crew.y !== null) window.scrollTo(0, crew.y);
         crew.y = null;
-        if (crew.go === 'panel' && chosen) panel.querySelector('.dt-panel-body :is(a, button)').focus({ preventScroll: true });
+        if (form) focusForm(panel);
+        else if (crew.go === 'panel' && chosen) panel.querySelector('.dt-panel-body :is(a, button)').focus({ preventScroll: true });
         else focusCrew(crew.at);
         crew.go = '';
     }
@@ -1893,7 +1952,7 @@
     });
     function focusCrew(at) {
         if (!at) return;
-        const el = document.querySelector(at.search ? '.dt-crew .dt-search input' : `.dt-crew tr[data-key="${at.key}"] ${at.tick ? '[data-dt-tick]' : '[data-dt-main]'}`);
+        const el = document.querySelector(at.create ? '.dt-crew .dt-tools-end .button' : at.search ? '.dt-crew .dt-search input' : `.dt-crew tr[data-key="${at.key}"] ${at.tick ? '[data-dt-tick]' : '[data-dt-main]'}`);
         if (!el) return;
         el.focus({ preventScroll: true });
         if (at.search) el.setSelectionRange(el.value.length, el.value.length);
@@ -1910,6 +1969,7 @@
     /** Esc: the selection first, then the panel. */
     function stopCrew(target) {
         if (target.closest('.dt-search') && crew.q) return false; /* clears the search, as in any search field */
+        if (crew.form) return cancelForm();
         if (crew.ticked.size) { crew.ticked.clear(); drawCrew(); focusCrew(crew.at); return true; }
         if (!crew.chosen) return false;
         crew.at = { key: 'm' + crew.chosen };
@@ -2024,7 +2084,7 @@
      * One table for events/index and events/view, as on Members: on events/view the app's own page of the event
      * (when and where, next step, steps, posts and ushers, ⋮ actions) lies in the panel beside it.
      */
-    const dates = { rows: [], chosen: 0, q: '', show: 'upcoming', type: '', sort: 'date', down: false, page: 0, ticked: new Set(), last: 0, at: null, go: '', y: null, link: '', tops: { id: 0, y: 0 } };
+    const dates = { rows: [], chosen: 0, form: '', q: '', show: 'upcoming', type: '', sort: 'date', down: false, page: 0, ticked: new Set(), last: 0, at: null, go: '', y: null, link: '', tops: { id: 0, y: 0 } };
     const DATES_PAGE = 15;
     const DATES_COLUMNS = [['date', 'Date'], ['event', 'Event'], ['filled', 'Ushers'], ['state', 'Status']];
     const DATES_SHOW = {
@@ -2105,7 +2165,7 @@
         dates.page = Math.min(dates.page, pages - 1);
         const rows = datesPage();
         /* Only a service that can be closed out can be selected. */
-        const ticks = rows.some((x) => x.canClose);
+        const ticks = !dates.form && rows.some((x) => x.canClose);
         table.tHead.innerHTML = `<tr>${ticks ? '<th scope="col" class="dt-tick"><label><input type="checkbox" data-dt-tick-all><span class="sr-only">Select every service on this page that can be closed out</span></label></th>' : ''}${sortHead(DATES_COLUMNS, dates.sort, dates.down)}<th scope="col"><span class="sr-only">Actions</span></th></tr>`;
         const plain = !dates.q && !dates.type;
         const none = { upcoming: 'No upcoming events. Create the next service to plan it.', close: 'Every past service is closed out.', past: 'No past events yet.' }[dates.show];
@@ -2169,22 +2229,26 @@
 
     function drawEvents(path, again) {
         const main = document.getElementById('main-content');
-        if (!main || notHereYet(main)) return;
+        const form = formKind(path);
+        if (!main || (!form && notHereYet(main))) return;
         const viewing = path === 'events/view';
-        if (viewing && !main.querySelector('.event-header')) return;
+        if ((viewing && !main.querySelector('.event-header')) || (form && !main.querySelector('form[data-guard]'))) return;
         main.classList.add('dt-page');
         const rows = readDates();
         if (!rows.length) return; /* the app says how to create the first event */
-        const chosen = viewing ? Number(App.currentRoute().query.id) || 0 : 0;
+        const chosen = viewing || form === 'edit' ? Number(App.currentRoute().query.id) || 0 : 0;
         const coming = rows.filter(DATES_SHOW.upcoming[1]).length;
         if (!again) {
             Object.assign(dates, { q: '', type: '', ticked: new Set(), last: 0, at: null, go: '', y: null });
             showDates(coming ? 'upcoming' : 'all');
         }
         const moved = chosen !== dates.chosen || !again;
-        Object.assign(dates, { rows, chosen });
+        /* After a form, the keyboard is back where it came from. */
+        if (dates.form && !form) dates.at = chosen ? { key: 'e' + chosen } : { create: true };
+        Object.assign(dates, { rows, chosen, form });
+        if (form) dates.ticked.clear();
         dates.ticked.forEach((id) => { if (!(dateRow(id) || {}).canClose) dates.ticked.delete(id); });
-        if (!viewing && (!again || (dates.link !== location.hash && location.hash.includes('?')))) {
+        if (!viewing && !form && (!again || (dates.link !== location.hash && location.hash.includes('?')))) {
             /* A link can bring its own filter: the app has read it. */
             const chip = main.querySelector('[data-filter-chip][aria-pressed="true"]');
             const key = chip && chip.dataset.filterChip.replace('when=', '');
@@ -2199,16 +2263,16 @@
             dates.page = Math.floor(shownDates().indexOf(x) / DATES_PAGE);
         }
 
-        if (viewing) {
+        if (viewing || form) {
             /* One page now: the title and the way back are those of the list. */
             const up = document.querySelector('.topbar-up');
             if (up) up.remove();
             document.querySelector('.topbar-title').textContent = 'Events';
         } else main.querySelectorAll('.event-chips, .event-groups, .page-primary').forEach((el) => el.remove());
-        const panel = datePanel(main);
+        const panel = form ? formPanel(main, form === 'edit' ? 'Edit event' : 'New event') : datePanel(main);
 
         const wrap = document.createElement('div');
-        wrap.className = 'dt-board dt-events';
+        wrap.className = `dt-board dt-events${form ? ' is-form' : ''}`;
         const types = Array.from(new Set(rows.map((x) => x.type))).sort();
         wrap.innerHTML = `
     <div class="dt-tools"><strong class="dt-swap-title">${coming} upcoming ${coming === 1 ? 'event' : 'events'}</strong><div class="dt-tools-end">
@@ -2228,10 +2292,11 @@
         else main.append(wrap);
         drawDates();
         const body = panel.querySelector('.dt-panel-body');
-        if (body && dates.tops.id === chosen) body.scrollTop = dates.tops.y;
+        if (body && !form && dates.tops.id === chosen) body.scrollTop = dates.tops.y;
         if (dates.y !== null) window.scrollTo(0, dates.y);
         dates.y = null;
-        if (dates.go === 'panel' && chosen) panel.querySelector('.dt-panel-body :is(a, button)').focus({ preventScroll: true });
+        if (form) focusForm(panel);
+        else if (dates.go === 'panel' && chosen) panel.querySelector('.dt-panel-body :is(a, button)').focus({ preventScroll: true });
         else focusDates(dates.at);
         dates.go = '';
     }
@@ -2243,7 +2308,7 @@
     });
     function focusDates(at) {
         if (!at) return;
-        const el = document.querySelector(at.search ? '.dt-events .dt-search input' : `.dt-events tr[data-key="${at.key}"] ${at.tick ? '[data-dt-tick]' : '[data-dt-main]'}`);
+        const el = document.querySelector(at.create ? '.dt-events .dt-tools-end .button' : at.search ? '.dt-events .dt-search input' : `.dt-events tr[data-key="${at.key}"] ${at.tick ? '[data-dt-tick]' : '[data-dt-main]'}`);
         if (!el) return;
         el.focus({ preventScroll: true });
         if (at.search) el.setSelectionRange(el.value.length, el.value.length);
@@ -2261,6 +2326,7 @@
     /** Esc: the selection first, then the panel. */
     function stopDates(target) {
         if (target.closest('.dt-search') && dates.q) return false; /* clears the search, as in any search field */
+        if (dates.form) return cancelForm();
         if (dates.ticked.size) { dates.ticked.clear(); drawDates(); focusDates(dates.at); return true; }
         if (!dates.chosen) return false;
         dates.at = { key: 'e' + dates.chosen };
@@ -2581,8 +2647,8 @@
         }
         if (path === 'proxies/index' && wide.matches && !onSwaps()) drawReplacements(lastPath === path);
         if (path === 'schedule/index' && wide.matches && !onPlan()) drawSchedule(lastPath === path);
-        if (['members/index', 'members/view'].includes(path) && wide.matches && !onCrew()) drawMembers(path, lastPath.startsWith('members/'));
-        if (['events/index', 'events/view'].includes(path) && wide.matches && !onDates()) drawEvents(path, lastPath.startsWith('events/'));
+        if ((['members/index', 'members/view'].includes(path) || (formKind(path) && path.startsWith('members/'))) && wide.matches && !onCrew()) drawMembers(path, lastPath.startsWith('members/'));
+        if ((['events/index', 'events/view'].includes(path) || (formKind(path) && path.startsWith('events/'))) && wide.matches && !onDates()) drawEvents(path, lastPath.startsWith('events/'));
         if (path === 'event_roles/index' && wide.matches) {
             if (onSlots()) redrawSlots();
             else drawSlotsPage(lastPath === path);
