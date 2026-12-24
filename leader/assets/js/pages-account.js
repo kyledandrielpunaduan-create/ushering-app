@@ -738,7 +738,7 @@
 
     const THEME_CHOICES = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']];
     const THEME_NOTES = {
-        system: "Follows your phone's dark mode setting.",
+        system: "Follows this computer's dark mode setting.",
         light: 'Always light.',
         dark: 'Always dark. Easier on the eyes in a dim hall.',
     };
@@ -751,7 +751,7 @@
                 if (version) return version;
             } catch (_) { /* fall through */ }
         }
-        return '1.3';
+        return '1.15';
     }
 
     function lockMeta(available) {

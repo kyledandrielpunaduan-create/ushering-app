@@ -3535,6 +3535,57 @@
         return true;
     }
 
+    /* ------------------------------------------------------ My account */
+
+    /*
+     * The app's own form, with both parts open: it checks and saves as before. What only a phone has (the screen lock,
+     * reminders, reset codes by text) is left out; a forgotten password goes through the online account (setup/forgot).
+     */
+    const onAccount = () => !!document.querySelector('.dt-account');
+
+    function drawAccount() {
+        const main = document.getElementById('main-content');
+        const form = main && main.querySelector('.account-form');
+        const theme = main && main.querySelector('.setting-theme');
+        if (!form || !theme) return;
+        main.classList.add('dt-page');
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-account';
+        const { full_name: name, username } = DB.one('SELECT full_name, username FROM users WHERE id = :id', { id: Session.user.id });
+        main.querySelector('.page-desc').textContent = 'Your sign-in and settings on this computer.';
+        wrap.innerHTML = `
+    <section class="card dt-account-main" aria-labelledby="dt-account-name"><header><span class="avatar" aria-hidden="true">${esc(App.ChatTools.initials(name))}</span>
+        <div><h2 id="dt-account-name">${esc(name)}</h2><p>Username: ${esc(username)}</p></div></header>
+        <p class="dt-account-note">This sign-in is only for this computer. Your phone keeps its own username and password.</p></section>
+    <div class="dt-account-side"><section class="card" aria-labelledby="dt-look"><h2 id="dt-look">Settings</h2></section>
+        <section class="card" aria-labelledby="dt-lost"><h2 id="dt-lost">If you forget the password</h2><p>On the sign-in page, choose “Forgot username or password?” and sign in once with your online leader account. Then you can choose a new password. This needs the internet.</p></section>
+        <section class="card" aria-labelledby="dt-phone-only"><h2 id="dt-phone-only">Only in the phone app</h2><p>The screen lock and the service reminders are set in My account on your phone.</p></section></div>`;
+
+        const [details, password] = form.querySelectorAll('.online-fold');
+        [[details, 'Name and username'], [password, 'Change password']].forEach(([fold, title]) => {
+            const body = fold.querySelector('.online-fold-body');
+            fold.open = true;
+            fold.querySelector('summary').hidden = true;
+            const h = document.createElement('h3');
+            h.textContent = title;
+            body.prepend(h);
+        });
+        const phone = form.querySelector('#phone').closest('.field');
+        if (!phone.querySelector('[aria-invalid="true"], .field-error')) phone.hidden = true;
+        const notice = details.querySelector('.notice');
+        if (notice) notice.remove(); /* reset codes are text messages */
+        const save = form.querySelector('#account-save');
+        password.querySelector('.online-fold-body').append(save);
+        wrap.querySelector('.dt-account-main').append(form);
+        const list = document.createElement('ul');
+        list.className = 'settings-list';
+        const app = main.querySelector('[data-app-version]').closest('li');
+        list.append(theme, app);
+        wrap.querySelector('#dt-look').after(list);
+        main.querySelectorAll('.settings, .account-signin').forEach((el) => el.remove());
+        main.append(wrap);
+    }
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -3579,6 +3630,7 @@
         if (path === 'inbox/index' && wide.matches && !onAlerts()) drawAlertPage(lastPath === path);
         if ((REPORTS[path] || path === 'reports/index') && wide.matches && !onReports()) drawReport(path, lastPath.startsWith('reports/'));
         if (path === 'ask/index' && wide.matches && !onHelper()) drawHelper(lastPath === path);
+        if (path === 'account/index' && wide.matches && !onAccount()) drawAccount();
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */

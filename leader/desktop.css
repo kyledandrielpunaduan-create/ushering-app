@@ -795,6 +795,39 @@
     .dt-helper-side .ask-note { margin-top: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--color-border); font-size: 14px; }
     .dt-helper-side #ask-left { display: block; margin-top: 6px; color: var(--color-text); }
 
+    /* ----------------------------------------------------- My account */
+
+    .dt-page > .dt-account { display: grid; max-width: 1080px; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 20px; }
+    .dt-account .card { margin: 0; padding: 20px 24px; }
+    .dt-account .card > * { margin: 0; }
+    .dt-account-main > header { display: flex; align-items: center; gap: 14px; }
+    .dt-account-main > header h2 { margin: 0; font-size: 22px; line-height: 1.25; }
+    .dt-account-main > header p { margin: 0; color: var(--color-text-muted); }
+    .dt-account-main > header .avatar { flex: none; }
+    .dt-account-main > .dt-account-note { margin-top: 14px; color: var(--color-text-muted); }
+    .dt-account-main { padding-bottom: 4px !important; }
+    .dt-account-main > .account-form { margin-top: 20px; padding: 0; border: 0; }
+    .dt-account .online-fold { border-top: 1px solid var(--color-border); }
+    .dt-account .online-fold > summary { display: none; }
+    .dt-account .online-fold-body { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px 20px; padding: 18px 0 22px; }
+    .dt-account .online-fold-body > :is(h3, .account-save) { grid-column: 1 / -1; }
+    .dt-account .online-fold-body h3 { margin: 0; font-size: 17px; }
+    .dt-account .field[hidden] { display: none; }
+    .dt-account .account-save { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px 20px; margin: 4px 0 0; padding: 20px 0 0; border-top: 1px solid var(--color-border); }
+    .dt-account .account-save .field { margin: 0; }
+    .dt-account .account-save .form-actions { display: flex; justify-content: flex-end; margin: 28px 0 0; padding: 0; background: none; border: 0; }
+    .dt-account .account-save .button { width: auto; padding-inline: 28px; }
+    .dt-account-side { display: grid; gap: 20px; }
+    .dt-account-side h2 { font-size: 17px; }
+    .dt-account-side .card > p { margin-top: 6px; color: var(--color-text-muted); font-size: 15px; }
+    .dt-account .settings-list { padding: 0; list-style: none; }
+    .dt-account .settings-list li { margin: 0; }
+    .dt-account .settings-list li:last-child .list-row { padding-bottom: 0; }
+    .dt-account .settings-list .list-row { padding: 12px 0; }
+    .dt-account .settings-list li + li { margin-top: 14px; border-top: 1px solid var(--color-border); }
+    .dt-account .theme-choice { margin: 0; }
+    .dt-account .theme-choice button { min-height: 44px; }
+
     .dt-filling.dt-board-filling { display: grid; grid-template-columns: 1fr; padding: 24px; }
 
     /* ---------------------------------------------- empty and loading */
@@ -838,6 +871,7 @@
     .dt-alert-columns { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
     .dt-report-columns { grid-template-columns: 290px minmax(0, 1fr); gap: 16px; }
     .dt-page > .dt-helper { grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
+    .dt-page > .dt-account { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
     .dt-report-tabs a { padding-inline: 12px; }
     .dt-report .report-event > .dt-tools-end { grid-column: 1; grid-row: auto; justify-self: start; margin: 14px 0 0; }
     .dt-plan th.dt-date { width: 184px; }
