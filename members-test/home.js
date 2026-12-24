@@ -1,0 +1,235 @@
+/*
+ * web-1.22: the members' Home on a phone, drawn like the Android app (online-home.js, 1.37): one dark
+ * card with the next duty and its answer, what else needs the member, the line-up in words, four tabs
+ * and a menu behind the initials. On a computer (1024 px or wider) the layout of web-1.18 stays.
+ *
+ * Display only: app.js loads what Home always loaded and passes it on; the buttons are the ones that
+ * reply.js and app.js always had.
+ *
+ *   HomeView.create({ T, esc, core: BoardCore, today: () => iso, me: () => { memberId, name } })
+ */
+(function () {
+    'use strict';
+
+    const PATHS = {
+        home: '<path d="m3 11 9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+        calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+        check: '<path d="M20 6 9 17l-5-5"/>',
+        message: '<path d="M6 4h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 2-2Z"/>',
+        x: '<path d="M18 6 6 18M6 6l12 12"/>',
+        clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        question: '<path d="M9 9a3 3 0 1 1 4.2 2.7c-.8.4-1.2 1-1.2 1.8"/><path d="M12 17v.1"/>',
+        chevron: '<path d="m9 18 6-6-6-6"/>',
+        alert: '<path d="M10.3 4.2 2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/>',
+        megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z"/><path d="M15 8.5a4 4 0 0 1 0 7"/><path d="M18 6a7.5 7.5 0 0 1 0 12"/>',
+        members: '<path d="M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm-11 9c0-3 3-5 7-5s7 2 7 5"/>',
+    };
+    const icon = (name) => `<svg class="uh-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
+    const UPDATED = 'usher-web-updated';
+
+    function create(o) {
+        const { T, esc, core: B } = o;
+        const day = (iso) => B.dateText({ T, today: o.today() }, iso);
+        const myId = () => Number(o.me().memberId);
+        const first = (name) => B.niceName(name).split(/\s+/)[0] || '';
+
+        /* ------------------------------------------------------------- tabs */
+
+        /** counts = { answer, messages } */
+        function tabs(current, counts) {
+            const list = [
+                ['home', '#', 'home', 'Home'],
+                ['schedule', '#schedule', 'calendar', 'Schedule'],
+                ['answer', '#availability', 'check', T('Answer', 'Sagot')],
+                ['messages', '#chats', 'message', T('Messages', 'Mensahe')],
+            ];
+            return list.map(([key, href, mark, label]) => {
+                const n = counts[key] || 0;
+                const said = !n ? label : (key === 'answer' ? T(`${label}, ${n} to answer`, `${label}, ${n} ang sasagutin`) : T(`${label}, ${n} unread`, `${label}, ${n} hindi pa nabasa`));
+                return `<a class="uh-tab" href="${href}" data-tab="${key}"${key === current ? ' aria-current="page"' : ''} aria-label="${esc(said)}"><span class="uh-tab-icon">${icon(mark)}</span><span>${esc(label)}</span>${n ? `<span class="uh-badge">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
+            }).join('');
+        }
+
+        /* ------------------------------------------------------ small parts */
+
+        const pill = (tone, text) => `<span class="uh-pill" data-tone="${tone}">${icon({ ok: 'check', no: 'x', wait: 'clock' }[tone])}<span>${text}</span></span>`;
+        const head = (title, aside) => `<div class="uh-head"><h2>${title}</h2>${aside ? `<span class="uh-aside">${aside}</span>` : ''}</div>`;
+        const section = (title, list) => (list.length ? `<section>${head(title, list.length)}<div class="uh-card">${list.join('')}</div></section>` : '');
+
+        /** A line that opens to the card with its buttons; open already when it has a result to show or was linked to. */
+        function line(mark, title, meta, html, open) {
+            return `<details class="uh-line"${open || html.includes('card-note') ? ' open' : ''}><summary class="uh-row"><span class="uh-row-icon">${icon(mark)}</span>
+                <span class="uh-row-text"><strong>${title}</strong><span>${meta}</span></span>${icon('chevron')}</summary><div class="uh-line-body">${html}</div></details>`;
+        }
+
+        /** Any card inside a closed line is opened before it is shown. */
+        function reveal(el) {
+            for (let d = el && el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+            return el;
+        }
+
+        /** How a duty stands, in words: { tone, text, none }. none = still to be answered. The same words as on Android. */
+        function standing(d, reply, answer, request, cancelled) {
+            if (cancelled) return { tone: 'no', text: T('Cancelled', 'Kanselado') };
+            if (d.status === 'Served') return { tone: 'ok', text: T('Served', 'Nakapag-serve') };
+            if (d.status === 'Did Not Serve') return { tone: 'no', text: T('Did not serve', 'Hindi nakapag-serve') };
+            if (d.status === 'Replaced') return { tone: 'ok', text: T('Replaced', 'May pumalit na') };
+            if (request && (request.status === 'accepted' || request.status === 'done')) return { tone: 'ok', text: T('Someone takes your place', 'May papalit na sa iyo') };
+            if (request && (request.status === 'open' || request.status === 'named')) return { tone: 'wait', text: T('Looking for a replacement', 'Naghahanap ng kapalit') };
+            const st = window.ReplyCore ? window.ReplyCore.dutyState(reply, answer) : { s: '' };
+            if (st.s === 'yes') return { tone: 'ok', text: T('You accepted', 'Tinanggap mo') };
+            if (st.s === 'no') return { tone: 'no', text: T('You can’t serve', 'Hindi mo kaya') };
+            return d.date > o.today() ? { tone: 'wait', text: T('You have not answered', 'Wala ka pang sagot'), none: true } : { tone: 'wait', text: T('Your duty is today', 'Ngayon ang duty mo') };
+        }
+
+        /* --------------------------------------------------------- the card */
+
+        function daysLeft(iso) {
+            const [a, b] = [o.today(), iso].map((x) => { const [y, m, d] = x.split('-').map(Number); return Date.UTC(y, m - 1, d); });
+            const n = Math.round((b - a) / 86400000);
+            return n > 1 ? T(`${n} days left`, `${n} araw pa`) : '';
+        }
+
+        /** ok, no or wait: the person's own word on a board ('' = no board). A leader's mark is not their own word. */
+        function said(board, memberId) {
+            if (!board || !board.people) return '';
+            const v = board.people['m' + Number(memberId)];
+            const s = B.answerOf(v);
+            if (s === 'Unavailable') return 'no';
+            return s === 'Available' && v.by === 'member' ? 'ok' : 'wait';
+        }
+
+        /** The people on the same post, each with their own word from the live board. */
+        function mates(ev, board, role) {
+            const people = ev && Array.isArray(ev.roster) ? ev.roster.filter((r) => String(r.role || '') === String(role || '') && Number(r.memberId) !== myId()) : [];
+            if (!people.length) return `<span class="uh-mate">${T('Just you on this post', 'Ikaw lang sa post na ito')}</span>`;
+            return people.map((r) => {
+                const word = said(board, r.memberId);
+                return `<span class="uh-mate">${esc(B.niceName(r.name))}${word ? ` <small>· ${{ ok: T('accepted', 'tinanggap na'), no: T('can’t serve', 'hindi puwede'), wait: T('no answer yet', 'wala pang sagot') }[word]}</small>` : ''}</span>`;
+            }).join('');
+        }
+
+        /** The next duty. v = { d, ev, board, st, box: html with the buttons, sent: true|false|null }. */
+        function hero(v) {
+            const { d, st } = v;
+            return `<section class="uh-hero" id="uh-next" data-event="${esc(d.eventId)}" data-role="${esc(d.role)}" data-tone="${st.tone}" aria-labelledby="uh-when">
+                <div>${pill(st.tone, st.text)}</div>
+                <h2 class="uh-when" id="uh-when">${esc(day(d.date))}<br>${[B.timeText(d.start), d.venue].filter(Boolean).map(esc).join(' · ')}</h2>
+                <p class="uh-sub">${[d.eventType, daysLeft(d.date)].filter(Boolean).map(esc).join(' · ')}</p>
+                <dl class="uh-job"><dt>${T('Your post', 'Duty mo')}</dt><dd>${esc(d.role)}</dd>
+                    <dt>${T('With', 'Kasama mo')}</dt><dd data-uh-mates>${mates(v.ev, v.board, d.role)}</dd></dl>
+                ${v.sent === null || v.sent === undefined ? '' : `<p class="uh-note">${v.sent ? T('Sent to your Director.', 'Naipadala na sa Director.') : T('Not sent yet. It goes out when you are online.', 'Hindi pa naipapadala. Ipapadala ito kapag may internet ka na.')}</p>`}
+                ${v.box}
+            </section>`;
+        }
+
+        const noDuty = () => `<section class="uh-card uh-state" id="uh-next"><span class="uh-row-icon">${icon('calendar')}</span>
+            <h2>${T('You have no upcoming duties', 'Wala ka pang duty')}</h2>
+            <p>${T('You’ll be told here when your leader assigns you.', 'Lalabas dito kapag na-assign ka ng leader mo.')}</p>
+            <a class="button button-block" href="#availability">${T('Say when you can serve', 'Sabihin kung kailan ka puwede')}</a></section>`;
+
+        const failed = (text) => `<section class="uh-card uh-state" role="alert"><span class="uh-row-icon">${icon('alert')}</span>
+            <h2>${T('The schedule could not be loaded', 'Hindi ma-load ang schedule')}</h2><p>${esc(text)}</p>
+            <button type="button" class="button button-block" data-act="refresh">${T('Try again', 'Subukan ulit')}</button></section>`;
+
+        /* ------------------------------------------------------ last update */
+
+        /** "9:05 AM" today, else "Wed, Dec 23, 9:05 AM". */
+        function clock(at) {
+            const d = new Date(at);
+            const p = (n) => String(n).padStart(2, '0');
+            const iso = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+            const time = B.timeText(`${p(d.getHours())}:${p(d.getMinutes())}`);
+            return iso === o.today() ? time : `${day(iso)}, ${time}`;
+        }
+
+        /** Remembers when Home last came from the server, and says it. */
+        function updated(fromCache) {
+            let at = 0;
+            try {
+                if (!fromCache) localStorage.setItem(UPDATED, String(Date.now()));
+                at = Number(localStorage.getItem(UPDATED)) || 0;
+            } catch (_) { /* private mode */ }
+            const text = at ? `${T('Last updated:', 'Huling update:')} ${esc(clock(at))}` : '';
+            if (!fromCache) return text ? `<p class="uh-updated">${text}</p>` : '';
+            return `<div class="uh-card uh-offline" role="status"><span class="uh-row-icon">${icon('alert')}</span><p><strong>${T('You are offline', 'Offline ka ngayon')}</strong>
+                <span>${T('This is the schedule from the last time you were online.', 'Ito ang schedule noong huli kang naka-internet.')}${text ? ` ${text}.` : ''}</span></p></div>`;
+        }
+
+        /* --------------------------------------------- announcement, line-up */
+
+        /** The newest (or pinned) announcement of the last 14 days, as one row. */
+        function newsRow(list) {
+            const n = B.sortNews(list || []).find((x) => x.pinned || Date.now() - B.ms(x.at) < 14 * 86400000);
+            if (!n) return '';
+            return `<section class="uh-card" aria-label="${T('Announcement', 'Anunsyo')}"><a class="uh-row" href="#news"><span class="uh-row-icon">${icon('megaphone')}</span>
+                <span class="uh-row-text"><strong>${esc(n.title)}</strong><span class="uh-clip">${esc(String(n.body || '').trim() || T('Announcement', 'Anunsyo'))}</span></span>${icon('chevron')}</a></section>`;
+        }
+
+        /** The whole line-up of the next service, each person with their own word; who can serve folds away. */
+        function lineup(c, ev, board) {
+            const title = head(T('Full line-up', 'Buong line-up'), ev ? esc(day(ev.date)) : '');
+            if (!ev) return `<section data-uh-board>${title}<div class="uh-card uh-pad"><p>${T('No coming service yet.', 'Wala pang darating na service.')}</p></div></section>`;
+            return `<section data-uh-board data-event="${esc(ev.id)}">${title}<div class="uh-card uh-pad">
+                <p class="uh-aside">${[ev.type, B.timeText(ev.start), ev.venue].filter(Boolean).map(esc).join(' · ')}</p>
+                ${people(c, ev, board)}</div></section>`;
+        }
+
+        function people(c, ev, board) {
+            const words = { ok: T('Accepted', 'Tinanggap'), no: T('Can’t serve', 'Hindi puwede'), wait: T('No answer yet', 'Wala pang sagot') };
+            const person = (r) => {
+                const me = Number(r.memberId) === Number(c.me);
+                const tone = said(board, r.memberId);
+                const src = B.safeFace(c.face(Number(r.memberId)));
+                const face = src ? `<img class="uh-face" src="${esc(src)}" alt="">` : `<span class="uh-face" aria-hidden="true">${esc(B.initials(r.name))}</span>`;
+                return `<li class="uh-person${me ? ' is-me' : ''}"${tone ? ` data-tone="${tone}"` : ''}>${face}<span class="uh-name">${me ? T('You', 'Ikaw') : esc(B.niceName(r.name))}</span>${tone
+                    ? `<span class="uh-word">${words[tone]}</span><span class="uh-mark">${icon({ ok: 'check', no: 'x', wait: 'question' }[tone])}</span>` : ''}</li>`;
+            };
+            const posts = B.posts(ev).list.map((p) => {
+                const open = p.need - p.people.length;
+                return `<li class="uh-post"><h3>${esc(p.role || 'Post')}</h3><ul>${p.people.map(person).join('')}${open > 0
+                    ? `<li class="uh-person is-open"><span class="uh-face">${icon('plus')}</span><span class="uh-name">${T(`${open} open`, `${open} bakante`)}</span></li>` : ''}</ul></li>`;
+            }).join('');
+            const g = B.groups(board, c.me);
+            const names = (label, list) => (list.length ? `<h3>${label} (${list.length})</h3><p>${list.map((p) => (p.me ? `<strong>${T('You', 'Ikaw')}</strong>` : esc(p.name))).join(', ')}</p>` : '');
+            return `${posts ? `<ul class="uh-lineup">${posts}</ul>` : `<p>${T('No one is assigned yet.', 'Wala pang naka-assign.')}</p>`}
+                ${g.yes.length + g.no.length + g.none.length ? `<details class="uh-who"><summary><span>${T(`Can serve: ${g.yes.length} · can’t: ${g.no.length} · no answer: ${g.none.length}`, `Puwede: ${g.yes.length} · hindi: ${g.no.length} · wala pang sagot: ${g.none.length}`)}</span>${icon('chevron')}</summary>
+                    ${names(T('Can serve', 'Puwede'), g.yes)}${names(T('Can’t serve', 'Hindi puwede'), g.no)}${names(T('No answer yet', 'Wala pang sagot'), g.none)}</details>` : ''}`;
+        }
+
+        /** Draws the line-up and the word of the partners again from what the open page heard. view(eventId) → { ev, board }. */
+        function redraw(root, html, view) {
+            const old = root.querySelector('[data-uh-board]');
+            if (old) {
+                const box = document.createElement('template');
+                box.innerHTML = html;
+                const next = box.content.firstElementChild;
+                const was = old.querySelector('.uh-who');
+                const now = next.querySelector('.uh-who');
+                if (was && now) now.open = was.open;
+                if (old.outerHTML !== next.outerHTML) old.replaceWith(next);
+            }
+            const card = root.querySelector('.uh-hero');
+            const el = card && card.querySelector('[data-uh-mates]');
+            const v = el && view(Number(card.getAttribute('data-event')));
+            if (!v || !v.ev) return;
+            const fresh = document.createElement('dd');
+            fresh.innerHTML = mates(v.ev, v.board, card.getAttribute('data-role'));
+            if (el.innerHTML !== fresh.innerHTML) el.innerHTML = fresh.innerHTML;
+        }
+
+        /* ---------------------------------------------------------- loading */
+
+        function skeleton() {
+            const bar = (w, h) => `<span class="uh-bone" style="width:${w}%;height:${h}px"></span>`;
+            return `<div class="uh-home" data-uh-loading><p class="uh-updated" role="status">${T('Getting your schedule…', 'Kinukuha ang schedule mo…')}</p>
+                <div class="uh-card uh-bones" aria-hidden="true">${bar(45, 26)}${bar(80, 30)}${bar(60, 30)}${bar(100, 52)}</div>
+                <div class="uh-card uh-bones" aria-hidden="true">${bar(70, 20)}${bar(90, 16)}</div></div>`;
+        }
+
+        return { tabs, day, first, line, section, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, redraw, skeleton };
+    }
+
+    window.HomeView = { create };
+}());
