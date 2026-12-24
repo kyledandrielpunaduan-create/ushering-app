@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- A try-out of web-1.25 on real data, beside the live app. Delete this folder once it is live. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ushering Ministry (test)</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Your ushering duties and notifications.">
+<meta name="theme-color" content="#262224">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ushering">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" type="image/png" sizes="192x192" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="preload" href="../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../app.css">
+<link rel="stylesheet" href="../board.css">
+<link rel="stylesheet" href="../desktop.css" media="(min-width: 1024px)">
+<link rel="stylesheet" href="home.css" media="not all and (min-width: 1024px)">
+</head>
+<body>
+<div class="app">
+  <header class="band">
+    <img class="band-heart" src="../logo-heart.png" width="96" height="79" alt="">
+    <p class="band-brand">Ushering Ministry</p>
+    <nav class="wide-only rail" id="rail"></nav>
+  </header>
+  <main id="main" class="main" aria-live="polite">
+    <p class="loading">Loading…</p>
+  </main>
+  <nav class="uh-tabs" id="tabs" aria-label="Menu" hidden></nav>
+</div>
+<noscript><p class="main">Please turn on JavaScript to see your duties.</p></noscript>
+<script src="../vendor/firebase-app-compat.js"></script>
+<script src="../vendor/firebase-auth-compat.js"></script>
+<script src="../vendor/firebase-firestore-compat.js"></script>
+<script src="../vendor/firebase-messaging-compat.js"></script>
+<script src="../config.js"></script>
+<script src="board.js"></script>
+<script src="../reply.js"></script>
+<script src="ask.js"></script>
+<script src="home.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
