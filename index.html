@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="board.css">
 <link rel="stylesheet" href="desktop.css" media="(min-width: 1024px)">
+<link rel="stylesheet" href="home.css" media="not all and (min-width: 1024px)">
 </head>
 <body>
 <div class="app">
@@ -29,6 +30,7 @@
   <main id="main" class="main" aria-live="polite">
     <p class="loading">Loading…</p>
   </main>
+  <nav class="uh-tabs" id="tabs" aria-label="Menu" hidden></nav>
 </div>
 <noscript><p class="main">Please turn on JavaScript to see your duties.</p></noscript>
 <script src="vendor/firebase-app-compat.js"></script>
@@ -39,6 +41,7 @@
 <script src="board.js"></script>
 <script src="reply.js"></script>
 <script src="ask.js"></script>
+<script src="home.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

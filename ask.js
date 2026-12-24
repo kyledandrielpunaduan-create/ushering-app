@@ -116,14 +116,14 @@
             'Open the menu, then Online & notifications. Make an invite code for the member there and send it to them. They type the code when they open the app.',
             'Buksan ang menu, tapos Online & notifications. Gumawa doon ng invite code para sa member at ipadala sa kanya. Ita-type niya ang code pagbukas ng app.'],
         [true, [HOW, words('announcement announcements anunsyo announce')], [words('mag post magpost gumawa make create send maglagay ako i')],
-            'Open the menu, then Announcements. Write the title and message, then tap “Post and notify members”. You can also pin it to the top.',
-            'Buksan ang menu, tapos Announcements. Isulat ang title at message, tapos pindutin ang “Post and notify members”. Puwede rin itong i-pin sa itaas.'],
+            'Open the menu, then Announcements, and tap “New announcement”. Write the title and message, then tap “Post and notify members”. You can also pin it to the top; to pin or delete a posted one, tap ⋮ beside it.',
+            'Buksan ang menu, tapos Announcements, at pindutin ang “New announcement”. Isulat ang title at message, tapos pindutin ang “Post and notify members”. Puwede rin itong i-pin sa itaas; para i-pin o burahin ang naka-post na, pindutin ang ⋮ sa tabi nito.'],
         [true, [HOW, words('assign magassign mag iassign')], [words('assign usher ushers member members ako i')],
             'Open the Assign tab, choose the service, then a post. “Suggest who to assign” proposes ushers by fair rotation: tick them and tap “Assign ticked”.',
             'Buksan ang Assign tab, piliin ang service, tapos ang post. Ang “Suggest who to assign” ang magmumungkahi ng ushers ayon sa patas na rotation: i-check sila at pindutin ang “Assign ticked”.'],
         [true, [HOW, words('attendance')], [words('mag record magrecord take ilagay kunin i ako')],
-            'Open the Attendance tab on or after the service and mark each usher. “Mark everyone not recorded as Present” fills in the rest.',
-            'Buksan ang Attendance tab sa araw ng service o pagkatapos, at markahan ang bawat usher. Ang “Mark everyone not recorded as Present” ang pupuno sa natitira.'],
+            'Open the Attendance tab on or after the service and mark each usher. “Mark the rest Present” fills in the rest.',
+            'Buksan ang Attendance tab sa araw ng service o pagkatapos, at markahan ang bawat usher. Ang “Mark the rest Present” ang pupuno sa natitira.'],
     ];
 
     /**

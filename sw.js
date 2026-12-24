@@ -4,9 +4,11 @@
  *  - shows a notification for every push (Web Push through FCM) from the leader's phone or
  *    the relay (chat messages, a leader changing your answer); tapping it opens that screen.
  */
-const CACHE = 'ushering-web-20';
+const CACHE = 'ushering-web-26';
+/* web-1.22: the leader app for computers is under this scope too, with its own service worker and cache. */
+const LEADER = new URL('leader/', self.registration.scope).href;
 const FILES = [
-    './', 'index.html', 'app.css', 'board.css', 'desktop.css', 'app.js', 'board.js', 'reply.js', 'ask.js', 'config.js', 'manifest.webmanifest',
+    './', 'index.html', 'app.css', 'board.css', 'desktop.css', 'home.css', 'app.js', 'home.js', 'board.js', 'reply.js', 'ask.js', 'config.js', 'manifest.webmanifest',
     'logo-heart.png', 'icon-180.png', 'icon-192.png', 'icon-512.png',
     'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js',
     'vendor/firebase-firestore-compat.js', 'vendor/firebase-messaging-compat.js',
@@ -19,14 +21,14 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
     event.waitUntil(caches.keys()
-        .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+        .then((keys) => Promise.all(keys.filter((k) => k.startsWith('ushering-web-') && k !== CACHE).map((k) => caches.delete(k))))
         .then(() => self.clients.claim()));
 });
 
 /* Own files: network first (so updates show), cache when offline. Everything else: untouched. */
 self.addEventListener('fetch', (event) => {
     const req = event.request;
-    if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+    if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin || req.url.startsWith(LEADER)) return;
     event.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
         if (res && res.ok) {
             const copy = res.clone();
@@ -79,7 +81,7 @@ self.addEventListener('notificationclick', (event) => {
     const url = data.url || self.registration.scope;
     event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
         for (const c of list) {
-            if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
+            if (c.url.startsWith(self.registration.scope) && !c.url.startsWith(LEADER) && 'focus' in c) {
                 c.postMessage({ open: data.hash || '' });
                 return c.focus();
             }
