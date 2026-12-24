@@ -790,6 +790,7 @@
         if (onCrew()) return { rows: crew.rows, items: crewItems, move: moveCrew, stop: stopCrew };
         if (onDates()) return { rows: dates.rows, items: dateItems, move: moveDates, stop: stopDates };
         if (onReports()) return { rows: [], items: () => '', move: moveReports, stop: () => false };
+        if (onHelper()) return { rows: [], items: () => '', move: moveHelper, stop: () => false };
         if (onAlerts()) return { rows: [], items: () => '', move: moveAlerts, stop: () => false };
         if (onNotices()) return { rows: notices.rows, items: noticeItems, move: moveNotices, stop: () => false };
         if (onTalks()) return { rows: talkRows(), items: talkItems, move: moveTalks, stop: stopTalks };
@@ -862,7 +863,7 @@
         const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
         if (!step) return;
         const inMenu = menu && menu.contains(event.target);
-        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps, .dt-talks, .dt-notice-list, .dt-alert-list, .dt-report-list')) return;
+        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps, .dt-talks, .dt-notice-list, .dt-alert-list, .dt-report-list, .dt-helper-side')) return;
         if (!inMenu && !onBoard()) { if (listNow().move(event.target, step)) event.preventDefault(); return; }
         const all = Array.from(inMenu ? menu.querySelectorAll('.overflow-item') : document.querySelectorAll('.dt-assign tbody [data-dt-main]'));
         const row = event.target.closest('tr');
@@ -3453,6 +3454,87 @@
         } else if ((el = target.closest('.dt-report-table tbody tr[data-order]')) && !target.closest('a') && !String(getSelection())) el.querySelector('[data-dt-main]').click();
     });
 
+    /* ------------------------------------------------------- AI helper */
+
+    /*
+     * The app's own questions and answers, with the questions it answers itself always beside them. A click on one goes
+     * the app's way (data-ask-chip), so what it answers and what goes to the AI stays the app's.
+     */
+    const helper = { text: '', at: null };
+    const HELPER_ASKS = [
+        ['The next service', ['When is the next service?', 'Who is assigned for the next service?', 'Which posts are still open for the next service?', 'Who has not answered for the next service?', 'Who can serve for the next service?', 'Who cannot serve for the next service?']],
+        ['Using the app', ['How do I assign ushers?', 'How do I record attendance?', 'How do I invite a member?', 'How do I post an announcement?']],
+    ];
+    const onHelper = () => !!document.querySelector('.dt-helper');
+    const helperBox = () => document.querySelector('.dt-helper .chat-form textarea');
+
+    /** Each answer can be copied, to put it in a message or an announcement. */
+    function addCopies(log) {
+        log.querySelectorAll('.chat-msg:not(.is-mine, .is-pending)').forEach((li) => {
+            if (!li.querySelector('[data-dt-copy]')) li.insertAdjacentHTML('beforeend', `<button type="button" class="button-ghost" data-dt-copy>${icon('copy')}Copy</button>`);
+        });
+        /* The line for copying made the last answer longer: show its end, or a long answer from its start, as the app does. */
+        const last = log.lastElementChild;
+        if (last && last.offsetHeight <= log.clientHeight) log.scrollTop = log.scrollHeight;
+        const box = helperBox();
+        if (box) helper.text = box.value; /* a question without an answer is put back in the box */
+    }
+
+    function drawHelper(again) {
+        const main = document.getElementById('main-content');
+        if (!main) return;
+        main.classList.add('dt-page');
+        const up = document.querySelector('.topbar-up');
+        if (up) up.remove(); /* the menu is always there */
+        const screen = main.querySelector('.ask-screen');
+        if (!screen) return; /* the app says how to sign in, or what went wrong */
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-helper';
+        wrap.innerHTML = `
+    <section class="card dt-talk-panel" aria-label="Questions and answers"><div class="dt-talk-body"></div></section>
+    <aside class="card dt-helper-side" aria-label="Questions to choose"><h2>Answered at once</h2>
+        ${HELPER_ASKS.map(([title, list]) => `<h3>${title}</h3><ul>${list.map((q) => `<li><button type="button" data-ask-chip data-dt-main>${q}</button></li>`).join('')}</ul>`).join('')}</aside>`;
+        const body = wrap.querySelector('.dt-talk-body');
+        body.append(screen);
+        body.insertAdjacentHTML('beforeend', '<p class="dt-keys"><kbd>Enter</kbd> ask <span><kbd>Shift</kbd> + <kbd>Enter</kbd> new line</span></p>');
+        wrap.querySelector('.dt-helper-side').append(main.querySelector('.ask-note'));
+        main.append(wrap);
+        const box = helperBox();
+        const { text } = helper;
+        const log = screen.querySelector('.chat-log');
+        addCopies(log);
+        new MutationObserver(() => addCopies(log)).observe(log, { childList: true });
+        if (text) {
+            box.value = text;
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        const at = again ? helper.at : 'box';
+        const el = at === 'box' ? box : at && Array.from(wrap.querySelectorAll('.dt-helper-side button')).find((b) => b.textContent === at);
+        if (el) el.focus({ preventScroll: true });
+    }
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        helper.at = target === helperBox() ? 'box' : (target.matches('.dt-helper-side button') ? target.textContent : null);
+    });
+    document.addEventListener('input', ({ target }) => { if (target === helperBox()) helper.text = target.value; });
+    document.addEventListener('click', ({ target }) => {
+        const button = target.closest('.dt-helper [data-dt-copy]');
+        if (button) App.copy(button.closest('.chat-msg').querySelector('.chat-text').textContent, { toast: 'Answer copied' });
+    });
+    /* A question chosen from the list does not take away what is being typed. */
+    document.addEventListener('click', ({ target }) => {
+        const box = helperBox();
+        const draft = box && target.closest('.dt-helper-side button') ? box.value : '';
+        if (draft) setTimeout(() => { if (box.isConnected && !box.value) { box.value = draft; box.dispatchEvent(new Event('input', { bubbles: true })); } });
+    }, true);
+    function moveHelper(target, step) {
+        const all = Array.from(document.querySelectorAll('.dt-helper-side button'));
+        const next = all[all.indexOf(target) + step];
+        if (next) next.focus();
+        return true;
+    }
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -3496,6 +3578,7 @@
         if (path === 'news/index' && wide.matches && !onNotices()) drawNoticePage(lastPath === path);
         if (path === 'inbox/index' && wide.matches && !onAlerts()) drawAlertPage(lastPath === path);
         if ((REPORTS[path] || path === 'reports/index') && wide.matches && !onReports()) drawReport(path, lastPath.startsWith('reports/'));
+        if (path === 'ask/index' && wide.matches && !onHelper()) drawHelper(lastPath === path);
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */

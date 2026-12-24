@@ -769,6 +769,32 @@
     .dt-report-table .dt-table-tools { position: sticky; z-index: 3; top: var(--topbar-h, 56px); background: var(--color-surface); }
     .dt-report-table .dt-tools-end .button-secondary { min-height: 40px; }
 
+    /* ------------------------------------------------------ AI helper */
+
+    .dt-page > .dt-helper { display: grid; max-width: 1240px; height: calc(100vh - var(--topbar-h, 56px) - 44px); min-height: 380px; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; }
+    .app-content.dt-page:has(> .dt-helper) { padding-bottom: 24px; }
+    .dt-helper > .card { display: flex; min-width: 0; min-height: 0; flex-direction: column; margin: 0; padding: 0; }
+    .dt-helper > .dt-talk-panel { overflow: hidden; }
+    .dt-helper .dt-talk-body { margin: 0; }
+    .dt-helper .chat-msg { max-width: min(86%, 640px); }
+    .dt-helper .chat-empty { margin: auto; }
+    .dt-helper .chat-empty + .ask-chips { display: none; }
+    .dt-helper .chat-msg [data-dt-copy] { display: inline-flex; width: auto; min-height: 32px; align-items: center; gap: 6px; margin: 6px 0 0 -8px; padding: 0 8px; color: var(--color-text-muted); font-size: 14px; }
+    .dt-helper .chat-msg [data-dt-copy]:hover { color: var(--color-text); }
+    .dt-helper .chat-msg [data-dt-copy] .icon { width: 16px; height: 16px; }
+    .dt-helper .ask-more { display: inline; min-height: 32px; width: auto; margin: 0 0 0 8px; }
+    .dt-helper > .dt-helper-side { align-self: start; max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
+    .dt-helper-side > * { flex: none; margin: 0; }
+    .dt-helper-side h2 { padding: 16px 20px 4px; font-size: 18px; }
+    .dt-helper-side h3 { padding: 12px 20px 4px; color: var(--color-text-muted); font-size: 14px; font-weight: 600; }
+    .dt-helper-side ul { padding: 0; list-style: none; }
+    .dt-helper-side li { margin: 0; }
+    .dt-helper-side li button { display: block; width: 100%; min-height: 36px; margin: 0; padding: 7px 20px; color: var(--color-text); background: none; border: 0; border-radius: 0; font: inherit; font-size: 15px; line-height: 1.35; text-align: left; white-space: normal; }
+    .dt-helper-side li button:hover { background: var(--color-surface-2); }
+    .dt-helper-side li button:focus-visible { outline-offset: -3px; }
+    .dt-helper-side .ask-note { margin-top: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--color-border); font-size: 14px; }
+    .dt-helper-side #ask-left { display: block; margin-top: 6px; color: var(--color-text); }
+
     .dt-filling.dt-board-filling { display: grid; grid-template-columns: 1fr; padding: 24px; }
 
     /* ---------------------------------------------- empty and loading */
@@ -811,6 +837,7 @@
     .dt-notice-columns { grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
     .dt-alert-columns { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
     .dt-report-columns { grid-template-columns: 290px minmax(0, 1fr); gap: 16px; }
+    .dt-page > .dt-helper { grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
     .dt-report-tabs a { padding-inline: 12px; }
     .dt-report .report-event > .dt-tools-end { grid-column: 1; grid-row: auto; justify-self: start; margin: 14px 0 0; }
     .dt-plan th.dt-date { width: 184px; }
