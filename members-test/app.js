@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.30-test';
+    const APP_VERSION = 'web-1.31-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1707,7 +1707,7 @@
 
     /* web-1.24: the schedule is a view of the same page as Home and Sagot (web-1.30: also on a computer). */
     const viewNow = () => (location.hash === '#availability' ? 'availability' : (location.hash === '#schedule' && HV ? 'schedule' : 'home'));
-    /** web-1.28, on a computer: the name of the page on top, with the language and "Refresh" on Home, Schedule and Sagot. */
+    /** web-1.28, on a computer: the name of the page on top, with the language and "Refresh" where nothing is being typed. */
     function placeBar(info) {
         const bar = document.getElementById('pcbar');
         if (!bar) return;
@@ -1715,7 +1715,7 @@
         const title = screen === 'home' ? ({ availability: T('Answer', 'Sagot'), schedule: 'Schedule' }[viewNow()] || `Hi${first ? ', ' + esc(first) : ''}!`)
             : { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), ask: 'AI helper' }[screen] || T('Messages', 'Mensahe');
         const html = !info || !wide.matches ? '' : `<p class="pc-title" aria-hidden="true">${title}</p>
-            ${screen === 'home' ? `${langSwitch()}<button type="button" class="button-secondary" data-act="refresh">${T('Refresh', 'I-refresh')}</button>` : ''}
+            ${['home', 'news', 'inbox'].includes(screen) ? `${langSwitch()}<button type="button" class="button-secondary" data-act="refresh">${T('Refresh', 'I-refresh')}</button>` : ''}
             <span class="pc-who"><span>${esc(niceName(info.name))}</span>${B ? `<span class="pc-face" aria-hidden="true">${esc(B.initials(info.name))}</span>` : ''}</span>`;
         if (bar.barHtml === html) return;
         /* Chosen with the keyboard: the same button keeps the focus. */
@@ -1887,7 +1887,7 @@
     const homeLoaded = (info) => (phoneDrawn && phoneDrawn.uid === info.uid && phoneDrawn.x && phoneDrawn.x.top.shared ? phoneDrawn.x : null);
 
     /**
-     * web-1.25: announcements and notifications on a phone, with loading, error, offline and nothing yet.
+     * web-1.25: announcements and notifications (web-1.31: also on a computer), with loading, error, offline and nothing yet.
      * load → { html ('' = nothing yet), cached }; now = the same from what Home loaded, shown until then.
      */
     async function phoneSub(name, words, now, load) {
@@ -1914,18 +1914,24 @@
             await withTimeout(ensureFirebase().ready, NET_MS, words.fail);
             const { html, cached } = await load();
             /* Offline with no saved copy is not the same as nothing new. */
-            if (!html && cached) throw new Error(T('You are offline, and nothing is saved on this phone yet.', 'Offline ka, at wala pang naka-save sa phone na ito.'));
+            if (!html && cached) {
+                throw new Error(onPhone() ? T('You are offline, and nothing is saved on this phone yet.', 'Offline ka, at wala pang naka-save sa phone na ito.')
+                    : T('You are offline, and nothing is saved on this computer yet.', 'Offline ka, at wala pang naka-save sa computer na ito.'));
+            }
             body = (cached ? HV.updated(true, name, words.old) : '') + (html || HV.nothing(words.icon, words.none, words.hint)) + (cached ? '' : HV.updated(false, name));
         } catch (error) {
             console.warn(error);
             body = HV.failed(plain(error), words.failTitle);
         }
-        if (screen === name) page(body);
+        if (screen !== name) return;
+        const bar = document.getElementById('pcbar');
+        if (bar) bar.barHtml = '';
+        page(body);
     }
 
     async function newsScreen(info) {
         stopLive();
-        if (onPhone()) {
+        if (HV) {
             const home = homeLoaded(info);
             const fail = T('The announcements could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga anunsyo. Tingnan ang internet connection.');
             return phoneSub('news', {
@@ -1955,7 +1961,7 @@
 
     async function inboxScreen(info) {
         stopLive();
-        if (onPhone()) {
+        if (HV) {
             /* The own posts that still wait for an answer: the same word as on Home and Schedule. */
             const waiting = (x) => {
                 const { standing } = dutyWords(x);

@@ -367,9 +367,9 @@
             }
             /* Own posts first, then the rest, each from new to old. */
             groups.todo.sort((a, b) => Number(b.ask) - Number(a.ask));
-            const part = (title, rows, count) => (rows.length ? `<section>${head(title, count ? rows.length : '')}<ul class="uh-card uh-inbox">${rows.map((r) => r.html).join('')}</ul></section>` : '');
-            return part(T('Needs your answer', 'Kailangan ng sagot mo'), groups.todo, true)
-                + part(T('What changed', 'Mga nagbago'), groups.change) + part(T('Announcements', 'Mga anunsyo'), groups.news);
+            const part = (name, rows, title, count) => (rows.length ? `<section data-part="${name}">${head(title, count ? rows.length : '')}<ul class="uh-card uh-inbox">${rows.map((r) => r.html).join('')}</ul></section>` : '');
+            return part('todo', groups.todo, T('Needs your answer', 'Kailangan ng sagot mo'), true)
+                + part('change', groups.change, T('What changed', 'Mga nagbago')) + part('news', groups.news, T('Announcements', 'Mga anunsyo'));
         }
 
         /* -------------------------------------------------------- messages */

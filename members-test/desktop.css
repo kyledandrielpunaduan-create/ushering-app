@@ -203,8 +203,20 @@ a.button, .button-secondary { text-decoration: none; }
 }
 
 /* ------------------------------------- announcements and notifications */
-.is-joined .bd-news, .is-joined .bd-inbox { max-width: 760px; margin-top: 12px; }
-.bd-inbox-item a:hover { background: var(--surface-2); border-radius: 12px; }
+/* What needs this member and what changed on the left, the announcements beside them. */
+[data-uh-page="inbox"], [data-uh-page="news"] { gap: 20px; align-items: start; }
+a.uh-row:hover { background: var(--surface-2); }
+.uh-news { padding: 20px 24px; }
+.uh-news .uh-aside { font-weight: 500; }
+@media (min-width: 1320px) {
+    [data-uh-page="inbox"]:has(> [data-part="news"]):has(> :is([data-part="todo"], [data-part="change"])) { grid-template-columns: minmax(0, 1fr) 400px; }
+    [data-uh-page="inbox"]:has(> :is([data-part="todo"], [data-part="change"])) > [data-part="news"] { grid-column: 2; grid-row: 1 / span 3; }
+    [data-uh-page="inbox"]:has(> .uh-offline):has(> :is([data-part="todo"], [data-part="change"])) > [data-part="news"] { grid-row: 2 / span 3; }
+    [data-uh-page="inbox"] > :is([data-part="todo"], [data-part="change"], .uh-updated) { grid-column: 1; }
+    [data-uh-page="news"]:has(> .uh-news ~ .uh-news) { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+}
+[data-uh-page="news"] > .uh-news { align-content: start; }
+[data-uh-page] > :is(.uh-offline, .uh-state, .uh-updated, .uh-bones):not([data-uh-page="inbox"] > .uh-updated) { grid-column: 1 / -1; }
 
 /* ------------------------------------------------------------- messages */
 .chat-two { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 24px; height: calc(100vh - 116px); min-height: 480px; }
