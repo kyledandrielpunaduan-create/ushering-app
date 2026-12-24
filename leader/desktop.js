@@ -788,6 +788,7 @@
         if (onPlan()) return { rows: plan.rows, items: planItems, move: movePlan, stop: () => false };
         if (onCrew()) return { rows: crew.rows, items: crewItems, move: moveCrew, stop: stopCrew };
         if (onDates()) return { rows: dates.rows, items: dateItems, move: moveDates, stop: stopDates };
+        if (onNotices()) return { rows: notices.rows, items: noticeItems, move: moveNotices, stop: () => false };
         if (onTalks()) return { rows: talkRows(), items: talkItems, move: moveTalks, stop: stopTalks };
         if (onSlots()) return { rows: slots.rows, items: slotsItems, move: moveSlots, stop: stopSlots };
         return { rows: swaps.rows, items: swapItems, move: moveSwaps, stop: backToSwaps };
@@ -832,8 +833,8 @@
     });
 
     document.addEventListener('contextmenu', (event) => {
-        const tr = event.target.closest('.dt-board tbody tr[data-key], :is(.dt-swaps, .dt-talks) li[data-key]');
-        if (!tr || tr.closest('.is-form') || !tr.querySelector('[data-dt-menu]') || event.target.closest('input[type="text"]')) return; /* a text field keeps the browser's own menu */
+        const tr = event.target.closest('.dt-board tbody tr[data-key], :is(.dt-swaps, .dt-talks, .dt-notice-list) li[data-key]');
+        if (!tr || tr.closest('.is-form') || !tr.querySelector('[data-dt-menu], [data-dt-notice]') || event.target.closest('input[type="text"]')) return; /* a text field keeps the browser's own menu */
         event.preventDefault();
         const box = tr.getBoundingClientRect();
         const byKey = !event.clientX && !event.clientY;
@@ -858,7 +859,7 @@
         const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
         if (!step) return;
         const inMenu = menu && menu.contains(event.target);
-        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps, .dt-talks')) return;
+        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps, .dt-talks, .dt-notice-list')) return;
         if (!inMenu && !onBoard()) { if (listNow().move(event.target, step)) event.preventDefault(); return; }
         const all = Array.from(inMenu ? menu.querySelectorAll('.overflow-item') : document.querySelectorAll('.dt-assign tbody [data-dt-main]'));
         const row = event.target.closest('tr');
@@ -2857,6 +2858,171 @@
         else if (target.closest('.dt-talk-panel [data-dt-close]')) { talks.picking = false; stopTalks(target); }
     });
 
+    /* --------------------------------------------------- Announcements */
+
+    /*
+     * news/index: the app's list of what was posted, and its form beside it instead of behind a button. What is typed is
+     * kept until it is posted: a change from another device draws the page again, and a post can fail.
+     */
+    const notices = { rows: [], q: '', pinned: false, typed: null, sent: null, at: null, y: null };
+    const onNotices = () => !!document.querySelector('.dt-notices');
+    const noticeForm = () => document.querySelector('.dt-notices #news-form');
+
+    function drawNotices() {
+        const words = notices.q.toLowerCase().split(/\s+/).filter(Boolean);
+        let shown = 0;
+        notices.rows.forEach((x) => {
+            x.el.hidden = !((!notices.pinned || x.pinned) && words.every((w) => x.words.includes(w)));
+            if (!x.el.hidden) shown++;
+        });
+        const none = document.querySelector('.dt-notices .dt-none');
+        if (none) none.hidden = shown > 0;
+        document.querySelectorAll('.dt-notices [data-dt-show]').forEach((el) => {
+            el.setAttribute('aria-pressed', String((el.dataset.dtShow === 'pinned') === notices.pinned));
+            el.querySelector('b').textContent = notices.rows.filter((x) => el.dataset.dtShow === 'all' || x.pinned).length;
+        });
+    }
+
+    function drawNoticePage(again) {
+        const main = document.getElementById('main-content');
+        const form = main && main.querySelector('#news-form');
+        if (!form) return; /* the app says to sign in first */
+        main.classList.add('dt-page');
+        if (!again) Object.assign(notices, { q: '', pinned: false, at: null, y: null });
+        notices.rows = Array.from(main.querySelectorAll('.news-row')).map((el) => {
+            const { newsMenu: id, newsTitle: name, newsPinned } = el.querySelector('[data-news-menu]').dataset;
+            const x = { key: 'n' + id, id, name, pinned: !!newsPinned, el, words: el.textContent.toLowerCase() };
+            el.dataset.key = x.key;
+            el.querySelector('[data-news-menu]').remove();
+            el.querySelector('.news-row-head').insertAdjacentHTML('beforeend', `<div class="dt-notice-act">
+                <button type="button" class="button-ghost" data-dt-main data-dt-notice="pin" data-id="${esc(id)}" aria-label="${x.pinned ? 'Unpin' : 'Pin to top'}: ${esc(name)}">${icon('star')}<span>${x.pinned ? 'Unpin' : 'Pin'}</span></button>
+                <button type="button" class="button-ghost" data-dt-notice="delete" data-id="${esc(id)}" aria-label="Delete: ${esc(name)}">${icon('trash')}<span>Delete</span></button></div>`);
+            return x;
+        });
+        /* Posted: one that was not there before has the title that was sent. */
+        const { sent } = notices;
+        if (sent && notices.rows.some((x) => !sent.ids.includes(x.id) && x.name === sent.title)) notices.typed = null;
+        notices.sent = null;
+
+        const up = document.querySelector('.topbar-up');
+        if (up) up.remove(); /* the menu is always there */
+        const n = notices.rows.length;
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-notices';
+        const chip = (key, label) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`;
+        wrap.innerHTML = `
+    <div class="dt-tools"><strong class="dt-swap-title">${n ? `${n} ${n === 1 ? 'announcement' : 'announcements'} posted` : 'Announcements'}</strong></div>
+    <div class="dt-notice-columns"><section class="card dt-notice-side" aria-label="Posted">
+        ${n ? `<div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search the announcements</span><input type="search" placeholder="Search" autocomplete="off" value="${esc(notices.q)}"></label>
+            <div class="dt-chips" role="group" aria-label="Show">${chip('all', 'All')}${chip('pinned', 'Pinned')}</div></div>` : ''}
+        <div class="dt-notice-list"></div>
+    </section><aside class="card dt-notice-panel" aria-label="New announcement"><header><h2>New announcement</h2><p>It shows on the members’ home screen, and every joined member gets a notification.</p></header></aside></div>`;
+        const list = wrap.querySelector('.dt-notice-list');
+        list.append(...main.querySelectorAll('.notice-danger, .news-posted > :not(.dash-section-head)'));
+        const ul = list.querySelector('ul');
+        if (ul) {
+            ul.classList.remove('card');
+            list.insertAdjacentHTML('beforeend', '<div class="dt-hint dt-none" hidden><p>No matching announcements.</p><button type="button" class="button-secondary" data-dt-clear>Show all</button></div>');
+        }
+        form.hidden = false;
+        form.classList.remove('card');
+        form.querySelector('#news-cancel').remove();
+        form.insertAdjacentHTML('beforeend', '<button type="button" class="button-ghost button-block" data-dt-wipe hidden>Clear</button>');
+        wrap.querySelector('.dt-notice-panel').append(form);
+        main.querySelectorAll('#news-new, .news-posted').forEach((el) => el.remove());
+        const header = main.querySelector('.page-header');
+        header.after(wrap);
+
+        if (notices.typed) {
+            form.elements.title.value = notices.typed.title;
+            form.elements.body.value = notices.typed.body;
+            form.elements.pinned.checked = notices.typed.pinned;
+            form.querySelector('[data-dt-wipe]').hidden = false;
+        }
+        drawNotices();
+        if (again && notices.y !== null) window.scrollTo(0, notices.y);
+        notices.y = null;
+        focusNotice(notices.at);
+    }
+
+    function keepNotice() {
+        const { title, body, pinned } = noticeForm().elements;
+        notices.typed = title.value.trim() || body.value.trim() ? { title: title.value, body: body.value, pinned: pinned.checked } : null;
+        noticeForm().querySelector('[data-dt-wipe]').hidden = !notices.typed;
+    }
+
+    document.addEventListener('input', ({ target }) => {
+        if (target.closest('.dt-notices #news-form')) keepNotice();
+        else if (target.matches('.dt-notices .dt-search input')) { notices.q = target.value; drawNotices(); }
+    });
+    document.addEventListener('submit', ({ target }) => {
+        if (!target.closest('.dt-notices')) return;
+        notices.y = window.scrollY;
+        if (target.id === 'news-form') notices.sent = { title: target.elements.title.value.replace(/\s+/g, ' ').trim(), ids: notices.rows.map((x) => x.id) };
+    }, true);
+    /* A post goes to everyone's phone: Enter in the title only goes on to the message. */
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.isComposing || !event.target.matches('.dt-notices #news-title')) return;
+        event.preventDefault();
+        document.getElementById('news-body').focus();
+    });
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        const li = target.closest('.dt-notice-list li[data-key]');
+        notices.at = li ? { key: li.dataset.key, part: target.dataset.dtNotice } : (target.matches('.dt-notices .dt-search input') ? { search: true } : (target.closest('.dt-notices #news-form') && target.name ? { name: target.name } : null));
+    });
+    function focusNotice(at) {
+        if (!at) return;
+        const el = at.name ? noticeForm().elements[at.name] : (at.search ? document.querySelector('.dt-notices .dt-search input')
+            : document.querySelector(`.dt-notice-list li[data-key="${CSS.escape(at.key)}"] [data-dt-notice="${at.part}"]`));
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (el.setSelectionRange && el.type !== 'checkbox') el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    function moveNotices(target, step) {
+        const part = target.dataset.dtNotice || 'pin';
+        const all = Array.from(document.querySelectorAll(`.dt-notice-list li:not([hidden]) [data-dt-notice="${part}"]`));
+        const at = all.indexOf(target);
+        const next = all[at < 0 ? (step > 0 ? 0 : -1) : at + step];
+        if (next) next.focus();
+        return true;
+    }
+
+    const noticeItems = (x) => menuButton(`data-dt-notice="pin" data-id="${esc(x.id)}"`, 'star', x.pinned ? 'Unpin' : 'Pin to top') + menuButton(`data-dt-notice="delete" data-id="${esc(x.id)}"`, 'trash', 'Delete', ' is-danger');
+
+    /** The same forms and question as in the app's ⋮ menu. */
+    function sendNotice(id, action) {
+        const x = notices.rows.find((row) => row.id === id);
+        const form = document.createElement('form');
+        form.method = 'post';
+        form.hidden = true;
+        form.dataset.action = 'news/' + action;
+        if (action === 'delete') Object.assign(form.dataset, { confirm: 'Members will no longer see this announcement.', confirmTitle: 'Delete announcement?', confirmOk: 'Delete', confirmDanger: '' });
+        form.innerHTML = `${hidden(action === 'pin' ? { id, pinned: x.pinned ? '0' : '1' } : { id })}<button type="submit">Save</button>`;
+        document.querySelector('.dt-notices').append(form);
+        form.requestSubmit(form.querySelector('button'));
+    }
+
+    document.addEventListener('click', async ({ target }) => {
+        if (!onNotices()) return;
+        const act = target.closest('[data-dt-notice]');
+        const show = target.closest('[data-dt-show]');
+        if (act) sendNotice(act.dataset.id, act.dataset.dtNotice);
+        else if (show) { notices.pinned = show.dataset.dtShow === 'pinned'; drawNotices(); }
+        else if (target.closest('[data-dt-clear]')) {
+            Object.assign(notices, { q: '', pinned: false });
+            document.querySelector('.dt-notices .dt-search input').value = '';
+            drawNotices();
+            focusNotice({ search: true });
+        } else if (target.closest('[data-dt-wipe]') && await App.confirm({ title: 'Clear this announcement?', message: 'What you typed is removed. Nothing was posted.', ok: 'Clear' }) && noticeForm()) {
+            noticeForm().reset();
+            keepNotice();
+            focusNotice({ name: 'title' });
+        }
+    });
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -2897,6 +3063,7 @@
             else drawSlotsPage(lastPath === path);
         }
         if (chatting && !onTalks()) drawChats(path, lastPath.startsWith('chats/'));
+        if (path === 'news/index' && wide.matches && !onNotices()) drawNoticePage(lastPath === path);
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */

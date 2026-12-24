@@ -657,6 +657,35 @@
     .dt-talk-body .dt-keys { flex: none; padding: 0 20px 12px; border: 0; }
     .dt-talk-body .dt-keys kbd:not(:first-child, :nth-child(2)) { margin-left: 0; }
 
+    /* -------------------------------------------------- Announcements */
+
+    .dt-page > .dt-notices { max-width: 1240px; }
+    .dt-notices .dt-tools { min-height: 44px; }
+    .dt-notice-columns { display: grid; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; gap: 20px; }
+    .dt-notice-columns > .card { min-width: 0; margin: 0; padding: 0; overflow: clip; }
+    .dt-notice-columns > .card > * { margin: 0; }
+    .dt-notices .dt-table-tools { border-bottom: 1px solid var(--color-border); }
+    .dt-notice-list > ul { margin: 0; padding: 0; list-style: none; }
+    .dt-notice-list > .notice-danger { margin: 18px; }
+    .dt-notice-list .news-row { margin: 0; padding: 16px 12px 18px 20px; }
+    .dt-notice-list .news-row[hidden], .dt-notice-list .dt-none[hidden] { display: none; }
+    .dt-notice-list .news-row h3 { font-size: 17px; }
+    .dt-notice-list .news-row-body { max-width: 72ch; padding: 6px 12px 0 0; }
+    .dt-notice-act { display: flex; flex: none; gap: 2px; margin-top: -4px; }
+    .dt-notice-act button { display: inline-flex; width: auto; min-height: 36px; align-items: center; gap: 6px; margin: 0; padding: 0 10px; font-size: 14px; }
+    .dt-notice-act .icon { width: 16px; height: 16px; }
+    .dt-notice-list .dt-hint button { width: auto; min-height: 44px; }
+    .dt-notice-panel { position: sticky; top: calc(var(--topbar-h, 56px) + 16px); }
+    .dt-notice-panel > header { padding: 16px 20px 14px; border-bottom: 1px solid var(--color-border); }
+    .dt-notice-panel h2 { margin: 0; font-size: 20px; line-height: 1.25; }
+    .dt-notice-panel header p { margin: 6px 0 0; color: var(--color-text-muted); font-size: 14px; }
+    .dt-notice-panel #news-form { margin: 0; padding: 16px 20px 20px; }
+    .dt-notice-panel #news-form > * { margin: 0; }
+    .dt-notice-panel #news-form textarea { min-height: 160px; margin-bottom: 4px; resize: vertical; }
+    .dt-notice-panel #news-form input[type="text"] { margin-bottom: 10px; }
+    .dt-notice-panel #news-form .button { margin-top: 8px; }
+    .dt-notice-panel [data-dt-wipe][hidden] { display: none; }
+
     .dt-filling.dt-board-filling { display: grid; grid-template-columns: 1fr; padding: 24px; }
 
     /* ---------------------------------------------- empty and loading */
@@ -696,6 +725,7 @@
 @media screen and (min-width: 1025px) and (max-width: 1339px) and (min-height: 501px) {
     .dt-swap-columns { grid-template-columns: 330px minmax(0, 1fr); }
     .dt-talk-columns { grid-template-columns: 320px minmax(0, 1fr); gap: 16px; }
+    .dt-notice-columns { grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
     .dt-plan th.dt-date { width: 184px; }
     .dt-plan th.dt-places { width: 116px; }
     .dt-plan thead th { padding-block: 6px; }
