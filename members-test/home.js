@@ -182,7 +182,8 @@
                 ${people(c, ev, board)}</div></section>`;
         }
 
-        function people(c, ev, board) {
+        /** brief: the posts with nobody share one line. */
+        function people(c, ev, board, brief) {
             const words = { ok: T('Accepted', 'Tinanggap'), no: T('Can’t serve', 'Hindi puwede'), wait: T('No answer yet', 'Wala pang sagot') };
             const person = (r) => {
                 const me = Number(r.memberId) === Number(c.me);
@@ -192,16 +193,69 @@
                 return `<li class="uh-person${me ? ' is-me' : ''}"${tone ? ` data-tone="${tone}"` : ''}>${face}<span class="uh-name">${me ? T('You', 'Ikaw') : esc(B.niceName(r.name))}</span>${tone
                     ? `<span class="uh-word">${words[tone]}</span><span class="uh-mark">${icon({ ok: 'check', no: 'x', wait: 'question' }[tone])}</span>` : ''}</li>`;
             };
-            const posts = B.posts(ev).list.map((p) => {
+            const all = B.posts(ev).list;
+            const empty = brief ? all.filter((p) => !p.people.length && p.need > 0) : [];
+            const posts = all.filter((p) => !empty.includes(p)).map((p) => {
                 const open = p.need - p.people.length;
                 return `<li class="uh-post"><h3>${esc(p.role || 'Post')}</h3><ul>${p.people.map(person).join('')}${open > 0
                     ? `<li class="uh-person is-open"><span class="uh-face">${icon('plus')}</span><span class="uh-name">${T(`${open} open`, `${open} bakante`)}</span></li>` : ''}</ul></li>`;
             }).join('');
             const g = B.groups(board, c.me);
             const names = (label, list) => (list.length ? `<h3>${label} (${list.length})</h3><p>${list.map((p) => (p.me ? `<strong>${T('You', 'Ikaw')}</strong>` : esc(p.name))).join(', ')}</p>` : '');
-            return `${posts ? `<ul class="uh-lineup">${posts}</ul>` : `<p>${T('No one is assigned yet.', 'Wala pang naka-assign.')}</p>`}
+            const none = empty.length ? `<p class="uh-empty"><span class="uh-face">${icon('plus')}</span><span><strong>${T('Open:', 'Bakante:')}</strong> ${empty.map((p) => `${esc(p.role || 'Post')} (${p.need})`).join(', ')}</span></p>` : '';
+            return `${posts ? `<ul class="uh-lineup">${posts}</ul>` : (none ? '' : `<p>${T('No one is assigned yet.', 'Wala pang naka-assign.')}</p>`)}${none}
                 ${g.yes.length + g.no.length + g.none.length ? `<details class="uh-who"><summary><span>${T(`Can serve: ${g.yes.length} · can’t: ${g.no.length} · no answer: ${g.none.length}`, `Puwede: ${g.yes.length} · hindi: ${g.no.length} · wala pang sagot: ${g.none.length}`)}</span>${icon('chevron')}</summary>
                     ${names(T('Can serve', 'Puwede'), g.yes)}${names(T('Can’t serve', 'Hindi puwede'), g.no)}${names(T('No answer yet', 'Wala pang sagot'), g.none)}</details>` : ''}`;
+        }
+
+        /* --------------------------------------------------------- schedule */
+
+        const openPosts = (ev) => B.posts(ev).list.reduce((sum, p) => sum + Math.max(0, p.need - p.people.length), 0);
+        const openWord = (ev) => { const n = openPosts(ev); return n ? T(`${n} open`, `${n} bakante`) : T('none open', 'walang bakante'); };
+
+        /** "2 assigned, 6 open", in words. */
+        function filled(ev) {
+            const n = B.posts(ev).list.reduce((sum, p) => sum + p.people.length, 0);
+            const who = n ? T(`${n} assigned`, `${n} naka-assign`) : T('No one assigned yet', 'Wala pang naka-assign');
+            return n || openPosts(ev) ? `${who}, ${openWord(ev)}` : who;
+        }
+
+        /**
+         * web-1.24: the member's own duties first, then the other services of the next 4 weeks; a line opens to
+         * its line-up, as on Android (1.39). v = { c, duties, events, view, standing(d), cancelled(d), askable, fromCache }.
+         */
+        function schedule(v) {
+            const mine = new Set(v.duties.map((d) => Number(d.eventId)));
+            const others = v.events.filter((e) => !mine.has(Number(e.id)));
+            const place = (e) => [B.timeText(e.start), e.venue].filter(Boolean).map(esc).join(' · ');
+            const duty = (d) => {
+                const s = v.view(d.eventId);
+                const off = v.cancelled(d) || !!(s.ev && s.ev.status === 'Cancelled');
+                const st = v.standing(d, off);
+                return `<li class="uh-ask" data-event="${esc(d.eventId)}">
+                    <div class="uh-ask-head"><h3>${esc(day(d.date))}</h3>${pill(st.tone, st.none ? T('Not answered', 'Wala pang sagot') : st.text)}</div>
+                    <p class="uh-ask-meta">${[`<strong>${T('Your post:', 'Duty mo:')} ${esc(d.role)}</strong>`, place(d)].filter(Boolean).join(' · ')}</p>
+                    ${s.ev && !off ? `<div class="uh-with"><span class="uh-aside">${T('With', 'Kasama mo')}</span><div>${mates(s.ev, s.board, d.role)}</div></div>` : ''}
+                    ${st.none && d.date <= v.askable ? `<a class="button button-block" href="#availability">${T('Answer now', 'Sagutin na')}</a>` : ''}
+                    ${s.ev && !off ? `<details class="uh-who uh-fold" id="duty-lineup-${esc(d.id)}"><summary><span>${T('Full line-up', 'Buong line-up')} · ${openWord(s.ev)}</span>${icon('chevron')}</summary>${people(v.c, s.ev, s.board, true)}</details>` : ''}</li>`;
+            };
+            const other = (e) => {
+                const s = v.view(e.id);
+                const title = esc(day(e.date));
+                const meta = [esc(e.type || 'Service'), place(e)].filter(Boolean).join(' · ');
+                if (e.status === 'Cancelled') {
+                    return `<div class="uh-row uh-off"><span class="uh-row-icon">${icon('calendar')}</span><span class="uh-row-text"><strong>${title}</strong><span>${meta}<span class="uh-said">${pill('no', T('Cancelled', 'Kanselado'))}</span></span></span></div>`;
+                }
+                return line('calendar', title, `${meta}<span class="uh-said">${filled(s.ev)}</span>`, people(v.c, s.ev, s.board, true), false, 'service-' + esc(e.id));
+            };
+            if (!v.duties.length && !v.events.length) {
+                return `<section class="uh-card uh-state"><span class="uh-row-icon">${icon('calendar')}</span>
+                    <h2>${T('No upcoming services yet', 'Wala pang darating na service')}</h2><p>${T('The services of the next 4 weeks show here.', 'Lalabas dito ang mga service sa susunod na 4 na linggo.')}</p></section>`;
+            }
+            return `<section>${head(T('Your duties', 'Mga duty mo'), v.duties.length || '')}
+                ${v.duties.length ? `<ul class="uh-card uh-asks">${v.duties.map(duty).join('')}</ul>`
+        : `<div class="uh-card uh-pad"><p>${T('You have no duty yet. You get a notification when your leader assigns you.', 'Wala ka pang duty. Makakatanggap ka ng notification kapag na-assign ka ng leader mo.')}</p></div>`}</section>
+                ${section(T('Other services', 'Iba pang service'), others.map(other))}`;
         }
 
         /** Draws the line-up and the word of the partners again from what the open page heard. view(eventId) → { ev, board }. */
@@ -234,7 +288,7 @@
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(70, 20)}${bar(90, 16)}</div></div>`;
         }
 
-        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, redraw, skeleton };
+        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, schedule, redraw, skeleton };
     }
 
     window.HomeView = { create };

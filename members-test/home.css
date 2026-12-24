@@ -152,7 +152,18 @@ form.uh-line-body > .text-input { min-height: 52px; margin-top: 0; }
 #uh-why .button-block { justify-content: flex-start; padding: 0 16px; border-radius: 14px; }
 #uh-why .button-block[aria-current] { border-color: var(--text); }
 
-/* The line-up. */
+/* --------------------------------------------------------- schedule */
+.uh-with { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 8px 12px; }
+.uh-with .uh-mate { font-weight: 600; }
+.uh-with small { color: var(--muted); font-size: 15px; font-weight: 400; }
+.uh-ask > .button-block { min-height: 52px; margin: 0; border-radius: 14px; font-size: 17px; text-decoration: none; }
+.uh-ask > .uh-fold { margin: 0 0 -8px; }
+.uh-home .uh-empty { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.uh-empty .uh-face { background: none; border: 1px dashed var(--muted); }
+.uh-empty .uh-icon { width: 16px; height: 16px; }
+.uh-off + .uh-line, .uh-line + .uh-off, .uh-off + .uh-off { border-top: 1px solid var(--border); }
+
+/* ---------------------------------------------------------- line-up */
 .uh-lineup, .uh-post ul { margin: 0; padding: 0; list-style: none; }
 .uh-post { padding: 8px 0; }
 .uh-post + .uh-post { border-top: 1px solid var(--border); }

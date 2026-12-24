@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.23-test';
+    const APP_VERSION = 'web-1.24-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1542,7 +1542,7 @@
     function placeTabs(info) {
         const nav = document.getElementById('tabs');
         const band = document.querySelector('.band');
-        const at = { home: viewNow() === 'availability' ? 'answer' : 'home', schedule: 'schedule', chats: 'messages' }[screen];
+        const at = { home: { availability: 'answer', schedule: 'schedule' }[viewNow()] || 'home', schedule: 'schedule', chats: 'messages' }[screen];
         const on = !!info && !!at && onPhone();
         document.body.classList.toggle('has-tabs', on);
         if (!nav || !band) return;
@@ -1599,7 +1599,8 @@
     }
     const versionLine = () => `Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}`;
 
-    const viewNow = () => (location.hash === '#availability' ? 'availability' : 'home');
+    /* web-1.24: on a phone the schedule is a view of the same page as Home and Sagot; a computer has its own page for it. */
+    const viewNow = () => (location.hash === '#availability' ? 'availability' : (location.hash === '#schedule' && onPhone() ? 'schedule' : 'home'));
     function placeRail() {
         const info = load();
         const nav = document.getElementById('rail');
@@ -1917,6 +1918,32 @@
         const ev = events.find((e) => Number(e.id) === Number(eventId)) || null;
         return B.withProxies(ev, ev ? boards.get(Number(ev.id)) : null, requests);
     };
+    /** How the duties of this member stand: { cancelled(d), standing(d, off) }, the same on Home and Schedule. */
+    function dutyWords(x) {
+        const evOf = (d) => x.events.get(d.eventId);
+        const cancelled = (d) => d.eventStatus === 'Cancelled' || !!(evOf(d) && evOf(d).status === 'Cancelled');
+        const replyOf = (d) => (x.replies ? x.replies.replies.get(String(d.id)) : null);
+        const standing = (d, off) => HV.standing(d, replyOf(d), x.answers.get(Number(d.eventId)), d.date === todayIso() && x.requests ? x.requests.get(String(d.id)) : null, off === undefined ? cancelled(d) : off);
+        return { evOf, cancelled, replyOf, standing };
+    }
+
+    /** web-1.24: the Schedule tab on a phone, from what Home loaded. */
+    function schedulePage(info, x) {
+        const shared = x.top.shared;
+        if (!shared || !shared.known) return HV.failed(T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
+        if (x.fromCache && !shared.events.length && !x.upcoming.length) return HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.'));
+        const today = todayIso();
+        const until = addDays(today, B.SCHEDULE_DAYS);
+        const key = (e) => e.date + (e.start || '');
+        const { cancelled, standing } = dutyWords(x);
+        return HV.schedule({
+            c: bctx(info), view: viewOf(shared.events, shared.boards, x.requests), cancelled, standing, askable: addDays(today, DAYS_AHEAD),
+            /* A duty later than these 4 weeks has no line-up here yet, only its own facts; one of a deleted service is left out. */
+            duties: x.upcoming.filter((d) => d.status !== 'Replaced' && (x.fromCache || d.date > until || shared.known.has(Number(d.eventId)))),
+            events: shared.events.filter((e) => e.status !== 'Completed').sort((a, b) => key(a).localeCompare(key(b))),
+        }) + (x.fromCache ? '' : HV.updated(false));
+    }
+
     function lineupHtml(info, events, view) {
         const next = B.nextEvent(events, todayIso());
         const v = next ? view(next.id) : {};
@@ -1927,6 +1954,17 @@
     function redrawBoard(info) {
         if (!B || !watch.events || !watch.boards) return;
         const boards = new Map(watch.boards.map((b) => [Number(b.id), b]));
+        if (main.querySelector('.uh-page[data-view="schedule"]')) {
+            const x = phoneDrawn && phoneDrawn.uid === info.uid && phoneDrawn.x;
+            if (!x) return;
+            x.top.shared = Object.assign({}, x.top.shared, { events: watch.events, boards, known: new Set(watch.events.map((e) => Number(e.id))) });
+            if (watch.requests) x.requests = new Map(watch.requests.map((r) => [r.id, r]));
+            const html = schedulePage(info, x);
+            /* "Last updated" alone is not a change. */
+            const same = (t) => t.replace(/<p class="uh-updated">.*?<\/p>/, '');
+            if (same(html) !== same(phoneDrawn.schedule)) { phoneDrawn.schedule = html; renderPhone(info, phoneDrawn, true); }
+            return;
+        }
         if (main.querySelector('.uh-home')) {
             const view = viewOf(watch.events, boards, watch.requests);
             HV.redraw(main, lineupHtml(info, watch.events, view), view);
@@ -2008,7 +2046,8 @@
         const y = window.scrollY;
         await homeScreen(load());
         if (screen !== 'home') return;
-        titles().forEach((d) => { if (open.includes(d.querySelector('summary').textContent)) d.open = true; });
+        /* renderPhone() has opened its own lines again: two services can have the same words. */
+        titles().filter((d) => !d.matches('.uh-line, .uh-who')).forEach((d) => { if (open.includes(d.querySelector('summary').textContent)) d.open = true; });
         window.scrollTo(0, y);
     }
 
@@ -2097,7 +2136,7 @@
             const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
             if (onPhone()) {
                 const x = { duties, upcoming, past, events, answers, leaderKey: lead ? lead.key : '', requests, people, replies, top, fromCache };
-                phone = Object.assign(phoneHome(info, x), { answers: answerPage(x) });
+                phone = Object.assign(phoneHome(info, x), { answers: answerPage(x), schedule: schedulePage(info, x), x });
             }
             body = `
                 ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
@@ -2124,7 +2163,7 @@
                 return joinScreen();
             }
             body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
-            if (onPhone()) phone = { top: HV.failed(plain(error)), home: '', answers: '' };
+            if (onPhone()) phone = { top: HV.failed(plain(error)), home: '', answers: '', schedule: '' };
         }
         if (seq !== homeSeq) return homeJob;
         if (screen !== 'home') return;
@@ -2159,7 +2198,7 @@
         if (wantedProxy) { wantedProxy = ''; if (/^#proxy=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
     }
 
-    /* web-1.23: Home and Sagot as they were last loaded, so the tab changes at once. */
+    /* web-1.23: Home, Sagot and Schedule as they were last loaded, so the tab changes at once. */
     let phoneDrawn = null;
     /** Draws the tab that is open. Only one of them is in the page: both have the buttons of the same duty. */
     function renderPhone(info, drawn, again) {
@@ -2167,17 +2206,19 @@
         const old = main.querySelector('.uh-page');
         const same = old && old.dataset.view === view;
         const folds = () => Array.from(main.querySelectorAll('.uh-line, .uh-who, .past'));
-        const title = (d) => (d.id || d.className + d.querySelector('summary').textContent);
+        /* The words of a line-up change with it, so there the service names it. */
+        const title = (d) => d.id || (d.closest('.uh-page[data-view="schedule"]') ? d.parentElement.closest('details, li').id + d.className : d.className + d.querySelector('summary').textContent);
         const open = same ? folds().filter((d) => d.open && !d.matches('.uh-away-add')).map(title) : [];
         const name = niceName(info.name);
         /* "Offline, this is the last schedule" is wrong when none was saved: the page says so itself. */
-        const nothingSaved = view === 'availability' && drawn.answers.startsWith('<section class="uh-card uh-state" role="alert"');
+        const html = { availability: drawn.answers, schedule: drawn.schedule }[view];
+        const nothingSaved = !!html && html.startsWith('<section class="uh-card uh-state" role="alert"');
         render(`
             <div class="home uh-page" data-view="${view}">
-            <h1 class="title sr-only">${view === 'availability' ? T('Answer', 'Sagot') : `Hi${name ? ', ' + esc(name) : ''}!`}</h1>
+            <h1 class="title sr-only">${view === 'schedule' ? 'Schedule' : view === 'availability' ? T('Answer', 'Sagot') : `Hi${name ? ', ' + esc(name) : ''}!`}</h1>
             ${flashHtml()}
             ${nothingSaved ? '' : drawn.top}
-            <div class="uh-home">${view === 'availability' ? drawn.answers : drawn.home + installBox()}</div>
+            <div class="uh-home">${view === 'home' ? drawn.home + installBox() : html}</div>
             </div>`);
         /* The result of an earlier tap is not said again. */
         if (again) main.querySelectorAll('.card-note').forEach((el) => el.remove());
@@ -2194,10 +2235,7 @@
         const today = todayIso();
         const shared = top.shared || { events: [], boards: new Map(), news: [] };
         const view = viewOf(shared.events, shared.boards, requests);
-        const evOf = (d) => events.get(d.eventId);
-        const cancelled = (d) => d.eventStatus === 'Cancelled' || (evOf(d) && evOf(d).status === 'Cancelled');
-        const replyOf = (d) => (replies ? replies.replies.get(String(d.id)) : null);
-        const standing = (d) => HV.standing(d, replyOf(d), answers.get(Number(d.eventId)), d.date === today && requests ? requests.get(String(d.id)) : null, cancelled(d));
+        const { evOf, cancelled, replyOf, standing } = dutyWords(x);
 
         /* The dark card: the next duty that is still this member's. */
         const next = upcoming.find((d) => (d.status === 'Assigned' || d.status === 'Served') && !cancelled(d));
@@ -2264,6 +2302,7 @@
     function screenFromHash() {
         const h = location.hash || '';
         if (h === '#chats') return 'chats';
+        if (h === '#schedule' && B && onPhone()) return 'home';
         if (h === '#schedule' || h === '#news' || h === '#inbox' || (h === '#ask' && helper)) return h.slice(1);
         const c = /^#chat=([ml][A-Za-z0-9]{1,40})$/.exec(h);
         return c ? 'chat:' + c[1] : 'home';
