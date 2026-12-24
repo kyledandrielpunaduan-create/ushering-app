@@ -376,13 +376,13 @@
 
         /**
          * web-1.26, as on Android (1.41): one card of chats; "New message" shows the names in its place.
-         * chats = [{ other, name, unread, text, time }], people = [{ key, name, find }].
+         * chats = [{ other, name, unread, text, time }], people = [{ key, name, find }]; open = the chat beside the list (computer).
          */
-        function chats({ chats: list, people: names }) {
+        function chats({ chats: list, people: names, open }) {
             const face = (name) => `<span class="chat-avatar" aria-hidden="true">${esc(B.initials(name))}</span>`;
             const role = (key) => (/^l/.test(key) ? ' <span class="chat-role">Leader</span>' : '');
             const talked = new Set(list.map((c) => c.other));
-            const rows = list.map((c) => `<li><a class="uh-row chat-row${c.unread ? ' is-unread' : ''}" href="#chat=${esc(c.other)}">${face(c.name)}
+            const rows = list.map((c) => `<li><a class="uh-row chat-row${c.unread ? ' is-unread' : ''}" href="#chat=${esc(c.other)}"${open && c.other === open ? ' aria-current="page"' : ''}>${face(c.name)}
                 <span class="uh-row-text"><strong>${esc(c.name)}${role(c.other)}</strong><span class="chat-last">${esc(c.text)}</span>
                     <span class="uh-chat-when">${c.unread ? newPill() : ''}${esc(c.time)}</span></span>${icon('chevron')}</a></li>`).join('');
             const pick = names.map((p) => `<li><a class="uh-row chat-person" href="#chat=${esc(p.key)}" data-name="${esc(p.find)}">${face(p.name)}
