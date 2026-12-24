@@ -89,20 +89,20 @@ a.button, .button-secondary { text-decoration: none; }
 .pc-lineup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .pc-lineup > * { margin: 0; }
 .pc-lineup .uh-pad { padding: 20px 20px 8px; }
-.pc-lineup .uh-lineup { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 20px 12px; margin-top: 16px; }
-.pc-lineup .uh-post { padding: 10px 0 0; border-top: 3px solid var(--pink); }
-.pc-lineup .uh-post h3 { margin: 0 0 6px; color: var(--text); font-family: var(--font-display); font-size: 17px; }
-.pc-lineup .uh-person { display: grid; grid-template-columns: 34px auto minmax(0, 1fr); grid-template-rows: auto auto; gap: 0 4px; align-content: center; min-height: 52px; }
-.pc-lineup .uh-face { grid-row: 1 / span 2; width: 34px; height: 34px; font-size: 13px; }
-.pc-lineup .uh-name { grid-column: 2 / -1; align-self: end; padding-left: 4px; line-height: 1.25; }
-.pc-lineup .uh-mark { grid-column: 2; grid-row: 2; width: 18px; }
-.pc-lineup .uh-person .uh-mark { background: none; }
-.pc-lineup .uh-word { grid-column: 3; grid-row: 2; font-size: 14px; line-height: 1.3; white-space: normal; }
-.pc-lineup .uh-person.is-open .uh-name { grid-row: 1 / span 2; align-self: center; }
-.pc-lineup .uh-person.is-me { margin: 0 -8px; padding: 0 8px; border-radius: 12px; background: var(--pink-soft); }
-.pc-lineup .uh-person.is-me .uh-face { background: var(--pink); color: #262224; }
-.pc-lineup .uh-person.is-me .uh-word { font-weight: 500; }
-.pc-lineup .uh-who { margin-top: 16px; }
+:is(.pc-lineup, .pc-people) .uh-lineup { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 20px 12px; margin-top: 16px; }
+:is(.pc-lineup, .pc-people) .uh-post { padding: 10px 0 0; border-top: 3px solid var(--pink); }
+:is(.pc-lineup, .pc-people) .uh-post h3 { margin: 0 0 6px; color: var(--text); font-family: var(--font-display); font-size: 17px; }
+:is(.pc-lineup, .pc-people) .uh-person { display: grid; grid-template-columns: 34px auto minmax(0, 1fr); grid-template-rows: auto auto; gap: 0 4px; align-content: center; min-height: 52px; }
+:is(.pc-lineup, .pc-people) .uh-face { grid-row: 1 / span 2; width: 34px; height: 34px; font-size: 13px; }
+:is(.pc-lineup, .pc-people) .uh-name { grid-column: 2 / -1; align-self: end; padding-left: 4px; line-height: 1.25; }
+:is(.pc-lineup, .pc-people) .uh-mark { grid-column: 2; grid-row: 2; width: 18px; }
+:is(.pc-lineup, .pc-people) .uh-person .uh-mark { background: none; }
+:is(.pc-lineup, .pc-people) .uh-word { grid-column: 3; grid-row: 2; font-size: 14px; line-height: 1.3; white-space: normal; }
+:is(.pc-lineup, .pc-people) .uh-person.is-open .uh-name { grid-row: 1 / span 2; align-self: center; }
+:is(.pc-lineup, .pc-people) .uh-person.is-me { margin: 0 -8px; padding: 0 8px; border-radius: 12px; background: var(--pink-soft); }
+:is(.pc-lineup, .pc-people) .uh-person.is-me .uh-face { background: var(--pink); color: #262224; }
+:is(.pc-lineup, .pc-people) .uh-person.is-me .uh-word { font-weight: 400; }
+:is(.pc-lineup, .pc-people) .uh-who { margin-top: 16px; }
 .pc-lineup .past { padding: 0 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .pc-lineup .past > summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
 .pc-lineup .past > summary::after { content: "›"; font-size: 24px; line-height: 1; }
@@ -124,20 +124,20 @@ a.button, .button-secondary { text-decoration: none; }
 /* -------------------------------------------------------------- sagot */
 /* The services on the left, each with its buttons on the right; the days away beside them. */
 .home > .uh-offline { margin: 0 0 16px; }
-.pc-answers { grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
-.pc-answers > .uh-state { grid-column: 1 / -1; }
+.pc-availability { grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.pc-availability > .uh-state { grid-column: 1 / -1; }
 .pc-asks, .pc-away { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .pc-asks > *, .pc-away > * { min-width: 0; margin: 0; }
-.pc-answers .uh-ask { grid-template-columns: minmax(0, 1fr) 312px; gap: 6px 20px; padding: 16px 20px; }
-.pc-answers .uh-ask > * { grid-column: 1; }
-.pc-answers .uh-ask > .uh-ask-meta { margin: 0; }
-.pc-answers .uh-ask-head { justify-content: flex-start; gap: 6px 12px; }
-.pc-answers .uh-ask > .uh-pair, .pc-answers .uh-ask > .rp-box { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
+.pc-availability .uh-ask { grid-template-columns: minmax(0, 1fr) 312px; gap: 6px 20px; padding: 16px 20px; }
+.pc-availability .uh-ask > * { grid-column: 1; }
+.pc-availability .uh-ask > .uh-ask-meta { margin: 0; }
+.pc-availability .uh-ask-head { justify-content: flex-start; gap: 6px 12px; }
+.pc-availability .uh-ask > .uh-pair, .pc-availability .uh-ask > .rp-box { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
 /* An opened form, and an answer with something to do, take the whole width. */
-.pc-answers .uh-ask > .rp-box:has(> details[open]), .pc-answers .uh-ask > .rp-box[data-state="no"], .pc-answers .uh-ask > .proxy:not(.rp-box), .pc-answers .uh-ask > .card-note { grid-column: 1 / -1; grid-row: auto; align-self: auto; }
-.pc-answers .rp-form .button-block { width: fit-content; min-width: 260px; }
-.pc-answers .rp-box:has(> details[open]) > .button, .pc-answers .uh-ask .rp-box > details[open] > summary { justify-self: start; width: 200px; }
-.pc-answers .uh-line-body .uh-pair { grid-template-columns: repeat(2, minmax(0, 200px)); }
+.pc-availability .uh-ask > .rp-box:has(> details[open]), .pc-availability .uh-ask > .rp-box[data-state="no"], .pc-availability .uh-ask > .proxy:not(.rp-box), .pc-availability .uh-ask > .card-note { grid-column: 1 / -1; grid-row: auto; align-self: auto; }
+.pc-availability .rp-form .button-block { width: fit-content; min-width: 260px; }
+.pc-availability .rp-box:has(> details[open]) > .button, .pc-availability .uh-ask .rp-box > details[open] > summary { justify-self: start; width: 200px; }
+.pc-availability .uh-line-body .uh-pair { grid-template-columns: repeat(2, minmax(0, 200px)); }
 
 .pc-away-add { padding: 16px; }
 .pc-away-add > p { margin: 0 0 12px; color: var(--muted); font-size: 15px; line-height: 1.4; }
@@ -161,7 +161,7 @@ a.button, .button-secondary { text-decoration: none; }
 
 /* Without room for both beside each other, the calendar stands below, with its dates on the right. */
 @media (max-width: 1319px) {
-    .pc-answers { grid-template-columns: minmax(0, 1fr); }
+    .pc-availability { grid-template-columns: minmax(0, 1fr); }
     .pc-away-add > form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
     .pc-away-add > form > * { grid-column: 2; }
     .pc-away-add > form > .cal { grid-column: 1; grid-row: 1 / span 9; }
@@ -182,17 +182,25 @@ a.button, .button-secondary { text-decoration: none; }
 .cal-day.is-on { background: var(--primary); color: var(--on-primary); }
 
 /* ------------------------------------------------------------- schedule */
-.is-joined .bd-schedule { margin-top: 20px; }
-.is-joined .bd-day { display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 0 28px; margin: 0 0 14px; padding: 18px 24px; }
-.is-joined .bd-day > * { grid-column: 1; }
-.is-joined .bd-day-when { font-size: 1rem; }
-.is-joined .bd-day-title { font-size: 1.3rem; }
-.is-joined .bd-day .bd-counts { flex-direction: column; gap: 2px; font-size: .95rem; }
-.is-joined .bd-day > .bd-roster { grid-column: 2; grid-row: 1 / span 3; margin: 0; padding: 12px 16px; border: 0; }
-.is-joined .bd-day .bd-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 16px; }
-.is-joined .bd-day .bd-slot { display: block; padding: 0; border: 0; }
-.is-joined .bd-day .bd-slot-role { display: block; padding: 0 0 6px; }
-.is-joined .bd-day .bd-slot-names { flex-direction: column; align-items: flex-start; }
+/* One row for each service: the date and the own post on the left, the line-up beside it. */
+.pc-schedule .pc-service { grid-template-columns: 270px minmax(0, 1fr); gap: 16px 24px; align-items: start; padding: 20px 24px 8px; }
+.pc-service.is-mine { box-shadow: inset 4px 0 0 var(--pink); }
+.pc-service-info { display: grid; justify-items: start; gap: 8px; padding-bottom: 12px; }
+.pc-own { display: grid; justify-items: start; gap: 8px; }
+.pc-own > * { margin: 0; }
+.pc-service-info > * { margin: 0; }
+.pc-service-info h3 { font-size: 20px; line-height: 1.25; }
+.pc-service-info > p { color: var(--muted); font-size: 16px; line-height: 1.4; }
+.pc-duty { display: grid; justify-items: start; gap: 8px; color: var(--text); }
+.pc-service-info .button { min-height: 48px; }
+.pc-people { min-width: 0; }
+.pc-people .uh-lineup { margin-top: 0; }
+@media (max-width: 1319px) {
+    .pc-schedule .pc-service { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 20px 4px; }
+    .pc-service-info { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 0; }
+    .pc-service-info > * { grid-column: 1; }
+    .pc-service-info > .pc-own { display: flex; align-items: center; gap: 16px; grid-column: 2; grid-row: 1 / span 3; }
+}
 
 /* ------------------------------------- announcements and notifications */
 .is-joined .bd-news, .is-joined .bd-inbox { max-width: 760px; margin-top: 12px; }

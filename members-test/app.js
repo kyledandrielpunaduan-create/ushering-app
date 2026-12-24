@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.29-test';
+    const APP_VERSION = 'web-1.30-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1705,15 +1705,15 @@
     }
     const versionLine = () => `Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}`;
 
-    /* web-1.24: on a phone the schedule is a view of the same page as Home and Sagot; a computer has its own page for it. */
-    const viewNow = () => (location.hash === '#availability' ? 'availability' : (location.hash === '#schedule' && onPhone() ? 'schedule' : 'home'));
-    /** web-1.28, on a computer: the name of the page on top, with the language and "Refresh" where they were (Home and Sagot). */
+    /* web-1.24: the schedule is a view of the same page as Home and Sagot (web-1.30: also on a computer). */
+    const viewNow = () => (location.hash === '#availability' ? 'availability' : (location.hash === '#schedule' && HV ? 'schedule' : 'home'));
+    /** web-1.28, on a computer: the name of the page on top, with the language and "Refresh" on Home, Schedule and Sagot. */
     function placeBar(info) {
         const bar = document.getElementById('pcbar');
         if (!bar) return;
         const first = info && HV ? HV.first(info.name) : '';
-        const title = screen === 'home' ? (viewNow() === 'availability' ? T('Answer', 'Sagot') : `Hi${first ? ', ' + esc(first) : ''}!`)
-            : { schedule: 'Schedule', news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), ask: 'AI helper' }[screen] || T('Messages', 'Mensahe');
+        const title = screen === 'home' ? ({ availability: T('Answer', 'Sagot'), schedule: 'Schedule' }[viewNow()] || `Hi${first ? ', ' + esc(first) : ''}!`)
+            : { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), ask: 'AI helper' }[screen] || T('Messages', 'Mensahe');
         const html = !info || !wide.matches ? '' : `<p class="pc-title" aria-hidden="true">${title}</p>
             ${screen === 'home' ? `${langSwitch()}<button type="button" class="button-secondary" data-act="refresh">${T('Refresh', 'I-refresh')}</button>` : ''}
             <span class="pc-who"><span>${esc(niceName(info.name))}</span>${B ? `<span class="pc-face" aria-hidden="true">${esc(B.initials(info.name))}</span>` : ''}</span>`;
@@ -2149,18 +2149,21 @@
     /** web-1.24: the Schedule tab on a phone, from what Home loaded. */
     function schedulePage(info, x) {
         const shared = x.top.shared;
-        if (!shared || !shared.known) return HV.failed(T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
-        if (x.fromCache && !shared.events.length && !x.upcoming.length) return HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.'));
+        const failed = (html) => ({ schedule: html, scheduleWide: html });
+        if (!shared || !shared.known) return failed(HV.failed(T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.')));
+        if (x.fromCache && !shared.events.length && !x.upcoming.length) return failed(HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.')));
         const today = todayIso();
         const until = addDays(today, B.SCHEDULE_DAYS);
         const key = (e) => e.date + (e.start || '');
         const { cancelled, standing } = dutyWords(x);
-        return HV.schedule({
+        const v = {
             c: bctx(info), view: viewOf(shared.events, shared.boards, x.requests), cancelled, standing, askable: addDays(today, DAYS_AHEAD),
             /* A duty later than these 4 weeks has no line-up here yet, only its own facts; one of a deleted service is left out. */
             duties: x.upcoming.filter((d) => d.status !== 'Replaced' && (x.fromCache || d.date > until || shared.known.has(Number(d.eventId)))),
             events: shared.events.filter((e) => e.status !== 'Completed').sort((a, b) => key(a).localeCompare(key(b))),
-        }) + (x.fromCache ? '' : HV.updated(false));
+        };
+        const updated = x.fromCache ? '' : HV.updated(false);
+        return { schedule: HV.schedule(v) + updated, scheduleWide: HV.scheduleWide(v) + updated };
     }
 
     function lineupHtml(info, events, view) {
@@ -2178,10 +2181,11 @@
             if (!x) return;
             x.top.shared = Object.assign({}, x.top.shared, { events: watch.events, boards, known: new Set(watch.events.map((e) => Number(e.id))) });
             if (watch.requests) x.requests = new Map(watch.requests.map((r) => [r.id, r]));
-            const html = schedulePage(info, x);
+            const page = schedulePage(info, x);
+            const at = wide.matches ? 'scheduleWide' : 'schedule';
             /* "Last updated" alone is not a change. */
             const same = (t) => t.replace(/<p class="uh-updated">.*?<\/p>/, '');
-            if (same(html) !== same(phoneDrawn.schedule)) { phoneDrawn.schedule = html; renderPhone(info, phoneDrawn, true); }
+            if (same(page[at]) !== same(phoneDrawn[at])) { Object.assign(phoneDrawn, page); renderPhone(info, phoneDrawn, true); }
             return;
         }
         if (main.querySelector('.uh-home')) {
@@ -2355,7 +2359,7 @@
             const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
             if (HV) {
                 const x = { duties, upcoming, past, events, answers, leaderKey: lead ? lead.key : '', requests, people, replies, top, fromCache };
-                drawn = Object.assign({ uid: info.uid, schedule: schedulePage(info, x), x }, answerPage(x), homeParts(info, x));
+                drawn = Object.assign({ uid: info.uid, x }, answerPage(x), schedulePage(info, x), homeParts(info, x));
             } else body = `
                 ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
                 <div class="home-news">${top.news}</div>
@@ -2381,7 +2385,7 @@
                 return joinScreen();
             }
             body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
-            if (HV) drawn = { uid: info.uid, top: HV.failed(plain(error)), home: '', wide: '', answers: '', answersWide: '', schedule: '' };
+            if (HV) drawn = { uid: info.uid, top: HV.failed(plain(error)), home: '', wide: '', answers: '', answersWide: '', schedule: '', scheduleWide: '' };
         }
         if (seq !== homeSeq) return homeJob;
         if (screen !== 'home') return;
@@ -2431,14 +2435,14 @@
         const name = niceName(info.name);
         /* "Offline, this is the last schedule" is wrong when none was saved: the page says so itself. */
         const pc = wide.matches;
-        const html = { availability: pc ? drawn.answersWide : drawn.answers, schedule: drawn.schedule }[view];
+        const html = { availability: pc ? drawn.answersWide : drawn.answers, schedule: pc ? drawn.scheduleWide : drawn.schedule }[view];
         const nothingSaved = !!html && html.startsWith('<section class="uh-card uh-state" role="alert"');
         render(`
             <div class="home uh-page" data-view="${view}">
             <h1 class="title sr-only">${view === 'schedule' ? 'Schedule' : view === 'availability' ? T('Answer', 'Sagot') : `Hi${name ? ', ' + esc(name) : ''}!`}</h1>
             ${flashHtml()}
             ${nothingSaved ? '' : drawn.top}
-            <div class="uh-home${pc ? (view === 'home' ? ' pc-home' : ' pc-answers') : ''}">${view !== 'home' ? html : pc ? drawn.wide : drawn.home + installBox()}</div>
+            <div class="uh-home${pc ? ` pc-${view}` : ''}">${view !== 'home' ? html : pc ? drawn.wide : drawn.home + installBox()}</div>
             </div>`);
         /* The result of an earlier tap is not said again. */
         if (again) main.querySelectorAll('.card-note').forEach((el) => el.remove());
@@ -2532,7 +2536,7 @@
     function screenFromHash() {
         const h = location.hash || '';
         if (h === '#chats') return 'chats';
-        if (h === '#schedule' && B && onPhone()) return 'home';
+        if (h === '#schedule' && HV) return 'home';
         if (h === '#schedule' || h === '#news' || h === '#inbox' || (h === '#ask' && helper)) return h.slice(1);
         const c = /^#chat=([ml][A-Za-z0-9]{1,40})$/.exec(h);
         return c ? 'chat:' + c[1] : 'home';
