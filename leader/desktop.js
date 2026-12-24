@@ -1,5 +1,5 @@
 /*
- * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability, Replacements, Attendance and Schedule).
+ * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability, Replacements, Attendance, Schedule and Members).
  *
  * The app itself is the same code as the Android app; build.py copies it here. This file only adds
  * what a wide screen needs, so the Android app never loads it:
@@ -10,7 +10,8 @@
  *  - Assignments as a table with a panel beside it,
  *  - Availability and Attendance as a table where several members can be marked at once,
  *  - Replacements as a list with the chosen post beside it,
- *  - Schedule as a table of all services, with who serves on each post.
+ *  - Schedule as a table of all services, with who serves on each post,
+ *  - Members as a table with the chosen member's page beside it.
  */
 (function () {
     'use strict';
@@ -777,9 +778,18 @@
         form.requestSubmit(form.querySelector('button'));
     }
 
+    /** The list on this page: its rows, the menu of a row, what ↑ ↓ and Esc do. */
+    function listNow() {
+        if (onBoard()) return { rows: board.rows, items: assignItems, stop: closePanel };
+        if (onPeople()) return { rows: people.rows, items: people.kind.items, move: movePeople, stop: stopPeople };
+        if (onPlan()) return { rows: plan.rows, items: planItems, move: movePlan, stop: () => false };
+        if (onCrew()) return { rows: crew.rows, items: crewItems, move: moveCrew, stop: stopCrew };
+        return { rows: swaps.rows, items: swapItems, move: moveSwaps, stop: backToSwaps };
+    }
+
     /* Every list: ⋮ and right-click. */
     function rowMenu(tr, left, top) {
-        const [rows, items] = onBoard() ? [board.rows, assignItems] : (onPeople() ? [people.rows, people.kind.items] : (onPlan() ? [plan.rows, planItems] : [swaps.rows, swapItems]));
+        const { rows, items } = listNow();
         const x = rows.find((row) => row.key === tr.dataset.key);
         if (x) openMenu(x, items(x), left, top);
     }
@@ -835,7 +845,7 @@
         const menu = document.querySelector('.dt-menu');
         if (event.key === 'Escape') {
             if (event.target.closest('.dt-more')) return; /* the app closes its own menu */
-            if (closeMenu() || (onBoard() ? closePanel() : (onPeople() ? stopPeople(event.target) : backToSwaps(event.target)))) event.preventDefault();
+            if (closeMenu() || listNow().stop(event.target)) event.preventDefault();
             return;
         }
         if (menu && event.key === 'Tab') { closeMenu(); return; }
@@ -843,7 +853,7 @@
         if (!step) return;
         const inMenu = menu && menu.contains(event.target);
         if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps')) return;
-        if (!inMenu && !onBoard()) { if ((onPeople() ? movePeople : (onPlan() ? movePlan : moveSwaps))(event.target, step)) event.preventDefault(); return; }
+        if (!inMenu && !onBoard()) { if (listNow().move(event.target, step)) event.preventDefault(); return; }
         const all = Array.from(inMenu ? menu.querySelectorAll('.overflow-item') : document.querySelectorAll('.dt-assign tbody [data-dt-main]'));
         const row = event.target.closest('tr');
         const at = inMenu ? all.indexOf(event.target) : all.findIndex((el) => row && row.contains(el));
@@ -1453,6 +1463,15 @@
         }
     });
 
+    const PAGER = '<div class="dt-pager" role="group" aria-label="Pages" hidden><span></span><button type="button" class="button-secondary" data-dt-page="-1">Previous</button><button type="button" class="button-secondary" data-dt-page="1">Next</button></div>';
+    function drawPager(page, pages, size, shown, all) {
+        const pager = document.querySelector('.dt-pager');
+        pager.hidden = pages < 2;
+        pager.querySelector('span').textContent = `${page * size + 1} to ${page * size + shown} of ${all}`;
+        pager.querySelector('[data-dt-page="-1"]').disabled = !page;
+        pager.querySelector('[data-dt-page="1"]').disabled = page >= pages - 1;
+    }
+
     /* -------------------------------------------------------- Schedule */
 
     /*
@@ -1564,11 +1583,7 @@
             el.querySelector('b').textContent = plan.rows.filter(PLAN_SHOW[el.dataset.dtShow][1]).length;
         });
         document.querySelector('.dt-plan .dt-count').textContent = `${all.length} ${all.length === 1 ? 'service' : 'services'} shown`;
-        const pager = document.querySelector('.dt-pager');
-        pager.hidden = pages < 2;
-        pager.querySelector('span').textContent = `${from + 1} to ${from + rows.length} of ${all.length}`;
-        pager.querySelector('[data-dt-page="-1"]').disabled = !plan.page;
-        pager.querySelector('[data-dt-page="1"]').disabled = plan.page >= pages - 1;
+        drawPager(plan.page, pages, PLAN_PAGE, rows.length, all.length);
     }
 
     /** A service that was just chosen elsewhere (a link, the switcher) must be in the table. */
@@ -1603,7 +1618,7 @@
             <div class="dt-chips" role="group" aria-label="Show">${Object.entries(PLAN_SHOW).map(([key, [label]]) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`).join('')}</div>
             <span class="sr-only dt-count" role="status"></span></div>
         <table><thead></thead><tbody></tbody></table>
-        <div class="dt-pager" role="group" aria-label="Pages" hidden><span></span><button type="button" class="button-secondary" data-dt-page="-1">Previous</button><button type="button" class="button-secondary" data-dt-page="1">Next</button></div>
+        ${PAGER}
         <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> choose <span>Right-click a service for more</span></p>
     </section>`;
         wrap.querySelector('.dt-tools').prepend(bar);
@@ -1689,6 +1704,316 @@
     });
     narrow.addEventListener('change', () => { if (onPlan()) drawPlan(); });
 
+    /* --------------------------------------------------------- Members */
+
+    /*
+     * One table for members/index and members/view: on members/view the app's own page of the member (contact, numbers,
+     * history, ⋮ actions) lies in the panel beside it.
+     */
+    const crew = { rows: [], chosen: 0, q: '', show: 'Active', gender: '', sort: 'name', down: false, page: 0, ticked: new Set(), last: 0, at: null, go: '', y: null, link: '', tops: { id: 0, y: 0 } };
+    const CREW_PAGE = 20;
+    const CREW_COLUMNS = [['name', 'Member'], ['phone', 'Phone'], ['times', 'Served'], ['served', 'Last served'], ['coming', 'Next post']];
+    const onCrew = () => !!document.querySelector('.dt-crew');
+    const crewRow = (id) => crew.rows.find((x) => x.id === id);
+
+    function readCrew() {
+        const posts = new Map();
+        DB.all(`SELECT a.member_id, e.event_date, r.role_name FROM assignments a INNER JOIN events e ON e.id = a.event_id
+                INNER JOIN event_roles er ON er.id = a.event_role_id INNER JOIN roles r ON r.id = er.role_id
+            WHERE a.status = 'Assigned' AND e.status NOT IN ('Completed', 'Cancelled') AND e.event_date >= :today
+            ORDER BY e.event_date, e.start_time, er.display_order, a.id`, { today: DB.today() })
+            .forEach((a) => posts.set(Number(a.member_id), (posts.get(Number(a.member_id)) || []).concat(a)));
+        return DB.all(`SELECT m.id, m.full_name, m.member_code, m.gender, m.phone, m.status, p.updated_at AS photo_updated_at,
+                (SELECT COUNT(*) FROM service_records sr WHERE sr.member_id = m.id) AS times,
+                (SELECT MAX(e.event_date) FROM service_records sr INNER JOIN events e ON e.id = sr.event_id WHERE sr.member_id = m.id) AS served
+            FROM members m LEFT JOIN member_photos p ON p.member_id = m.id ORDER BY m.full_name, m.id`).map((m, order) => {
+            const next = posts.get(Number(m.id)) || [];
+            return {
+                key: 'm' + m.id, id: Number(m.id), member: Number(m.id), order, name: m.full_name, face: App.memberAvatar(m, 'small'), about: [m.member_code, m.gender].filter(Boolean).join(' · '),
+                gender: m.gender || '', status: m.status, number: m.phone || '', phone: String(m.phone || '').replace(/[^\d+]/g, ''), times: Number(m.times) || 0, served: m.served || '',
+                coming: next.length ? next[0].event_date : '', post: next.length ? next[0].role_name : '', more: Math.max(0, next.length - 1),
+                words: [m.full_name, m.member_code, m.phone].concat(next.map((a) => a.role_name)).filter(Boolean).join(' ').toLowerCase(),
+            };
+        });
+    }
+
+    function shownCrew() {
+        const words = crew.q.toLowerCase().split(/\s+/).filter(Boolean);
+        const { sort: key, down } = crew;
+        const way = down ? -1 : 1;
+        /* Someone who was just marked inactive stays in the list as long as their page is open. */
+        return crew.rows.filter((x) => (crew.show === 'All' || x.status === crew.show || x.id === crew.chosen) && (!crew.gender || x.gender === crew.gender) && words.every((w) => x.words.includes(w)))
+            .sort((a, b) => (key === 'name' ? (a.order - b.order) * way : key === 'times' ? (a.times - b.times) * way
+                : Number(!a[key]) - Number(!b[key]) || a[key].localeCompare(b[key]) * way) || a.order - b.order);
+    }
+    const crewPage = () => shownCrew().slice(crew.page * CREW_PAGE, (crew.page + 1) * CREW_PAGE);
+
+    const crewHtml = (x) => `<tr data-key="${x.key}" class="${x.id === crew.chosen ? 'is-chosen' : ''}${crew.ticked.has(x.id) ? ' is-picked' : ''}">
+            <td class="dt-tick"><label><input type="checkbox" data-dt-tick="${x.id}"${crew.ticked.has(x.id) ? ' checked' : ''}><span class="sr-only">Select ${esc(x.name)}</span></label></td>
+            <th scope="row"><a class="dt-usher" href="${esc(link('members/view', { id: x.id }))}"${crew.chosen ? ' data-replace' : ''} data-dt-main${x.id === crew.chosen ? ' aria-current="true"' : ''}>${x.face}<span>${esc(x.name)}<small>${esc(x.about)}</small></span></a>${x.status === 'Active' ? '' : App.statusPill(x.status)}</th>
+            <td class="dt-phone">${esc(x.number)}</td><td class="dt-times">${x.times}×</td><td>${x.served ? esc(App.formatDate(x.served, 'short')) : '<span class="dt-plan-no">Not yet</span>'}</td>
+            <td>${x.coming ? `${esc(App.formatDate(x.coming, 'short'))}<small>${esc(x.post)}${x.more ? ` and ${x.more} more` : ''}</small>` : ''}</td>
+            <td class="dt-act"><a class="button-icon button-ghost dt-quiet" href="#/chats/view?with=m${x.id}" aria-label="Message ${esc(x.name)}" title="Message">${icon('message')}</a><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
+
+    function drawCrew() {
+        const table = document.querySelector('.dt-crew table');
+        if (!table) return;
+        const all = shownCrew();
+        const pages = Math.max(1, Math.ceil(all.length / CREW_PAGE));
+        crew.page = Math.min(crew.page, pages - 1);
+        const rows = crewPage();
+        table.tHead.innerHTML = `<tr><th scope="col" class="dt-tick"><label><input type="checkbox" data-dt-tick-all><span class="sr-only">Select everyone on this page</span></label></th>${sortHead(CREW_COLUMNS, crew.sort, crew.down)}<th scope="col"><span class="sr-only">Actions</span></th></tr>`;
+        table.tBodies[0].innerHTML = rows.map(crewHtml).join('')
+            || '<tr class="dt-none"><td colspan="7"><p>No matching members. Try another name or code.</p><button type="button" class="button-secondary" data-dt-clear>Show everyone</button></td></tr>';
+        document.querySelectorAll('.dt-crew [data-dt-show]').forEach((el) => {
+            el.setAttribute('aria-pressed', String(el.dataset.dtShow === crew.show));
+            el.querySelector('b').textContent = crew.rows.filter((x) => el.dataset.dtShow === 'All' || x.status === el.dataset.dtShow).length;
+        });
+        document.querySelector('.dt-crew select').value = crew.gender;
+        document.querySelector('.dt-crew .dt-count').textContent = `${all.length} ${all.length === 1 ? 'member' : 'members'} shown`;
+        drawPager(crew.page, pages, CREW_PAGE, rows.length, all.length);
+        drawCrewPicked();
+    }
+
+    function drawCrewPicked() {
+        const rows = crewPage();
+        const on = rows.filter((x) => crew.ticked.has(x.id)).length;
+        Object.assign(document.querySelector('.dt-crew [data-dt-tick-all]'), { checked: !!on && on === rows.length, indeterminate: on > 0 && on < rows.length });
+        const bar = document.querySelector('.dt-crew .dt-picked');
+        const picked = crew.rows.filter((x) => crew.ticked.has(x.id));
+        bar.hidden = !picked.length;
+        document.querySelector('.dt-crew .dt-table-tools').classList.toggle('is-under', !!picked.length);
+        const forms = [['Inactive', 'Active', 'Mark inactive'], ['Active', 'Inactive', 'Make active']].map(([status, from, label]) => {
+            const list = picked.filter((x) => x.status === from);
+            if (!list.length) return '';
+            const busy = list.filter((x) => x.coming);
+            const names = busy.map((x) => x.name.split(',').reverse().join(' ').trim());
+            const ask = status === 'Active' ? '' : ` data-confirm="${esc(busy.length ? `${names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', ')} still ${busy.length === 1 ? 'has' : 'have'} upcoming posts. You can find a replacement right after.` : 'Their history is kept, and you can make them active again at any time.')}" data-confirm-title="Mark ${list.length} ${list.length === 1 ? 'member' : 'members'} inactive?" data-confirm-ok="Mark inactive"`;
+            return `<form method="post" data-action="members/mark_many"${ask}>${hidden({ status, members: list.map((x) => x.id).join(','), back: crew.chosen || '' })}<button type="submit" class="button-secondary" data-busy-label="Saving…">${label}</button></form>`;
+        }).join('');
+        bar.innerHTML = picked.length ? `<strong role="status">${picked.length} selected</strong>${forms}<button type="button" class="button-ghost" data-dt-untick>Clear</button>` : '';
+    }
+
+    /** The app's page of the member, in the panel. */
+    function crewPanel(main) {
+        const panel = document.createElement('aside');
+        panel.className = 'card dt-panel';
+        panel.setAttribute('aria-label', 'Member');
+        if (!crew.chosen) {
+            panel.innerHTML = `<div class="dt-hint">${icon('user')}<p>Choose a member to see their history, message them or edit them.</p></div>`;
+            return panel;
+        }
+        panel.classList.add('is-on');
+        panel.innerHTML = `<header><div class="dt-panel-top"></div><a class="button-icon button-ghost" href="${esc(link('members/edit', { id: crew.chosen }))}" aria-label="Edit member" title="Edit">${icon('edit')}</a><button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header><div class="dt-panel-body"></div>`;
+        const menu = document.createElement('div');
+        moveMenu(menu);
+        panel.querySelector('[data-dt-close]').before(menu.firstElementChild || '');
+        panel.querySelector('.dt-panel-top').append(main.querySelector('.profile-head'));
+        const body = panel.querySelector('.dt-panel-body');
+        body.append(...main.childNodes);
+        /* Text messages are sent from a phone. */
+        body.querySelectorAll('a[href^="smsto:"]').forEach((el) => el.remove());
+        body.addEventListener('scroll', () => { crew.tops = { id: crew.chosen, y: body.scrollTop }; }, { passive: true });
+        return panel;
+    }
+
+    function drawMembers(path, again) {
+        const main = document.getElementById('main-content');
+        if (!main || notHereYet(main)) return;
+        const viewing = path === 'members/view';
+        if (viewing && !main.querySelector('.profile-head')) return;
+        main.classList.add('dt-page');
+        const rows = readCrew();
+        if (!rows.length) return; /* the app says how to add the first members */
+        const chosen = viewing ? Number(App.currentRoute().query.id) || 0 : 0;
+        if (!again) Object.assign(crew, { q: '', show: 'Active', gender: '', sort: 'name', down: false, page: 0, ticked: new Set(), last: 0, at: null, go: '', y: null });
+        const moved = chosen !== crew.chosen || !again;
+        Object.assign(crew, { rows, chosen });
+        crew.ticked.forEach((id) => { if (!crewRow(id)) crew.ticked.delete(id); });
+        if (!viewing && (!again || (crew.link !== location.hash && location.hash.includes('?')))) {
+            /* A link can bring its own search or filter: the app has read it. */
+            const chip = main.querySelector('[data-filter-chip][aria-pressed="true"]');
+            if (chip) crew.show = chip.dataset.filterChip.replace('status=', '');
+            const typed = document.getElementById('member-search');
+            if (typed && typed.value) crew.q = typed.value;
+        }
+        crew.link = location.hash;
+        if (chosen && moved) {
+            if (!shownCrew().some((x) => x.id === chosen)) Object.assign(crew, { q: '', gender: '' });
+            crew.page = Math.floor(shownCrew().findIndex((x) => x.id === chosen) / CREW_PAGE);
+        }
+
+        if (viewing) {
+            /* One page now: the title and the way back are those of the list. */
+            const up = document.querySelector('.topbar-up');
+            if (up) up.remove();
+            document.querySelector('.topbar-title').textContent = 'Members';
+        } else main.querySelectorAll('.members-tools, .members-count, .member-list, .page-primary').forEach((el) => el.remove());
+        const panel = crewPanel(main);
+        if (!viewing) document.querySelectorAll('.topbar-more, #overflow-menu').forEach((el) => el.remove());
+
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-crew';
+        const chip = (key, label) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`;
+        const active = rows.filter((x) => x.status === 'Active').length;
+        wrap.innerHTML = `
+    <div class="dt-tools"><strong class="dt-swap-title">${active} active ${active === 1 ? 'member' : 'members'}</strong><div class="dt-tools-end">
+        <a class="button-secondary" href="#/rotation/import">Import rotation history</a><a class="button-secondary" href="#/members/import">Import from CSV</a><a class="button" href="#/members/create">${icon('plus')}<span>Add member</span></a></div></div>
+    <div class="dt-columns"><section class="card dt-table" aria-label="Members">
+        <div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search name, code or phone</span><input type="search" placeholder="Name or code" autocomplete="off" value="${esc(crew.q)}"></label>
+            <div class="dt-chips" role="group" aria-label="Show">${chip('Active', 'Active')}${chip('Inactive', 'Inactive')}${chip('All', 'All')}</div>
+            <select aria-label="Gender"><option value="">Everyone</option><option>Male</option><option>Female</option></select>
+            <span class="sr-only dt-count" role="status"></span><div class="dt-picked" hidden></div></div>
+        <table><thead></thead><tbody></tbody></table>
+        ${PAGER}
+        <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close <span>Right-click a member for more</span></p>
+    </section></div>`;
+        wrap.querySelector('.dt-columns').append(panel);
+        const header = main.querySelector('.page-header');
+        if (header) header.after(wrap);
+        else main.append(wrap);
+        drawCrew();
+        const body = panel.querySelector('.dt-panel-body');
+        if (body && crew.tops.id === chosen) body.scrollTop = crew.tops.y;
+        if (crew.y !== null) window.scrollTo(0, crew.y);
+        crew.y = null;
+        if (crew.go === 'panel' && chosen) panel.querySelector('.dt-panel-body :is(a, button)').focus({ preventScroll: true });
+        else focusCrew(crew.at);
+        crew.go = '';
+    }
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        const tr = target.closest('.dt-crew tbody tr[data-key]');
+        crew.at = tr ? { key: tr.dataset.key, tick: target.matches('[data-dt-tick]') } : (target.matches('.dt-crew .dt-search input') ? { search: true } : null);
+    });
+    function focusCrew(at) {
+        if (!at) return;
+        const el = document.querySelector(at.search ? '.dt-crew .dt-search input' : `.dt-crew tr[data-key="${at.key}"] ${at.tick ? '[data-dt-tick]' : '[data-dt-main]'}`);
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (at.search) el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    function moveCrew(target, step) {
+        const all = Array.from(document.querySelectorAll('.dt-crew tbody tr[data-key]'));
+        const tr = target.closest('tr');
+        const next = all[tr ? all.indexOf(tr) + step : (step > 0 ? 0 : all.length - 1)];
+        if (next) next.querySelector(target.matches('[data-dt-tick]') ? '[data-dt-tick]' : '[data-dt-main]').focus();
+        return true;
+    }
+
+    /** Esc: the selection first, then the panel. */
+    function stopCrew(target) {
+        if (target.closest('.dt-search') && crew.q) return false; /* clears the search, as in any search field */
+        if (crew.ticked.size) { crew.ticked.clear(); drawCrew(); focusCrew(crew.at); return true; }
+        if (!crew.chosen) return false;
+        crew.at = { key: 'm' + crew.chosen };
+        crew.y = window.scrollY;
+        App.navigate('members/index', { replace: true });
+        return true;
+    }
+
+    const crewItems = (x) => menuLink('#/members/view?id=' + x.id, 'user', 'Open profile') + menuLink('#/chats/view?with=m' + x.id, 'message', 'Message')
+        + (x.phone.length > 2 ? menuLink('tel:' + x.phone, 'phone', 'Call') : '') + menuLink('#/members/edit?id=' + x.id, 'edit', 'Edit member')
+        + (x.status === 'Active' ? menuButton(`data-dt-status="${x.id}"`, 'x', 'Mark inactive', ' is-danger') : menuButton(`data-dt-status="${x.id}"`, 'check', 'Make active'));
+
+    /** The same form and question as in the ⋮ menu of the member's page. */
+    function changeStatus(id) {
+        const x = crewRow(id);
+        const { upcomingPosts, upcomingSentence, firstName } = App.MemberTools;
+        const posts = upcomingPosts(id);
+        const form = document.createElement('form');
+        form.method = 'post';
+        form.hidden = true;
+        form.dataset.action = x.status === 'Active' ? 'members/delete' : 'members/activate';
+        if (x.status === 'Active') {
+            Object.assign(form.dataset, { confirm: posts.length ? `${upcomingSentence(x.name, posts)} You can find a replacement right after.` : 'Their history is kept, and you can make them active again at any time.',
+                confirmTitle: `Mark ${firstName(x.name)} inactive?`, confirmOk: 'Mark inactive' });
+        }
+        form.innerHTML = `${hidden({ id })}<button type="submit">Save</button>`;
+        document.querySelector('.dt-crew').append(form);
+        form.requestSubmit(form.querySelector('button'));
+    }
+
+    route('members/mark_many', ({ post }) => {
+        const status = post && post.status === 'Active' ? 'Active' : 'Inactive';
+        const ids = post ? String(post.members).split(',').map(Number).filter(Boolean) : [];
+        const back = post && Number(post.back) ? 'members/view?id=' + Number(post.back) : 'members/index';
+        const list = ids.filter((id) => { const now = DB.value('SELECT status FROM members WHERE id = :id', { id }); return now && now !== status; });
+        if (!list.length) return redirect(back);
+        App.undoPoint(status === 'Active' ? 'Make active' : 'Mark inactive');
+        DB.transaction(() => list.forEach((id) => DB.run('UPDATE members SET status = :status WHERE id = :id', { status, id })));
+        crew.ticked.clear();
+        const posts = status === 'Active' ? 0 : list.reduce((n, id) => n + App.MemberTools.upcomingPosts(id).length, 0);
+        setFlash('success', `${list.length} ${list.length === 1 ? 'member is' : 'members are'} now ${status.toLowerCase()}.${posts ? ` Replace them on ${posts} upcoming ${posts === 1 ? 'post' : 'posts'}.` : ''}`, { undo: true });
+        return redirect(back);
+    }, { post: true });
+
+    document.addEventListener('click', (event) => {
+        if (!onCrew()) return;
+        const t = event.target;
+        let el;
+        if ((el = t.closest('[data-dt-show]'))) { Object.assign(crew, { show: el.dataset.dtShow, page: 0 }); drawCrew(); }
+        else if ((el = t.closest('[data-dt-sort]'))) {
+            const key = el.dataset.dtSort;
+            Object.assign(crew, { down: crew.sort === key ? !crew.down : false, sort: key, page: 0 });
+            drawCrew();
+            document.querySelector(`.dt-crew [data-dt-sort="${key}"]`).focus();
+        } else if ((el = t.closest('[data-dt-page]'))) { crew.page += Number(el.dataset.dtPage); drawCrew(); }
+        else if (t.closest('[data-dt-clear]')) {
+            Object.assign(crew, { q: '', show: 'All', gender: '', page: 0 });
+            const input = document.querySelector('.dt-search input');
+            input.value = '';
+            drawCrew();
+            input.focus();
+        } else if (t.closest('[data-dt-close]')) stopCrewPanel();
+        else if ((el = t.closest('[data-dt-status]'))) changeStatus(Number(el.dataset.dtStatus));
+        else if (t.closest('[data-dt-untick]')) { crew.ticked.clear(); drawCrew(); }
+        else if ((el = t.closest('[data-dt-tick-all]'))) {
+            crewPage().forEach((x) => crew.ticked[el.checked ? 'add' : 'delete'](x.id));
+            drawCrew();
+            document.querySelector('[data-dt-tick-all]').focus();
+        } else if ((el = t.closest('[data-dt-tick]'))) {
+            const id = Number(el.dataset.dtTick);
+            const ids = crewPage().map((x) => x.id);
+            const [from, to] = [ids.indexOf(crew.last), ids.indexOf(id)].sort((a, b) => a - b);
+            /* Shift takes everyone in between. */
+            (event.shiftKey && from >= 0 ? ids.slice(from, to + 1) : [id]).forEach((x) => {
+                crew.ticked[el.checked ? 'add' : 'delete'](x);
+                const tr = document.querySelector(`.dt-crew tr[data-key="m${x}"]`);
+                tr.classList.toggle('is-picked', el.checked);
+                tr.querySelector('[data-dt-tick]').checked = el.checked;
+            });
+            crew.last = id;
+            drawCrewPicked();
+        } else if ((el = t.closest('.dt-crew tbody tr[data-key]')) && !t.closest('a, button, label') && !String(getSelection())) {
+            const main = el.querySelector('[data-dt-main]');
+            main.focus({ preventScroll: true });
+            crew.go = 'row';
+            main.click();
+        }
+    });
+    function stopCrewPanel() {
+        crew.ticked.clear();
+        stopCrew(document.body);
+    }
+
+    /* Opening a member keeps the list where it is; with Enter the keyboard goes on in the panel. */
+    document.addEventListener('click', (event) => {
+        const el = event.target.closest('.dt-crew [data-dt-main]');
+        if (!el) return;
+        crew.y = window.scrollY;
+        if (!crew.go) crew.go = event.detail === 0 ? 'panel' : 'row';
+    }, true);
+
+    document.addEventListener('input', (event) => {
+        if (event.target.matches('.dt-crew .dt-search input')) Object.assign(crew, { q: event.target.value, page: 0 });
+        else if (event.target.matches('.dt-crew .dt-table-tools select')) Object.assign(crew, { gender: event.target.value, page: 0 });
+        else return;
+        drawCrew();
+    });
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -1720,6 +2045,7 @@
         }
         if (path === 'proxies/index' && wide.matches && !onSwaps()) drawReplacements(lastPath === path);
         if (path === 'schedule/index' && wide.matches && !onPlan()) drawSchedule(lastPath === path);
+        if (['members/index', 'members/view'].includes(path) && wide.matches && !onCrew()) drawMembers(path, lastPath.startsWith('members/'));
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */
@@ -1734,7 +2060,7 @@
         drawBadges();
         /* The "getting the schedule" picture goes away by itself, also when the shared schedule is empty. */
         const now = !!syncState().filling;
-        if (filling && !now && ['index', 'assignments/index', 'availability/index', 'attendance/index', 'proxies/index', 'schedule/index'].includes(App.currentRoute().path)) App.rerender();
+        if (filling && !now && ['index', 'assignments/index', 'availability/index', 'attendance/index', 'proxies/index', 'schedule/index', 'members/index'].includes(App.currentRoute().path)) App.rerender();
         /* The first answers came in without anything to tell: "Checking" is over. */
         else if (onSwaps() && swaps.live !== requestsLive() && !(App.isDirty && App.isDirty())) App.rerender();
         filling = now;
