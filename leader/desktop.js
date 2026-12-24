@@ -788,6 +788,7 @@
         if (onPlan()) return { rows: plan.rows, items: planItems, move: movePlan, stop: () => false };
         if (onCrew()) return { rows: crew.rows, items: crewItems, move: moveCrew, stop: stopCrew };
         if (onDates()) return { rows: dates.rows, items: dateItems, move: moveDates, stop: stopDates };
+        if (onTalks()) return { rows: talkRows(), items: talkItems, move: moveTalks, stop: stopTalks };
         if (onSlots()) return { rows: slots.rows, items: slotsItems, move: moveSlots, stop: stopSlots };
         return { rows: swaps.rows, items: swapItems, move: moveSwaps, stop: backToSwaps };
     }
@@ -831,7 +832,7 @@
     });
 
     document.addEventListener('contextmenu', (event) => {
-        const tr = event.target.closest('.dt-board tbody tr[data-key], .dt-swaps li[data-key]');
+        const tr = event.target.closest('.dt-board tbody tr[data-key], :is(.dt-swaps, .dt-talks) li[data-key]');
         if (!tr || tr.closest('.is-form') || !tr.querySelector('[data-dt-menu]') || event.target.closest('input[type="text"]')) return; /* a text field keeps the browser's own menu */
         event.preventDefault();
         const box = tr.getBoundingClientRect();
@@ -857,7 +858,7 @@
         const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
         if (!step) return;
         const inMenu = menu && menu.contains(event.target);
-        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps')) return;
+        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps, .dt-talks')) return;
         if (!inMenu && !onBoard()) { if (listNow().move(event.target, step)) event.preventDefault(); return; }
         const all = Array.from(inMenu ? menu.querySelectorAll('.overflow-item') : document.querySelectorAll('.dt-assign tbody [data-dt-main]'));
         const row = event.target.closest('tr');
@@ -2616,6 +2617,246 @@
     document.addEventListener('input', ({ target }) => { if (target.matches('.dt-roster input[name="pair_group"]')) slots.typed = { id: target.id, value: target.value }; });
     document.addEventListener('submit', ({ target }) => { if (target.closest('.dt-roster')) slots.typed = null; }, true);
 
+    /* -------------------------------------------------------- Messages */
+
+    /*
+     * chats/index and chats/view on one screen: the chats on the left, kept up to date by the database, and the app's own
+     * chat (its messages, its box, its queue of messages being sent, its invite when someone has not joined) on the right.
+     */
+    const talks = { rows: null, people: [], chosen: '', q: '', unread: false, picking: false, error: '', key: '', unsub: null, typed: new Map(), at: null, y: 0 };
+    const onTalks = () => !!document.querySelector('.dt-chats');
+    const talkBox = () => document.querySelector('.dt-chats .chat-form textarea');
+
+    function stopListening() {
+        if (talks.unsub) talks.unsub();
+        Object.assign(talks, { unsub: null, key: '', rows: null, error: '' });
+    }
+
+    function listenTalks(mine) {
+        if (talks.unsub && talks.key === mine.key) return;
+        stopListening();
+        talks.key = mine.key;
+        const { unreadOf } = App.ChatTools;
+        const millis = (t) => (t && t.toMillis ? t.toMillis() : 0);
+        talks.unsub = App.Online.internals.fb.db.collection('chats').where('members', 'array-contains', mine.key).onSnapshot((snap) => {
+            const rows = [];
+            snap.forEach((d) => {
+                const c = d.data({ serverTimestamps: 'estimate' });
+                const key = c.members.find((k) => k !== mine.key) || '';
+                const last = c.last || {};
+                rows.push({ key, saved: (c.names && c.names[key]) || '', at: millis(last.at), text: last.text ? (last.from === mine.key ? 'You: ' : '') + last.text : '', unread: unreadOf(c, mine.key) });
+            });
+            /* Offline, nothing here is not the same as no messages. */
+            talks.rows = rows.length || !snap.metadata.fromCache ? rows.sort((a, b) => b.at - a.at) : null;
+            talks.error = '';
+            Object.assign(counts, { messages: rows.filter((x) => x.unread).length, readAt: Date.now() });
+            drawBadges();
+            drawTalks();
+        }, (error) => {
+            console.warn(error);
+            Object.assign(talks, { unsub: null, error: App.Online.internals.plain(error) });
+            drawTalks();
+        });
+    }
+
+    async function readTalkPeople() {
+        const { key } = talks;
+        const people = (await App.OnlineChat.loadDirectory()).filter((p) => p.key !== key);
+        if (key !== talks.key) return;
+        talks.people = people;
+        drawTalks();
+    }
+
+    /** Someone in the list: the name as it is now, and what the menu needs. */
+    function talkPerson(x) {
+        const p = talks.people.find((one) => one.key === x.key);
+        const id = x.key.startsWith('m') ? Number(x.key.slice(1)) : 0;
+        const m = id ? DB.one('SELECT full_name, phone FROM members WHERE id = :id', { id }) : null;
+        const name = (p && p.name) || (m && m.full_name) || x.saved || 'Someone';
+        return Object.assign({}, x, { name, leader: x.key.startsWith('l'), member: m ? id : 0, phone: String((m && m.phone) || '').replace(/[^\d+]/g, '') });
+    }
+
+    /** { chats, others }: others are people without a chat, or everyone while choosing who to write to. */
+    function shownTalks() {
+        const words = talks.q.toLowerCase().split(/\s+/).filter(Boolean);
+        const match = (x) => words.every((w) => `${x.name} ${x.text || ''}`.toLowerCase().includes(w));
+        const rows = (talks.rows || []).map(talkPerson);
+        const chats = talks.picking ? [] : rows.filter((x) => (!talks.unread || x.unread || x.key === talks.chosen) && match(x));
+        const others = !talks.picking && (!words.length || talks.unread) ? [] : talks.people.map(talkPerson)
+            .filter((x) => match(x) && (talks.picking || !rows.some((one) => one.key === x.key)));
+        return { chats, others };
+    }
+
+    const talkHtml = (x) => `<li data-key="${esc(x.key)}"${x.unread ? ' class="is-unread"' : ''}><a class="dt-talk" href="${esc(link('chats/view', { with: x.key }))}"${talks.chosen ? ' data-replace' : ''} data-dt-main${x.key === talks.chosen ? ' aria-current="true"' : ''}>
+            <span class="avatar chat-avatar" aria-hidden="true">${esc(App.ChatTools.initials(x.name))}</span>
+            <span class="dt-talk-text"><strong>${esc(x.name)}${x.leader ? '<span class="chat-role">Leader</span>' : ''}</strong>${x.at ? `<time>${esc(App.ChatTools.timeText(x.at))}</time>` : ''}
+                ${x.text ? `<span>${esc(x.text)}</span>` : ''}${x.unread ? '<b>New</b>' : ''}</span></a>
+            <button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></li>`;
+
+    function drawTalks() {
+        const list = document.querySelector('.dt-talks');
+        if (!list) return;
+        const { chats, others } = shownTalks();
+        const { at } = talks;
+        const top = list.scrollTop;
+        const note = (title, text, button) => `<div class="dt-hint">${icon('message')}<p><strong>${title}</strong></p><p>${esc(text)}</p>${button || ''}</div>`;
+        const unread = (talks.rows || []).filter((x) => x.unread).length;
+        let html = chats.length ? `<ul aria-label="Chats">${chats.map(talkHtml).join('')}</ul>` : '';
+        if (others.length) html += `<h2>${talks.picking ? 'Who will you write to?' : 'Start a chat'}</h2><ul aria-label="People">${others.map(talkHtml).join('')}</ul>`;
+        if (talks.error && !talks.picking) html = note('Can’t load the messages', talks.error, '<button type="button" class="button-secondary" data-dt-again>Try again</button>');
+        else if (!html && talks.q) html = note('No one found', 'Try another name or word. Only people who use the app are here.', '<button type="button" class="button-secondary" data-dt-clear>Clear the search</button>');
+        else if (!html && talks.picking) html = note('Nobody to message yet', 'People show here once they use the app.');
+        else if (!talks.rows && !html) {
+            html = navigator.onLine === false ? note('You are offline', 'The messages show here when this computer is connected again.')
+                : `<div class="dt-talk-bones" role="status"><span class="sr-only">Getting the messages…</span>${bone('is-tall').repeat(5)}</div>`;
+        } else if (!html) html = talks.unread ? note('No unread messages', 'You have read everything.') : note('No messages yet', 'Press New message to write to a leader or an usher.');
+        list.innerHTML = html;
+        list.scrollTop = top;
+        document.querySelector('.dt-chats .dt-swap-title').textContent = unread ? `${unread} unread ${unread === 1 ? 'chat' : 'chats'}` : (talks.rows ? 'No unread chats' : 'Chats');
+        document.querySelectorAll('.dt-chats [data-dt-show]').forEach((el) => el.setAttribute('aria-pressed', String((el.dataset.dtShow === 'unread') === talks.unread)));
+        document.querySelector('.dt-chats .dt-chips').hidden = talks.picking;
+        document.querySelector('.dt-chats [data-dt-pick]').innerHTML = talks.picking ? `${icon('x')}<span>Back to chats</span>` : `${icon('plus')}<span>New message</span>`;
+        /* The list changed under the keyboard. */
+        if (at && at.key && document.activeElement === document.body) focusTalk(at);
+    }
+
+    function talkPanel(main, title) {
+        const panel = document.createElement('section');
+        panel.className = 'card dt-talk-panel';
+        if (!talks.chosen) {
+            panel.setAttribute('aria-label', 'Chat');
+            panel.innerHTML = `<div class="dt-hint">${icon('message')}<p>Choose a chat to read it and answer here.</p></div>`;
+            return panel;
+        }
+        const x = talkPerson({ key: talks.chosen, saved: title });
+        panel.setAttribute('aria-label', `Chat with ${x.name}`);
+        panel.innerHTML = `<header><span class="avatar chat-avatar" aria-hidden="true">${esc(App.ChatTools.initials(x.name))}</span><h2>${esc(x.name)}${x.leader ? '<span class="chat-role">Leader</span>' : ''}</h2>
+            ${x.member ? `<a class="button-secondary" href="${esc(link('members/view', { id: x.member }))}">Open profile</a>` : ''}
+            <button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header>
+            <div class="dt-talk-body"></div>`;
+        const body = panel.querySelector('.dt-talk-body');
+        body.append(...Array.from(main.childNodes).filter((el) => !(el.matches && el.matches('.page-header'))));
+        if (body.querySelector('.chat-form')) body.insertAdjacentHTML('beforeend', '<p class="dt-keys"><kbd>Enter</kbd> send <span><kbd>Shift</kbd> + <kbd>Enter</kbd> new line</span> <span><kbd>Esc</kbd> close</span></p>');
+        return panel;
+    }
+
+    function drawChats(path, again) {
+        const main = document.getElementById('main-content');
+        const { fb } = App.Online.internals;
+        const mine = main && fb && fb.db ? App.ChatTools.me() : null;
+        if (!mine) { stopListening(); return; } /* the app says how to sign in, or what went wrong */
+        main.classList.add('dt-page');
+        const chosen = path === 'chats/view' ? String(App.currentRoute().query.with || '') : '';
+        if (!again) Object.assign(talks, { q: '', unread: false, picking: false, at: null, y: 0 });
+        const moved = chosen !== talks.chosen || !again;
+        if (moved && chosen) Object.assign(talks, talks.picking ? { picking: false, q: '' } : {});
+        talks.chosen = chosen;
+        const bar = document.querySelector('.topbar-title');
+        const title = bar.textContent.replace(/ \(leader\)$/, '');
+        const up = document.querySelector('.topbar-up');
+        if (up) up.remove();
+        bar.textContent = 'Messages';
+        const panel = talkPanel(main, title);
+        main.querySelectorAll('.chat-page').forEach((el) => el.remove());
+
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-chats';
+        wrap.innerHTML = `
+    <div class="dt-tools"><strong class="dt-swap-title" role="status"></strong><div class="dt-tools-end"><button type="button" class="button" data-dt-pick>${icon('plus')}<span>New message</span></button></div></div>
+    <div class="dt-talk-columns"><section class="card dt-talk-side" aria-label="Chats">
+        <div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search a name or the last message</span><input type="search" placeholder="Search" autocomplete="off" value="${esc(talks.q)}"></label>
+            <div class="dt-chips" role="group" aria-label="Show"><button type="button" data-dt-show="all">All</button><button type="button" data-dt-show="unread">Unread</button></div></div>
+        <div class="dt-talks"></div>
+    </section></div>`;
+        wrap.querySelector('.dt-talk-columns').append(panel);
+        const header = main.querySelector('.page-header');
+        if (header) header.after(wrap);
+        else main.append(wrap);
+        listenTalks(mine);
+        drawTalks();
+        const list = wrap.querySelector('.dt-talks');
+        list.scrollTop = talks.y;
+        list.addEventListener('scroll', () => { talks.y = list.scrollTop; }, { passive: true });
+        const box = talkBox();
+        if (box && talks.typed.has(chosen)) {
+            box.value = talks.typed.get(chosen);
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        App.OnlineChat.fitChat();
+        if (moved && box) box.focus({ preventScroll: true });
+        else focusTalk(talks.at);
+        if (!again || !talks.people.length) readTalkPeople();
+    }
+
+    /* What is typed stays with its chat, also after looking at another chat or page. */
+    function keepTyped() {
+        const box = talkBox();
+        if (!box) return;
+        const key = box.form.dataset.with;
+        if (box.value.trim()) talks.typed.set(key, box.value);
+        else talks.typed.delete(key);
+    }
+    window.addEventListener('hashchange', keepTyped, true);
+    document.addEventListener('input', ({ target }) => {
+        if (target.matches('.dt-chats .chat-form textarea')) keepTyped();
+        else if (target.matches('.dt-chats .dt-search input')) { talks.q = target.value; document.querySelector('.dt-talks').scrollTop = 0; drawTalks(); }
+    });
+    document.addEventListener('submit', ({ target }) => { if (target.matches('.dt-chats .chat-form')) talks.typed.delete(target.dataset.with); }, true);
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        const li = target.closest('.dt-talks li[data-key]');
+        talks.at = li ? { key: li.dataset.key } : (target.matches('.dt-chats .dt-search input') ? { search: true } : (target.matches('.dt-chats .chat-form textarea') ? { box: true } : null));
+    });
+    function focusTalk(at) {
+        if (!at) return;
+        const el = at.box ? talkBox() : document.querySelector(at.search ? '.dt-chats .dt-search input' : `.dt-talks li[data-key="${CSS.escape(at.key)}"] [data-dt-main]`);
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (!at.key) el.setSelectionRange(el.value.length, el.value.length);
+        else el.scrollIntoView({ block: 'nearest' });
+    }
+
+    function moveTalks(target, step) {
+        const all = Array.from(document.querySelectorAll('.dt-talks [data-dt-main]'));
+        const li = target.closest('li');
+        const next = all[li ? all.indexOf(li.querySelector('[data-dt-main]')) + step : (step > 0 ? 0 : all.length - 1)];
+        if (next) next.focus();
+        return true;
+    }
+
+    function pickTalk(on) {
+        Object.assign(talks, { picking: on, q: '', at: null });
+        document.querySelector('.dt-chats .dt-search input').value = '';
+        document.querySelector('.dt-talks').scrollTop = 0;
+        drawTalks();
+        if (on) { focusTalk({ search: true }); readTalkPeople(); } else document.querySelector('[data-dt-pick]').focus({ preventScroll: true });
+    }
+
+    /** Esc: the search, then choosing a person, then the chat. */
+    function stopTalks(target) {
+        if (target.closest('.dt-search') && talks.q) return false; /* clears the search, as in any search field */
+        if (talks.picking) { pickTalk(false); return true; }
+        if (!talks.chosen) return false;
+        talks.at = { key: talks.chosen };
+        App.navigate('chats/index', { replace: true });
+        return true;
+    }
+
+    const talkItems = (x) => menuLink(link('chats/view', { with: x.key }), 'message', 'Open chat')
+        + (x.member ? menuLink(link('members/view', { id: x.member }), 'user', 'Open profile') : '') + (x.phone.length > 2 ? menuLink('tel:' + x.phone, 'phone', 'Call') : '');
+    const talkRows = () => { const { chats, others } = shownTalks(); return chats.concat(others); };
+
+    document.addEventListener('click', ({ target }) => {
+        if (!onTalks()) return;
+        const show = target.closest('[data-dt-show]');
+        if (show) { talks.unread = show.dataset.dtShow === 'unread'; drawTalks(); }
+        else if (target.closest('[data-dt-pick]')) pickTalk(!talks.picking);
+        else if (target.closest('[data-dt-clear]')) { talks.q = ''; document.querySelector('.dt-chats .dt-search input').value = ''; drawTalks(); focusTalk({ search: true }); }
+        else if (target.closest('[data-dt-again]')) { listenTalks(App.ChatTools.me()); drawTalks(); }
+        else if (target.closest('.dt-talk-panel [data-dt-close]')) { talks.picking = false; stopTalks(target); }
+    });
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -2626,6 +2867,8 @@
     document.addEventListener('ushering-render', (event) => {
         ready = true;
         const { path } = event.detail || {};
+        const chatting = ['chats/index', 'chats/view'].includes(path) && wide.matches && !!Session.user;
+        if (!chatting) stopListening();
         if (path === 'auth/login') {
             if (!hasLogin()) { App.navigate('setup/index', { replace: true }); return; }
             const usher = document.querySelector('.auth-usher');
@@ -2653,6 +2896,7 @@
             if (onSlots()) redrawSlots();
             else drawSlotsPage(lastPath === path);
         }
+        if (chatting && !onTalks()) drawChats(path, lastPath.startsWith('chats/'));
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */

@@ -156,7 +156,7 @@
         const [chats, directory] = await Promise.all([loadChats(mine), loadDirectory()]);
         const people = directory.filter((p) => p.key !== mine.key);
         /* Offline with no saved copy is not the same as no messages. */
-        if (chats.fromCache && !chats.length && !people.length) throw new Error(T('You are offline, and nothing is saved on this phone yet.', 'Offline ka, at wala pang naka-save sa phone na ito.'));
+        if (chats.fromCache && !chats.length && !people.length) throw new Error(T('You are offline, and nothing is saved on this computer yet.', 'Offline ka, at wala pang naka-save sa phone na ito.'));
         const talked = new Set();
         const rows = chats.map((c) => {
             const other = c.members.find((k) => k !== mine.key);
@@ -176,7 +176,7 @@
         }).join('');
         const none = `<section class="uh-card uh-state chat-list"><span class="dash-row-icon">${icon('message')}</span><h2>${T('No messages yet', 'Wala pang mensahe')}</h2>
             <p>${T('Tap “New message” to write to a leader or to another usher.', 'Pindutin ang “Bagong mensahe” para sumulat sa leader o sa kapwa usher.')}</p></section>`;
-        return `${chats.fromCache ? H.updated(true, 'messages', T('These are the messages saved on this phone.', 'Ito ang mga mensaheng naka-save sa phone na ito.')) : ''}
+        return `${chats.fromCache ? H.updated(true, 'messages', T('These are the messages saved on this computer.', 'Ito ang mga mensaheng naka-save sa phone na ito.')) : ''}
             <details class="chat-new">
                 <summary class="button button-block"><span class="uh-chat-open">${icon('plus')}<span class="button-label">${T('New message', 'Bagong mensahe')}</span></span><span class="uh-chat-close">${icon('x')}<span class="button-label">${T('Close', 'Isara')}</span></span></summary>
                 ${people.length ? `<h2>${T('Who will you write to?', 'Kanino ka susulat?')}</h2>
@@ -377,7 +377,7 @@
                 title: T('Messages', 'Mga mensahe'),
                 body: O().usherMode()
                     ? `<div class="notice-warn" role="status"><p>${T('Sign in to the online account first.', 'Mag-sign in muna sa online account.')}</p></div>`
-                    : emptyState('message', 'Sign in to send messages', 'Messages work with the online account. Sign in once on this phone.', onlineLink('Go to sign in')),
+                    : emptyState('message', 'Sign in to send messages', 'Messages work with the online account. Sign in once on this computer.', onlineLink('Go to sign in')),
             };
         }
         if (!KEY.test(otherKey) || otherKey === mine.key) return null;
@@ -683,5 +683,6 @@
     });
 
     /** The Messages button on the usher home, with the number of unread chats. */
+    App.ChatTools = { me, unreadOf, timeText, initials };
     App.OnlineChat = { sendText, fitChat, publishDirectory, chatIdOf, loadDirectory, unreadCount, unreadChats, _live: live, base };
 }());
