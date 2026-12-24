@@ -20,7 +20,7 @@
     'use strict';
 
     const App = window.App;
-    const { esc, route, redirect, setFlash, field } = App;
+    const { esc, route, redirect, setFlash, takeFlash, field } = App;
     const icon = (name) => App.icon(name);
     const O = () => App.Online;
     const I = () => App.Online.internals;
@@ -45,7 +45,8 @@
     /* After the page is drawn: the card with the note is scrolled into view, then the note is used up. */
     document.addEventListener('ushering-render', () => {
         if (!note) return;
-        const el = document.getElementById(note.anchor);
+        const box = document.getElementById(note.anchor);
+        const el = (box && box.querySelector('.usher-card-note')) || box;
         note = null;
         if (el && typeof el.scrollIntoView === 'function') {
             try { el.scrollIntoView({ block: 'center' }); } catch (_) { el.scrollIntoView(); }
@@ -116,14 +117,14 @@
         return note ? `${pick}: ${note}` : pick;
     }
 
-    function reasonPicker(prefix, current) {
+    function reasonPicker(prefix, current, required) {
         const cur = String(current || '');
         const curPick = REASONS.find((r) => r !== 'Other' && (cur === r || cur.startsWith(r + ': '))) || (cur ? 'Other' : '');
         const curNote = curPick && curPick !== 'Other' ? cur.slice(curPick.length + 2) : (curPick === 'Other' && cur !== 'Other' ? cur : '');
         return `
             <fieldset class="usher-reasons">
                 <legend>${T('Why can’t you serve?', 'Bakit hindi ka makakapag-serve?')}</legend>
-                ${REASONS.map((r, i) => `<label class="check-row usher-reason"><input type="radio" name="reason_pick" value="${esc(r)}" id="${prefix}-r${i}"${curPick === r ? ' checked' : ''}><span>${esc(reasonLabel(r))}</span></label>`).join('')}
+                ${REASONS.map((r, i) => `<label class="check-row usher-reason"><input type="radio" name="reason_pick" value="${esc(r)}" id="${prefix}-r${i}"${required ? ' required' : ''}${curPick === r ? ' checked' : ''}><span>${esc(reasonLabel(r))}</span></label>`).join('')}
             </fieldset>
             <div class="field"><label for="${prefix}-note">${T('Details (optional)', 'Detalye (kung gusto mo)')}</label>
                 <input id="${prefix}-note" type="text" name="note" maxlength="${NOTE_MAX}" value="${esc(curNote)}" autocomplete="off" placeholder="${T('e.g. night shift', 'hal. night shift')}"></div>`;
@@ -140,87 +141,210 @@
 
     /* ============================================================ USHER */
 
-    /** replies = what reply-core.js loaded (1.21), or null. */
-    async function usherSection(info, duties, replies) {
+    /** The services of the next weeks that a member can answer for, and their own answers. */
+    async function loadServices(info) {
+        const { fb, todayIso, addDays } = I();
+        const today = todayIso();
+        const [evSnap, avSnap] = await Promise.all([
+            getDocs(fb.db.collection('events').where('date', '>=', today).where('date', '<=', addDays(today, DAYS_AHEAD)).orderBy('date').limit(40)),
+            getDocs(fb.db.collection('availability').where('memberId', '==', info.memberId)),
+        ]);
+        const answers = new Map();
+        avSnap.forEach((d) => { const v = d.data(); answers.set(Number(v.eventId), v); });
+        const events = [];
+        evSnap.forEach((d) => {
+            const v = d.data();
+            if (v.status !== 'Cancelled' && v.status !== 'Completed') events.push(Object.assign({ id: Number(d.id) }, v));
+        });
+        return { events, answers, fromCache: !!(evSnap.metadata && evSnap.metadata.fromCache) };
+    }
+
+    /**
+     * What the member said for one service: { s: 'none' | 'yes' | 'no', duty, onDuty, a }.
+     * 1.21: with a post there, before the service day, the answer is the one to the post (onDuty, reply-core.js).
+     */
+    function wordOn(e, answers, duties, replies) {
+        const a = answers.get(e.id);
+        const duty = (duties || []).find((d) => Number(d.eventId) === e.id && d.status === 'Assigned');
+        if (duty && replies && duty.date > I().todayIso()) {
+            return { a, duty, onDuty: true, s: window.ReplyCore.dutyState(replies.replies.get(String(duty.id)), a).s };
+        }
+        return { a, duty, onDuty: false, s: a ? (a.status === 'Unavailable' ? 'no' : 'yes') : 'none' };
+    }
+
+    /** 1.37: how many services still wait for this member's answer, for the Sagot tab. */
+    async function countOpen(info, duties, replies) {
+        const { events, answers } = await loadServices(info);
+        return events.filter((e) => wordOn(e, answers, duties, replies).s === 'none').length;
+    }
+
+    /* -------------------------------------------------- 1.38: the Sagot page */
+
+    /* What was asked on the page: it stays in its place after the tap, until the next visit. */
+    let asked = new Set();
+    /* The services on the page, for the sheet with the reasons. */
+    let shown = new Map();
+
+    const servePage = (html) => I().usherPage(T('Answer', 'Sagot'), html, { bell: true, tab: 'answer', hello: T('Answer', 'Sagot') });
+
+    route('usher/answer', async () => {
+        const info = usherGuard();
+        if (!info || !O().config()) return redirect('usher/home');
+        const H = App.OnlineHome;
+        const staying = !!document.querySelector('[data-uh-page="answer"]');
+        const loaded = H.skeleton(servePage, 'usher/answer', 'answer');
+        let body;
         try {
-            const { fb, todayIso, addDays, fmt, whenText } = I();
-            const relLabel = (iso) => {
-                const en = fmt(iso, 'relative') || fmt(iso, 'short');
-                return UL() ? UL().relative(iso, en) : en;
-            };
-            const db = fb.db;
-            const today = todayIso();
-            const until = addDays(today, DAYS_AHEAD);
-            const [evSnap, avSnap, awaySnap] = await Promise.all([
-                getDocs(db.collection('events').where('date', '>=', today).where('date', '<=', until).orderBy('date').limit(40)),
-                getDocs(db.collection('availability').where('memberId', '==', info.memberId)),
-                getDocs(db.collection('away').where('memberId', '==', info.memberId)),
-            ]);
-            const answers = new Map();
-            avSnap.forEach((d) => { const v = d.data(); answers.set(Number(v.eventId), v); });
-            const events = [];
-            evSnap.forEach((d) => {
-                const v = d.data();
-                if (v.status === 'Cancelled' || v.status === 'Completed') return;
-                events.push(Object.assign({ id: Number(d.id) }, v));
-            });
-            const aways = [];
-            awaySnap.forEach((d) => { const v = d.data(); if (v.to >= today) aways.push(Object.assign({ id: d.id }, v)); });
-            aways.sort((a, b) => a.from.localeCompare(b.from));
+            await I().withTimeout(O().ensureFirebase(), 15000, T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
+            const user = I().currentUser();
+            /* Signed out, or removed by the leader: Home says it and asks for a new code. */
+            if (!user || user.uid !== info.uid) return redirect('usher/home');
+            body = await answerHtml(info, staying);
+        } catch (error) {
+            console.warn(error);
+            if (error && error.code === 'permission-denied') return redirect('usher/home');
+            body = H.failed(I().plain(error));
+        } finally {
+            loaded();
+        }
+        const flashed = takeFlash();
+        const inCard = !!note || body.includes('usher-card-note');
+        return servePage(`<div class="uh-home" data-uh-page="answer">
+            ${flashed.success && !inCard ? `<p class="notice-success" role="status">${esc(flashed.success)}</p>` : ''}
+            ${flashed.error && !inCard ? `<p class="auth-error" role="alert">${icon('alert')}<span>${esc(flashed.error)}</span></p>` : ''}
+            ${body}</div>`);
+    }, { public: true });
 
-            const card = (e) => {
-                const a = answers.get(e.id);
-                const state = a ? (a.status === 'Unavailable' ? 'no' : 'yes') : 'none';
-                const pill = state === 'yes' ? `<span class="pill pill-ok">${T('Available', 'Makakapag-serve')}</span>`
-                    : (state === 'no' ? `<span class="pill pill-danger">${T('Can’t serve', 'Hindi makakapag-serve')}</span>` : `<span class="pill">${T('Not answered', 'Wala pang sagot')}</span>`);
-                const locked = a && a.by === 'leader';
-                const p = `av-${e.id}`;
-                const open = note && note.anchor === p && note.open;
-                /* 1.11 (review N3): the answer is a sentence, and the buttons stay plain buttons to change it. */
-                /* 1.13 (Kyle's rule): answer before 12:00 AM of the service day; from then until it starts, find your own replacement. */
-                const S = App.Suggest;
-                const late = S ? S.nowLocal() >= S.deadlineOf(e.date) : false;
-                const deadlineLine = !locked && S && state !== 'no' && !late && e.date <= addDays(today, 6)
-                    ? `<p class="usher-deadline">${icon('clock')}<span>${T(`Can’t serve? Tell your leaders by ${esc(fmt(addDays(e.date, -1), 'short'))}, 11:59 PM. On the service day itself, you find your own replacement.`, `Hindi makakapag-serve? Sabihan ang mga leader hanggang ${esc(fmt(addDays(e.date, -1), 'short'))}, 11:59 PM. Sa mismong araw ng service, ikaw na ang maghahanap ng kapalit.`)}</span></p>` : '';
-                /* 1.14: the request itself is in the duty card (online-proxy.js); here only the way to it. */
-                const duty = (duties || []).find((d) => Number(d.eventId) === e.id && d.status === 'Assigned');
-                const proxyBox = duty && late && !locked && App.OnlineProxy.inWindow(e.date, e.start) ? `<div class="notice-warn usher-proxy" role="note"><p>${T('It’s already the service day and you have a post. If you back out now, find your own replacement.', 'Araw na ng service at may post ka. Kung magba-back out ka ngayon, ikaw na ang maghahanap ng kapalit.')}</p>
-                    <button type="button" class="button-secondary button-block" data-usher-proxy-go="proxy-${esc(duty.id)}">${T('Go to Find a replacement', 'Pumunta sa Hanap ng kapalit')}</button></div>` : '';
-                /* 1.21: with a post there, the answer is given once, on the duty card. */
-                const onDuty = App.OnlineReply ? App.OnlineReply.core.answeredOnDuty(duty, replies) : '';
-                const answerLine = state === 'yes'
-                    ? `<p class="usher-answer is-yes">${icon('check')}<span>${T('Your answer: I can serve', 'Sagot mo: Makakapag-serve ako')}</span></p>`
-                    : (state === 'no' ? `<p class="usher-answer is-no">${icon('x')}<span>${T('Your answer: I can’t serve', 'Sagot mo: Hindi ako makakapag-serve')}${a.reason ? ' · ' + esc(reasonLabel(a.reason)) : ''}</span></p>` : '');
-                return `
-                <li class="card usher-duty usher-avail-item" id="${p}">
-                    <p class="usher-duty-date">${esc(relLabel(e.date))}</p>
-                    <h3 class="usher-duty-title">${esc(e.type || 'Service')}${pill}</h3>
-                    <p class="usher-duty-when">${esc(whenText(e))}</p>
-                    ${onDuty || (locked && a && a.status === 'Unavailable' && a.reason ? `<p class="usher-avail-reason">${T('Reason:', 'Dahilan:')} ${esc(reasonLabel(a.reason))}</p>` : '')}
-                    ${onDuty ? '' : locked ? `<p class="usher-avail-lock">${icon('lock')}<span>${T('Set by your leader. Talk to your leader if this needs to change.', 'Ang leader mo ang nag-set nito. Kausapin ang leader mo kung kailangang baguhin.')}</span></p>` : `
-                    ${answerLine}
-                    ${deadlineLine}
-                    ${state === 'no' ? proxyBox : ''}
-                    ${noteHtml(p)}
-                    <div class="usher-avail-actions">
-                        ${state === 'yes' ? '' : `<form method="post" data-action="usher/availability">
-                            <input type="hidden" name="event_id" value="${e.id}"><input type="hidden" name="status" value="Available">
-                            <button type="submit" class="button-secondary button-block" aria-pressed="false" data-busy-label="${T('Sending…', 'Ipinapadala…')}">${icon('check')}<span class="button-label">${state === 'no' ? T('Change to: I can serve', 'Palitan: Makakapag-serve ako') : T('I can serve', 'Makakapag-serve ako')}</span></button>
-                        </form>`}
-                        <details class="usher-avail-cant"${open ? ' open' : ''}>
-                            <summary class="button-secondary button-block">${icon('x')}<span class="button-label">${state === 'no' ? T('Change the reason', 'Palitan ang dahilan') : (state === 'yes' ? T('Change to: I can’t serve…', 'Palitan: Hindi ako makakapag-serve…') : T('I can’t serve…', 'Hindi ako makakapag-serve…'))}</span></summary>
-                            <form method="post" data-action="usher/availability" class="usher-avail-form">
-                                <input type="hidden" name="event_id" value="${e.id}"><input type="hidden" name="status" value="Unavailable">
-                                ${state === 'no' ? '' : proxyBox}
-                                ${reasonPicker(p, a && a.status === 'Unavailable' ? a.reason : '')}
-                                <button type="submit" class="button button-block" data-busy-label="${T('Sending…', 'Ipinapadala…')}">${T('Send to my leaders', 'Ipadala sa mga leader')}</button>
-                            </form>
-                        </details>
-                    </div>`}
-                </li>`;
-            };
+    async function answerHtml(info, staying) {
+        const H = App.OnlineHome;
+        const today = I().todayIso();
+        const RP = App.OnlineReply ? App.OnlineReply.core : null;
+        const [services, mine, replies, awaySnap, people] = await Promise.all([
+            loadServices(info),
+            I().loadDuties(info),
+            RP ? RP.load() : null,
+            getDocs(I().fb.db.collection('away').where('memberId', '==', info.memberId)),
+            App.OnlineChat ? App.OnlineChat.loadDirectory().catch(() => []) : [],
+        ]);
+        const { events, answers } = services;
+        if (services.fromCache && !events.length && !mine.duties.length) throw new Error(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.'));
+        const ctx = { events: mine.events, answers, leaderKey: '', requests: null, people, replies };
+        const list = events.map((e) => {
+            const w = wordOn(e, answers, mine.duties, replies);
+            return { e, w, html: controls(e, w, ctx) };
+        });
+        if (!staying) asked = new Set();
+        const top = list.filter((x) => x.w.s === 'none' || asked.has(x.e.id));
+        const rest = list.filter((x) => !top.includes(x));
+        const open = list.filter((x) => x.w.s === 'none').length;
+        asked = new Set(top.map((x) => x.e.id));
+        shown = new Map(list.map((x) => [x.e.id, x]));
+        H.setBadges({ answer: open });
+        const aways = [];
+        awaySnap.forEach((d) => { const v = d.data(); if (v.to >= today) aways.push(Object.assign({ id: d.id }, v)); });
+        aways.sort((a, b) => a.from.localeCompare(b.from));
+        const count = (n) => (n ? `<span class="uh-aside">${n}</span>` : '');
+        return `
+            ${services.fromCache ? H.updated(true, 'answer') : ''}
+            ${top.length ? `<section id="usher-availability"><div class="dash-section-head"><h2>${open ? T('Needs your answer', 'Kailangan ng sagot mo') : T('All answered', 'Nasagot mo na lahat')}</h2>${count(open)}</div>
+                <ul class="uh-card uh-asks">${top.map(askCard).join('')}</ul></section>` : nothingOpen(events.length)}
+            ${awayHtml(aways, today)}
+            ${rest.length ? `<section><div class="dash-section-head"><h2>${T('Your answers', 'Mga nasagot mo na')}</h2>${count(rest.length)}</div>
+                <div class="uh-card">${rest.map(answeredLine).join('')}</div></section>` : ''}
+            ${services.fromCache ? '' : H.updated(false, 'answer')}`;
+    }
 
-            const awayRow = (w) => `
+    const nothingOpen = (some) => `<section class="uh-card uh-state" id="usher-availability"><span class="dash-row-icon">${icon(some ? 'check' : 'calendar')}</span>
+        <h2>${some ? T('All answered. Thank you!', 'Nasagot mo na lahat. Salamat!') : T('No upcoming services yet', 'Wala pang darating na service')}</h2>
+        <p>${some ? T('You can still change an answer below.', 'Puwede mo pang palitan ang sagot sa ibaba.') : T('New services show here so you can answer.', 'Lalabas dito ang mga bagong service para masagot mo.')}</p></section>`;
+
+    /** Someone's status in words: the same pills as on Home. */
+    function pillOf(w) {
+        const H = App.OnlineHome;
+        if (w.s === 'none') return H.pill('wait', T('Not answered', 'Wala pang sagot'));
+        if (w.onDuty) return w.s === 'yes' ? H.pill('ok', T('You accepted', 'Tinanggap mo')) : H.pill('no', T('You can’t serve', 'Hindi mo kaya'));
+        return w.s === 'yes' ? H.pill('ok', T('Available', 'Puwede ka')) : H.pill('no', T('Can’t serve', 'Hindi puwede'));
+    }
+
+    const place = (e) => [window.BoardCore.timeText(e.start), e.venue].filter(Boolean).map(esc).join(' · ');
+    const about = (e, w) => (w.duty ? `<strong>${T('Your post:', 'May duty ka:')} ${esc(w.duty.role)}</strong>` : esc(e.type || 'Service')) + (place(e) ? ' · ' + place(e) : '');
+
+    const askCard = ({ e, w, html }) => `<li class="uh-ask" id="av-${e.id}">
+        <div class="uh-ask-head"><h3>${esc(App.OnlineHome.day(e.date))}</h3>${pillOf(w)}</div>
+        <p class="uh-ask-meta">${about(e, w)}</p>${html}</li>`;
+
+    const answeredLine = ({ e, w, html }) => App.OnlineHome.line('calendar', esc(App.OnlineHome.day(e.date)), `${about(e, w)}<span class="uh-said">${pillOf(w)}</span>`, html, { id: 'av-' + e.id });
+
+    /** The buttons of one service. An answer to a post is reply-core.js's box; the rest is "Can you serve?". */
+    function controls(e, w, ctx) {
+        if (w.onDuty) return I().dutyActions(w.duty, ctx).html;
+        const { a, s } = w;
+        const why = a && a.status === 'Unavailable' && a.reason ? esc(reasonLabel(a.reason)) : '';
+        const reason = why ? `<p class="usher-avail-reason">${T('Reason:', 'Dahilan:')} ${why}</p>` : '';
+        if (a && a.by === 'leader') {
+            return `${reason}<p class="usher-avail-lock">${icon('lock')}<span>${T('Set by your leader. Talk to your leader if this needs to change.', 'Ang leader mo ang nag-set nito. Kausapin ang leader mo kung kailangang baguhin.')}</span></p>`;
+        }
+        const yes = `<form method="post" data-action="usher/availability">
+                <input type="hidden" name="event_id" value="${e.id}"><input type="hidden" name="status" value="Available">
+                <button type="submit" class="${s === 'none' ? 'button' : 'button-secondary'} button-block" data-busy-label="${T('Sending…', 'Ipinapadala…')}">${s === 'no' ? '' : icon('check')}<span class="button-label">${s === 'no' ? T('I can after all', 'Puwede na pala ako') : T('I can serve', 'Puwede ako')}</span></button></form>`;
+        const no = `<button type="button" class="button-secondary button-block" data-av-why="${e.id}" aria-haspopup="dialog">${s === 'none' ? icon('x') : ''}<span class="button-label">${s === 'no' ? T('Change the reason', 'Palitan ang dahilan') : (s === 'yes' ? T('I can’t after all…', 'Hindi na pala ako puwede…') : T('I can’t', 'Hindi puwede'))}</span></button>`;
+        return `${reason}${s === 'no' ? '' : deadline(e)}${s === 'no' ? serviceDay(e, w) : ''}${noteHtml('av-' + e.id)}<div class="uh-pair">${s === 'yes' ? '' : yes}${no}</div>`;
+    }
+
+    /* 1.13 (Kyle's rule): answer before 12:00 AM of the service day; from then until it starts, find your own replacement. */
+    const late = (e) => (App.Suggest ? App.Suggest.nowLocal() >= App.Suggest.deadlineOf(e.date) : false);
+
+    function deadline(e) {
+        const { addDays, todayIso, fmt } = I();
+        if (!App.Suggest || late(e) || e.date > addDays(todayIso(), 6)) return '';
+        const last = esc(fmt(addDays(e.date, -1), 'short'));
+        return `<p class="usher-deadline">${icon('clock')}<span>${T(`Can’t serve? Tell your leaders by ${last}, 11:59 PM. On the service day itself, you find your own replacement.`, `Hindi makakapag-serve? Sabihan ang mga leader hanggang ${last}, 11:59 PM. Sa mismong araw ng service, ikaw na ang maghahanap ng kapalit.`)}</span></p>`;
+    }
+
+    /* 1.14: the request itself is on the duty on Home (online-proxy.js); here only the way to it. */
+    function serviceDay(e, w) {
+        if (!w.duty || !late(e) || !App.OnlineProxy.inWindow(e.date, e.start)) return '';
+        return `<div class="notice-warn usher-proxy" role="note"><p>${T('It’s already the service day and you have a post. If you back out now, find your own replacement.', 'Araw na ng service at may post ka. Kung magba-back out ka ngayon, ikaw na ang maghahanap ng kapalit.')}</p>
+            <a class="button-secondary button-block" href="#/usher/home?proxy=${esc(w.duty.id)}">${T('Go to Find a replacement', 'Pumunta sa Hanap ng kapalit')}</a></div>`;
+    }
+
+    /** "I can't": one tap on the reason sends it. The details are optional and go along when filled in. */
+    function openReasons(eventId) {
+        const item = shown.get(eventId);
+        if (!item) return;
+        const { e, w } = item;
+        const cur = w.a && w.a.status === 'Unavailable' ? String(w.a.reason || '') : '';
+        const known = REASONS.find((r) => r !== 'Other' && (cur === r || cur.startsWith(r + ': ')));
+        const details = known ? cur.slice(known.length + 2) : (cur === 'Other' ? '' : cur);
+        const picked = known || (cur ? 'Other' : '');
+        App.openSheet({
+            title: T('Why can’t you serve?', 'Bakit hindi ka puwede?'),
+            id: 'usher-why',
+            className: 'uh-why',
+            html: `<p class="usher-help">${esc(App.OnlineHome.day(e.date))} · ${T('Only leaders see the reason.', 'Mga leader lang ang makakakita ng dahilan.')}</p>
+                ${serviceDay(e, w)}
+                <form method="post" data-action="usher/availability">
+                    <input type="hidden" name="event_id" value="${e.id}"><input type="hidden" name="status" value="Unavailable">
+                    <div class="field"><label for="why-note">${T('Details (optional)', 'Detalye (kung gusto mo)')}</label>
+                        <input id="why-note" type="text" name="note" maxlength="${NOTE_MAX}" value="${esc(details)}" autocomplete="off" placeholder="${T('e.g. night shift', 'hal. night shift')}"></div>
+                    <p class="uh-why-lead">${T('Tap the reason to send it:', 'Pindutin ang dahilan para maipadala:')}</p>
+                    ${REASONS.map((r) => `<button type="submit" class="button-secondary button-block" name="reason_pick" value="${esc(r)}"${picked === r ? ' aria-current="true"' : ''} data-busy-label="${T('Sending…', 'Ipinapadala…')}">${esc(reasonLabel(r))}</button>`).join('')}
+                </form>
+                <button type="button" class="button-ghost button-block" data-sheet-close>${T('Never mind', 'Huwag na')}</button>`,
+        });
+    }
+    document.addEventListener('click', (event) => {
+        const button = event.target instanceof Element ? event.target.closest('[data-av-why]') : null;
+        if (button) openReasons(Number(button.getAttribute('data-av-why')));
+    });
+    /* Enter in the details must not send the first reason by itself. */
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && event.target instanceof Element && event.target.id === 'why-note') { event.preventDefault(); event.target.blur(); }
+    });
+
+    function awayHtml(aways, today) {
+        const { fmt } = I();
+        const row = (w) => `
                 <li class="list-row usher-away-row">
                     <span class="list-row-main"><span class="list-row-title">${esc(fmt(w.from, 'short'))}${w.to !== w.from ? ' – ' + esc(fmt(w.to, 'short')) : ''}</span>
                         <span class="list-row-meta">${esc(reasonLabel(w.reason || ''))}</span></span>
@@ -228,40 +352,26 @@
                         <input type="hidden" name="id" value="${esc(w.id)}">
                         <button type="submit" class="button-ghost">${T('Remove', 'Alisin')}</button></form>
                 </li>`;
-
-            return `
-                <h2 class="usher-section" id="usher-availability">${T('Can you serve?', 'Makakapag-serve ka ba?')}</h2>
-                <p class="usher-help">${T('Tell your leaders ahead of time. They get a notification right away.', 'Sabihan ang mga leader mo nang maaga. Makakatanggap sila agad ng notification.')}</p>
-                ${events.length ? `<ul class="usher-duties usher-avail">${events.map(card).join('')}</ul>`
-                    : `<p class="usher-empty">${T('No upcoming services yet.', 'Wala pang darating na service.')}</p>`}
-                <h2 class="usher-section">${T('Days you’re away', 'Mga araw na wala ka')}</h2>
-                <div id="usher-away-box">
-                ${noteHtml('usher-away-box')}
-                ${aways.length ? `<ul class="list usher-away">${aways.map(awayRow).join('')}</ul>` : `<p class="usher-help">${T('Going out of town? Add the days once and every service in them is marked “can’t serve”.', 'Aalis ka ba? Ilagay ang mga araw nang isang beses, at lahat ng service sa mga araw na iyon ay mamarkahang “hindi makakapag-serve”.')}</p>`}
-                <details class="usher-away-add card"${note && note.anchor === 'usher-away-box' && note.open ? ' open' : ''}>
-                    <summary class="button-secondary button-block">${icon('calendar')}<span class="button-label">${T('Add days I’m away', 'Ilagay ang mga araw na wala ako')}</span></summary>
-                    <form method="post" data-action="usher/away" class="usher-avail-form">
+        const open = note && note.anchor === 'usher-away-box' && note.open;
+        return `<section id="usher-away-box"><div class="dash-section-head"><h2>${T('Days you’re away', 'Mga araw na wala ka')}</h2></div>
+            ${noteHtml('usher-away-box')}
+            <div class="uh-card">
+                ${aways.length ? `<ul class="usher-away">${aways.map(row).join('')}</ul>` : ''}
+                <details class="uh-line usher-away-add"${open ? ' open' : ''}><summary class="dash-row"><span class="dash-row-icon">${icon('calendar')}</span>
+                    <span class="dash-row-text"><span class="dash-row-title">${T('Add days I’m away', 'Ilagay ang mga araw na wala ako')}</span>
+                        <span class="dash-row-meta">${T('Add them once: every service in them is marked “can’t serve”.', 'Isang lagay lang: lahat ng service sa mga araw na iyon ay mamarkahang “hindi puwede”.')}</span></span>${icon('chevron')}</summary>
+                    <form method="post" data-action="usher/away" class="usher-avail-form uh-line-body">
                         <div class="field"><label for="away-from">${T('From', 'Mula')}</label><input id="away-from" type="date" name="from" min="${today}" value="${today}" required></div>
                         <div class="field"><label for="away-to">${T('To', 'Hanggang')}</label><input id="away-to" type="date" name="to" min="${today}" value="${today}" required></div>
-                        ${reasonPicker('away', '')}
+                        ${reasonPicker('away', '', true)}
                         <button type="submit" class="button button-block" data-busy-label="${T('Sending…', 'Ipinapadala…')}">${T('Send to my leaders', 'Ipadala sa mga leader')}</button>
                     </form>
                 </details>
-                </div>`;
-        } catch (error) {
-            console.warn(error);
-            return `<h2 class="usher-section">${T('Can you serve?', 'Makakapag-serve ka ba?')}</h2><div class="notice-warn" role="status"><p>${esc(I().plain(error))}</p></div>`;
-        }
+            </div></section>`;
     }
 
     /* 1.13: "Ask someone to take my place" opens the share sheet (Messenger) with a ready message. */
     document.addEventListener('click', (event) => {
-        const go = event.target instanceof Element ? event.target.closest('[data-usher-proxy-go]') : null;
-        if (go) {
-            const box = document.getElementById(go.getAttribute('data-usher-proxy-go'));
-            if (box) box.scrollIntoView({ block: 'center' });
-            return;
-        }
         const button = event.target instanceof Element ? event.target.closest('[data-usher-proxy]') : null;
         if (!button) return;
         if (typeof App.share === 'function') App.share({ title: T('Ushering: need a replacement', 'Ushering: kailangan ng kapalit'), text: button.getAttribute('data-usher-proxy') });
@@ -336,7 +446,7 @@
             setFlash('error', I().plain(error));
             if (anchor) setNote(anchor, 'error', I().plain(error), keepOpen);
         }
-        return redirect('usher/home');
+        return redirect('usher/answer');
     }, { public: true, post: true });
 
     route('usher/away', async ({ post }) => {
@@ -391,7 +501,7 @@
             setFlash('error', I().plain(error));
             setNote('usher-away-box', 'error', I().plain(error), true);
         }
-        return redirect('usher/home');
+        return redirect('usher/answer');
     }, { public: true, post: true });
 
     route('usher/away-remove', async ({ post }) => {
@@ -419,7 +529,7 @@
             setFlash('error', I().plain(error));
             setNote('usher-away-box', 'error', I().plain(error), false);
         }
-        return redirect('usher/home');
+        return redirect('usher/answer');
     }, { public: true, post: true });
 
     /* =========================================================== LEADER */
@@ -676,7 +786,7 @@
     }
 
     App.OnlineAvail = {
-        usherSection, startLeader, stopLeader, addDocs, beforePublish, afterPublish, leaderCard, handlePost,
+        countOpen, startLeader, stopLeader, addDocs, beforePublish, afterPublish, leaderCard, handlePost,
         registerLeaderDevice, callRelay, relayUrlFresh, applyAway, REASONS, relayUrl, loadAnswers, reasonPicker, reasonText, pendingNote,
         _state: leaderState,
     };

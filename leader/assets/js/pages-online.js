@@ -255,6 +255,20 @@
         return (error && error.message) || 'Something went wrong. Try again.';
     }
 
+    /** 1.42: the same problem in the member's own language; a leader keeps the English words above. */
+    const PROBLEM_TL = [
+        [/^No internet connection/, 'Walang internet. Subukan ulit kapag may internet na.'],
+        [/^That code was already used/, 'Nagamit na ang code na iyan. Humingi ng bagong code sa leader mo.'],
+        [/^That code is not right/, 'Mali ang code. I-check ito, o humingi ng bagong code sa leader mo.'],
+        [/^Too many tries/, 'Masyadong maraming subok. Maghintay ng ilang minuto at subukan ulit.'],
+        [/^(Firebase|Anonymous sign-in|This sign-in method)/, 'Hindi tinanggap ng online schedule ang phone na ito. Sabihin sa leader mo.'],
+        [/^Something went wrong/, 'May naging problema. Subukan ulit.'],
+    ];
+    function memberWords(text) {
+        const found = PROBLEM_TL.find(([re]) => re.test(text));
+        return found ? T(text, found[1]) : text;
+    }
+
     /* ------------------------------------------------------------- dates */
 
     function fmt(value, style) {
@@ -1728,7 +1742,12 @@
         document.body.className = 'recovery-page usher-page';
         if (window.App.UsherLang) document.documentElement.lang = window.App.UsherLang.lang() === 'tl' ? 'tl' : 'en';
         /* 1.11 (review N12): a chat shows the other person's name in the band, not a second big heading. */
-        const band = o.bandTitle
+        /* 1.37: the pages of the four tabs have the member's menu at the right (online-home.js). */
+        const HOME = o.tab ? window.App.OnlineHome : null;
+        document.body.classList.toggle('has-tabs', !!HOME);
+        const band = o.hello
+            ? `<img class="recovery-heart" src="assets/img/logo-heart.png" width="160" height="132" alt=""><h1 class="recovery-brand usher-band-title">${esc(o.hello)}</h1>`
+            : o.bandTitle
             ? `<h1 class="recovery-brand usher-band-title">${esc(o.bandTitle)}</h1>${o.bandSub ? `<span class="usher-band-sub">${esc(o.bandSub)}</span>` : ''}`
             : `<img class="recovery-heart" src="assets/img/logo-heart.png" width="160" height="132" alt="">
             <p class="recovery-brand">Ushering Ministry</p>`;
@@ -1740,10 +1759,12 @@
             ${o.back ? `<a class="recovery-up" href="#/${esc(o.back)}" data-back aria-label="${T('Back', 'Bumalik')}">${icon('up')}</a>` : ''}
             ${band}
             ${bell}
+            ${HOME ? HOME.menuButton() : ''}
         </header>
         <main class="recovery-main usher-main" id="main-content">
             ${content}
         </main>
+        ${HOME ? HOME.tabs(o.tab) : ''}
     </div>`;
     }
 
@@ -1756,7 +1777,7 @@
         /* A replacement link opened on a leader's phone. */
         if (path === 'usher/home') return Session.user ? 'proxies/index' : 'usher/join';
         /* 1.17: an announcement's notification on a leader's phone, and the other member screens. */
-        const leaderPage = { 'usher/news': 'news/index', 'usher/inbox': 'inbox/index', 'usher/schedule': 'schedule/index', 'usher/ask': 'ask/index' }[path];
+        const leaderPage = { 'usher/news': 'news/index', 'usher/inbox': 'inbox/index', 'usher/schedule': 'schedule/index', 'usher/ask': 'ask/index', 'usher/answer': 'availability/index' }[path];
         if (leaderPage) return Session.user ? leaderPage : 'usher/join';
         return null;
     }
@@ -1855,7 +1876,7 @@
             if (!config()) {
                 problem = T('This copy of the app is not connected to the ministry’s online schedule yet. Ask your leader for the latest app.', 'Hindi pa nakakonekta ang app na ito sa online schedule ng ministry. Humingi sa leader mo ng pinakabagong app.');
             } else if (code.length !== 8) {
-                problem = T('Enter the 8-letter code from your leader.', 'Ilagay ang 8-letrang code mula sa leader mo.');
+                problem = T('Enter the whole code: 8 letters and numbers.', 'Ilagay ang buong code: 8 na letra at numero.');
             } else {
                 try {
                     await joinWithCode(code);
@@ -1872,34 +1893,31 @@
                     return redirect('usher/home');
                 } catch (error) {
                     console.warn(error);
-                    problem = plain(error);
+                    problem = memberWords(plain(error));
                 }
             }
         }
-        return usherPage(T('Join as an usher', 'Sumali bilang usher'), `
+        /* 1.42: one card: where the code comes from, a large box, the button. A problem shows under the box. */
+        return usherPage(T('Join as an usher', 'Sumali bilang usher'), `<div class="uh-home uh-join">
             <h1 class="recovery-title">${T('Join as an usher', 'Sumali bilang usher')}</h1>
             ${window.App.UsherLang ? window.App.UsherLang.switcher() : ''}
-            <p>${T('Enter the code your leader sent you. You only do this once on this computer.', 'Ilagay ang code na ipinadala ng leader mo. Isang beses mo lang ito gagawin sa phone na ito.')}</p>
-            ${problem ? `<p class="auth-error" role="alert">${icon('alert')}<span>${esc(problem)}</span></p>` : ''}
-            <form method="post" data-action="usher/join" class="auth-form" novalidate>
-                <div class="field">
-                    <label for="usher-code">${T('Invite code', 'Invite code')}</label>
-                    <input id="usher-code" class="usher-code-input" type="text" name="code" value="${esc(code ? showCode(code) : '')}" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD-1234" enterkeyhint="go"${problem ? ' aria-invalid="true"' : ''}>
-                </div>
+            <form method="post" data-action="usher/join" class="auth-form uh-card" novalidate>
+                <label for="usher-code">${T('Type your invite code', 'I-type ang invite code mo')}</label>
+                <p id="usher-code-help">${T('It is in the message your leader sent you, for example in Messenger.', 'Nasa mensahe ito na ipinadala ng leader mo, halimbawa sa Messenger.')}</p>
+                <input id="usher-code" class="usher-code-input" type="text" name="code" value="${esc(code ? showCode(code) : '')}" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD-1234" enterkeyhint="go" aria-describedby="${problem ? 'usher-code-error ' : ''}usher-code-help"${problem ? ' aria-invalid="true"' : ''}>
+                ${problem ? `<p class="auth-error" id="usher-code-error" role="alert">${icon('alert')}<span>${esc(problem)}</span></p>` : ''}
                 <button type="submit" class="button button-block" data-busy-label="${T('Joining…', 'Sumasali…')}">${T('Join', 'Sumali')}</button>
+                <p class="uh-aside">${T('You only do this once on this computer. It needs the internet.', 'Isang beses mo lang ito gagawin sa phone na ito. Kailangan ng internet.')}</p>
             </form>
-            <p class="form-help">${T('Joining needs the internet. After that your schedule also shows offline.', 'Kailangan ng internet para sumali. Pagkatapos, makikita mo ang schedule kahit offline.')}</p>
-            <p class="recovery-foot"><a class="button-ghost button-block" href="#/auth/login" data-replace>${T('I’m a leader: sign in', 'Leader ako: mag-sign in')}</a></p>`, { back: 'auth/login' });
+            <p class="uh-join-foot">${T('No code yet? Ask your leader for one.', 'Wala ka pang code? Humingi sa leader mo.')}</p>
+            <a class="button-ghost button-block" href="#/auth/login" data-replace>${T('I’m a leader: sign in', 'Leader ako: mag-sign in')}</a></div>`, { back: 'auth/login' });
     }, { public: true });
 
-    function dutyCard(a, events, answers, leaderKey, requests, people, replies) {
+    /** What a member can do about a duty, as the box with its buttons: { html, conflict }. */
+    function dutyActions(a, ctx) {
+        const { events, answers, leaderKey, requests, people, replies } = ctx;
         const ev = events.get(a.eventId);
-        const cancelled = a.eventStatus === 'Cancelled' || (ev && ev.status === 'Cancelled');
-        const team = ev && Array.isArray(ev.roster) ? ev.roster.filter((r) => r.memberId !== a.memberId) : [];
-        const statusPill = cancelled ? `<span class="pill pill-danger">${T('Cancelled', 'Kanselado')}</span>`
-            : (a.status === 'Served' ? `<span class="pill pill-ok">${T('Served', 'Nakapag-serve')}</span>`
-                : (a.status === 'Did Not Serve' ? `<span class="pill pill-danger">${T('Did not serve', 'Hindi nakapag-serve')}</span>`
-                    : (a.status === 'Replaced' ? `<span class="pill">${T('Replaced', 'May pumalit na')}</span>` : '')));
+        const cancelled = isCancelled(a, ev);
         /* 1.11 (review N1): assigned, but the usher said they can't come: say so on the duty itself. */
         const answer = answers && answers.get(Number(a.eventId));
         /* 1.14: on the service day the member finds their own replacement, right here (online-proxy.js). */
@@ -1908,19 +1926,35 @@
         const reply = !cancelled && requests !== undefined && window.App.OnlineReply ? window.App.OnlineReply.core.dutyBox(a, replies, answers,
             (people || []).filter((p) => p.kind !== 'leader' && Number(p.key.slice(1)) !== Number(a.memberId) && !inEvent.has(Number(p.key.slice(1))))) : '';
         const proxy = reply || (!cancelled && requests !== undefined ? PX().dutyBox(a, requests, { people, leaderKey, inEvent }) : '');
-        const conflict = !proxy && !cancelled && a.status === 'Assigned' && answer && answer.status === 'Unavailable';
+        const conflict = !proxy && !cancelled && a.status === 'Assigned' && !!answer && answer.status === 'Unavailable';
         const chatHref = leaderKey ? `#/usher/chat?with=${encodeURIComponent(leaderKey)}` : '#/usher/chats';
+        return {
+            conflict,
+            html: conflict ? `<div class="usher-conflict" role="note">
+                    <p>${icon('alert')}<span>${T('You said you can’t serve on this day. Your leader still needs to find someone to take your place.', 'Sinabi mong hindi ka makakapag-serve sa araw na ito. Kailangan ka pang palitan ng leader mo.')}</span></p>
+                    <a class="button-secondary button-block" href="${chatHref}">${icon('message')}<span class="button-label">${T('Message my leader', 'I-message ang leader ko')}</span></a>
+                </div>` : proxy,
+        };
+    }
+
+    const isCancelled = (a, ev) => a.eventStatus === 'Cancelled' || !!(ev && ev.status === 'Cancelled');
+
+    function dutyCard(a, ctx) {
+        const ev = ctx.events.get(a.eventId);
+        const cancelled = isCancelled(a, ev);
+        const team = ev && Array.isArray(ev.roster) ? ev.roster.filter((r) => r.memberId !== a.memberId) : [];
+        const statusPill = cancelled ? `<span class="pill pill-danger">${T('Cancelled', 'Kanselado')}</span>`
+            : (a.status === 'Served' ? `<span class="pill pill-ok">${T('Served', 'Nakapag-serve')}</span>`
+                : (a.status === 'Did Not Serve' ? `<span class="pill pill-danger">${T('Did not serve', 'Hindi nakapag-serve')}</span>`
+                    : (a.status === 'Replaced' ? `<span class="pill">${T('Replaced', 'May pumalit na')}</span>` : '')));
+        const act = dutyActions(a, ctx);
         return `
-            <li class="card usher-duty${cancelled ? ' is-cancelled' : ''}${conflict ? ' has-conflict' : ''}">
+            <li class="card usher-duty${cancelled ? ' is-cancelled' : ''}${act.conflict ? ' has-conflict' : ''}">
                 <p class="usher-duty-date">${esc(relLabel(a.date))}</p>
                 <h3 class="usher-duty-title">${esc(a.role)}${statusPill}</h3>
                 <p class="usher-duty-when">${esc(a.eventType)} · ${esc(whenText(a))}</p>
-                ${team.length ? `<p class="usher-duty-team"><span>${T('With:', 'Kasama:')}</span> ${team.map((t) => esc(t.name.split(',')[0]) + ` <span class="usher-duty-team-role">(${esc(t.role)})</span>`).join(', ')}</p>` : ''}
-                ${conflict ? `<div class="usher-conflict" role="note">
-                    <p>${icon('alert')}<span>${T('You said you can’t serve on this day. Your leader still needs to find someone to take your place.', 'Sinabi mong hindi ka makakapag-serve sa araw na ito. Kailangan ka pang palitan ng leader mo.')}</span></p>
-                    <a class="button-secondary button-block" href="${chatHref}">${icon('message')}<span class="button-label">${T('Message my leader', 'I-message ang leader ko')}</span></a>
-                </div>` : ''}
-                ${proxy}
+                ${team.length ? `<p class="usher-duty-team"><span>${T('With:', 'Kasama:')}</span> ${team.map((t) => esc(window.BoardCore.niceName(t.name)) + ` <span class="usher-duty-team-role">(${esc(t.role)})</span>`).join(', ')}</p>` : ''}
+                ${act.html}
             </li>`;
     }
 
@@ -1970,13 +2004,21 @@
         return '';
     }
 
+    /**
+     * 1.37: Home answers three things without scrolling: when and where, which post and with whom, and what is
+     * still to be answered. The display is in online-home.js; what is loaded and sent is as before.
+     */
     route('usher/home', async ({ query }) => {
         const info = usherInfo();
         if (!info || !config()) {
             setItem(KEYS.mode, null);
             return redirect('usher/join');
         }
+        const H = window.App.OnlineHome;
+        const hello = `Hi${info.name ? ', ' + H.first(info.name) : ''}!`;
+        const page = (html) => usherPage('Home', html, { bell: true, tab: 'home', hello });
         const flashed = takeFlash();
+        const loaded = H.skeleton(page, 'usher/home', 'home');
         let body = '';
         try {
             await withTimeout(ensureFirebase(), 15000, T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
@@ -2005,19 +2047,58 @@
                     const lead = people.find((p) => p.kind === 'leader');
                     leaderKey = lead ? lead.key : '';
                 } catch (_) { /* no directory yet */ }
+                H.setBadges({ messages: await window.App.OnlineChat.unreadCount().catch(() => 0) });
             }
             /* 1.17: the newest announcement and the live board of the next service (online-board.js). */
             const shared = window.App.OnlineBoard ? await window.App.OnlineBoard.usherHome(info, duties, events, requests, answers).catch((e) => { console.warn(e); return null; }) : null;
+            const wanted = field(query && query.proxy);
+            const known = shared && shared.known;
+            const ctx = { events, answers, leaderKey, requests, people, replies };
+            const replyOf = (d) => (replies ? replies.replies.get(String(d.id)) : null);
+            const standing = (d) => H.standing(d, replyOf(d), answers.get(Number(d.eventId)), d.date === today && requests ? requests.get(String(d.id)) : null, isCancelled(d, events.get(d.eventId)));
+
+            /* The dark card: the next duty that is still this member's. */
+            const next = upcoming.find((d) => (d.status === 'Assigned' || d.status === 'Served') && !isCancelled(d, events.get(d.eventId)));
+            let top = H.noDuty();
+            if (next) {
+                const st = standing(next);
+                const word = replyOf(next) || answers.get(Number(next.eventId));
+                const view = shared ? shared.view(Number(next.eventId)) : {};
+                top = H.hero({
+                    d: next, st, ev: view.ev || events.get(next.eventId), board: view.board, box: dutyActions(next, ctx).html,
+                    sent: next.date > today && !st.none && word && (word.status === 'accepted' || word.status === 'declined' || word.by === 'member') ? !!word.at : null,
+                });
+            }
+
+            /* What else needs this member: posts that others declined, and their own other duties without an answer. */
+            const row = (d) => {
+                const st = standing(d);
+                const none = st.none && replies;
+                const has = String(d.id) === wanted;
+                return { none, html: H.line(none ? 'clock' : 'calendar', none ? T('Another duty to answer', 'May isa ka pang duty na sasagutin') : esc(d.role),
+                    `${none ? esc(d.role) + ' · ' : ''}${esc(H.day(d.date))}${none ? '' : ` · ${st.text}`}`, `<ul class="usher-duties">${dutyCard(d, ctx)}</ul>`, { open: has || d.date === today }) };
+            };
+            const others = upcoming.filter((d) => d !== next).map(row);
+            const calls = RP && replies ? Array.from(replies.calls.values()).sort((a, b) => a.date.localeCompare(b.date)).map((c) => {
+                const card = RP.callList({ replies: replies.replies, calls: new Map([[c.id, c]]) }, duties, wanted, known);
+                const offered = c.willing && c.willing['m' + Number(info.memberId)];
+                return card ? H.line('members', offered ? T('You offered to take a post', 'Sinabi mong puwede kang pumalit') : T('Can you take someone’s place?', 'Puwede ka bang pumalit?'),
+                    `${esc(c.role)} · ${esc(H.day(c.date))} · ${T('for', 'para kay')} ${esc(window.BoardCore.niceName(c.memberName))}`, card, { open: c.id === wanted }) : '';
+            }).filter(Boolean) : [];
+            const needed = calls.concat(others.filter((x) => x.none).map((x) => x.html));
+            const rest = others.filter((x) => !x.none).map((x) => x.html);
+            if (AV()) H.setBadges({ answer: await AV().countOpen(info, upcoming, replies).catch((e) => { console.warn(e); return 0; }) });
+            const section = (title, list) => (list.length ? `<section><div class="dash-section-head"><h2>${title}</h2><span class="uh-aside">${list.length}</span></div><div class="uh-card">${list.join('')}</div></section>` : '');
             body = `
-                ${fromCache ? `<p class="form-help usher-offline">${T('Offline: showing the schedule from the last time you were online.', 'Offline: ito ang schedule noong huli kang naka-internet.')}</p>` : ''}
+                ${fromCache ? H.updated(true) : ''}
+                ${top}
+                ${fromCache ? '' : H.updated(false)}
+                ${PX().usherList(info, requests && window.BoardCore.liveRequests(requests, known), duties, wanted, people, replies)}
+                ${await notificationRow()}
+                ${section(T('You are needed here too', 'Kailangan ka rin dito'), needed)}
+                ${section(T('Your other duties', 'Iba mo pang duty'), rest)}
                 ${shared ? shared.top : ''}
-                ${PX().usherList(info, requests && window.BoardCore.liveRequests(requests, shared && shared.known), duties, field(query && query.proxy), people, replies)}
-                ${RP ? RP.callList(replies, duties, field(query && query.proxy), shared && shared.known) : ''}
-                <h2 class="usher-section">${T('Your duties', 'Mga duty mo')}</h2>
-                ${upcoming.length ? `<ul class="usher-duties">${upcoming.map((d) => dutyCard(d, events, answers, leaderKey, requests, people, replies)).join('')}</ul>`
-                    : `<p class="usher-empty">${T('You have no upcoming duties. You’ll get a notification when your leader assigns you.', 'Wala ka pang darating na duty. Makakatanggap ka ng notification kapag na-assign ka ng leader mo.')}</p>`}
-                ${past.length ? `<details class="usher-past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="usher-duties">${past.map((d) => dutyCard(d, events)).join('')}</ul></details>` : ''}
-                ${AV() ? await AV().usherSection(info, upcoming, replies) : ''}`;
+                ${past.length ? `<details class="usher-past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="usher-duties">${past.map((d) => dutyCard(d, { events })).join('')}</ul></details>` : ''}`;
         } catch (error) {
             console.warn(error);
             if (error && error.code === 'permission-denied' && await usherRemoved()) {
@@ -2026,25 +2107,15 @@
                 setFlash('error', T('Your leader removed this computer from the schedule. Ask for a new code to join again.', 'Inalis ng leader mo ang phone na ito sa schedule. Humingi ng bagong code para makasali ulit.'));
                 return redirect('usher/join');
             }
-            body = `<div class="notice-danger" role="alert"><p>${esc(plain(error))}</p></div>`;
+            body = H.failed(plain(error));
+        } finally {
+            loaded();
         }
-        const name = String(info.name || '').trim();
-        /* 1.11 (review N2): an answer's "Sent" or error shows inside the card that was tapped, not here. */
-        const inCard = AV() && AV().pendingNote && AV().pendingNote();
-        return usherPage(T('My duties', 'Mga duty ko'), `
-            <h1 class="recovery-title">Hi${name ? ', ' + esc(name) : ''}!</h1>
-            ${window.App.UsherLang ? window.App.UsherLang.switcher() : ''}
-            ${flashed.success && !inCard ? `<p class="notice-success" role="status">${esc(flashed.success)}</p>` : ''}
-            ${flashed.error && !inCard ? `<p class="auth-error" role="alert">${icon('alert')}<span>${esc(flashed.error)}</span></p>` : ''}
-            ${await notificationRow()}
-            ${window.App.OnlineChat ? await window.App.OnlineChat.usherEntry().catch(() => '') : ''}
-            ${window.App.OnlineAsk ? await window.App.OnlineAsk.usherEntry().catch(() => '') : ''}
+        return page(`<div class="uh-home" data-uh-page="home">
+            ${flashed.success ? `<p class="notice-success" role="status">${esc(flashed.success)}</p>` : ''}
+            ${flashed.error ? `<p class="auth-error" role="alert">${icon('alert')}<span>${esc(flashed.error)}</span></p>` : ''}
             ${body}
-            <div class="usher-foot">
-                <button type="button" class="button-secondary button-block" data-usher-refresh>${icon('refresh')}<span class="button-label">${T('Refresh', 'I-refresh')}</span></button>
-                <form method="post" data-action="usher/leave" data-confirm="${T('This computer will stop showing your duties and getting notifications. You will need a new code from your leader to join again.', 'Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Kailangan mo ng bagong code mula sa leader para makasali ulit.')}" data-confirm-title="${T('Leave the schedule?', 'Umalis sa schedule?')}" data-confirm-ok="${T('Leave', 'Umalis')}" data-confirm-cancel="${T('Cancel', 'Huwag')}">
-                    <button type="submit" class="button-ghost button-block">${T('Leave (or use as leader)', 'Umalis (o gamitin bilang leader)')}</button></form>
-            </div>`, { bell: true });
+        </div>`);
     }, { public: true });
 
     route('usher/leave', async () => {
@@ -2093,7 +2164,11 @@
     /* ----------------------------------------------------------- startup */
 
     function pushArrived() {
-        if (usherMode() && window.App.currentRoute && window.App.currentRoute().path === 'usher/home') window.App.rerender();
+        if (!usherMode() || !window.App.currentRoute) return;
+        const path = window.App.currentRoute().path;
+        /* 1.38: Sagot too, but not while the member is filling something in. */
+        const filling = document.querySelector('.sheet, .usher-away-add[open]') || (window.App.OnlineReply && window.App.OnlineReply.core.busy());
+        if (path === 'usher/home' || (path === 'usher/answer' && !filling)) window.App.rerender();
     }
 
     const coreResumed = window.App.appResumed;
@@ -2146,7 +2221,7 @@
                 fb, currentUser, usherInfo, withTimeout, serverTime, plain, fmt, todayIso, addDays, whenText,
                 usherPage, nativeCall, bridgeWith, readRole, isLeaderRole, onlineEnabled, getItem, setItem,
                 getJson, setJson, scopeKey, appVersion, deviceId, refreshAfterRemote, scheduleSync, NET_TIMEOUT_MS,
-                createInvite, inviteText, showCode,
+                createInvite, inviteText, showCode, notificationRow, loadDuties, dutyActions, memberWords,
             },
         },
     });

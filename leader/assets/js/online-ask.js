@@ -45,8 +45,18 @@
 
     route('usher/ask', async () => {
         if (!usher()) return redirect('usher/join');
-        const body = await page().catch(problem);
-        return I().usherPage('AI helper', body, { back: 'usher/home', bandTitle: 'AI helper' });
+        /* 1.42: the frame of the other member screens; the questions and answers stay in ask-core.js. */
+        const H = App.OnlineHome;
+        const frame = (html) => I().usherPage('AI helper', html, { back: 'usher/home', bandTitle: 'AI helper' });
+        const loaded = H.skeleton(frame, 'usher/ask', 'ask', T('Opening the AI helper…', 'Binubuksan ang AI helper…'));
+        try {
+            return frame(`<div data-uh-page="ask">${await page()}</div>`);
+        } catch (error) {
+            console.warn(error);
+            return frame(`<div class="uh-home" data-uh-page="ask">${H.failed(I().plain(error), T('Can’t open the AI helper', 'Hindi mabuksan ang AI helper'))}</div>`);
+        } finally {
+            loaded();
+        }
     }, { public: true });
 
     route('ask/index', async () => {

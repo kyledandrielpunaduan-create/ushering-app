@@ -112,12 +112,15 @@
         const chats = [];
         snap.forEach((d) => chats.push(Object.assign({ id: d.id }, d.data())));
         chats.sort((a, b) => millis(b.last && b.last.at) - millis(a.last && a.last.at));
+        chats.fromCache = !!(snap.metadata && snap.metadata.fromCache);
         return chats;
     }
 
     const unreadOf = (c, key) => !!(c.last && c.last.from && c.last.from !== key && millis(c.last.at) > millis(c.read && c.read[key]));
 
-    async function unreadCount(mine) {
+    async function unreadCount(who) {
+        const mine = who || me();
+        if (!mine) return 0;
         try {
             return (await loadChats(mine)).filter((c) => unreadOf(c, mine.key)).length;
         } catch (_) {
@@ -142,6 +145,48 @@
 
     function initials(name) {
         return String(name || '?').split(/[\s,]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+    }
+
+    const shownName = (name) => (App.displayName ? App.displayName(name) : name);
+    const face = (name) => `<span class="avatar chat-avatar" aria-hidden="true">${esc(initials(name))}</span>`;
+
+    /** 1.41: the member's list: one card of chats; "New message" shows the names in its place. */
+    async function memberListHtml(mine) {
+        const H = App.OnlineHome;
+        const [chats, directory] = await Promise.all([loadChats(mine), loadDirectory()]);
+        const people = directory.filter((p) => p.key !== mine.key);
+        /* Offline with no saved copy is not the same as no messages. */
+        if (chats.fromCache && !chats.length && !people.length) throw new Error(T('You are offline, and nothing is saved on this phone yet.', 'Offline ka, at wala pang naka-save sa phone na ito.'));
+        const talked = new Set();
+        const rows = chats.map((c) => {
+            const other = c.members.find((k) => k !== mine.key);
+            const p = people.find((x) => x.key === other);
+            const name = shownName((p && p.name) || (c.names && c.names[other]) || T('Someone', 'Isang tao'));
+            const unread = unreadOf(c, mine.key);
+            talked.add(other);
+            return `<li><a class="dash-row chat-row${unread ? ' is-unread' : ''}" href="#/${esc(viewRoute(other))}">${face(name)}
+                <span class="dash-row-text"><span class="dash-row-title">${esc(name)}${isLeaderKey(other) ? leaderTag() : ''}</span>
+                    <span class="dash-row-meta chat-last">${esc(c.last ? (c.last.from === mine.key ? T('You: ', 'Ikaw: ') : '') + c.last.text : '')}</span>
+                    <span class="dash-row-meta uh-chat-when">${unread ? `<span class="uh-new">${T('New', 'Bago')}</span>` : ''}${esc(timeText(millis(c.last && c.last.at)))}</span></span>${icon('chevron')}</a></li>`;
+        }).join('');
+        const pick = people.map((p) => {
+            const name = shownName(p.name);
+            return `<li data-search="${esc(`${p.name} ${name}`)}"><a class="dash-row chat-person" href="#/${esc(viewRoute(p.key))}">${face(name)}
+                <span class="dash-row-text"><span class="dash-row-title">${esc(name)}${p.kind === 'leader' ? leaderTag() : ''}</span>${talked.has(p.key) ? `<span class="dash-row-meta">${T('You have a chat', 'May usapan na kayo')}</span>` : ''}</span>${icon('chevron')}</a></li>`;
+        }).join('');
+        const none = `<section class="uh-card uh-state chat-list"><span class="dash-row-icon">${icon('message')}</span><h2>${T('No messages yet', 'Wala pang mensahe')}</h2>
+            <p>${T('Tap “New message” to write to a leader or to another usher.', 'Pindutin ang “Bagong mensahe” para sumulat sa leader o sa kapwa usher.')}</p></section>`;
+        return `${chats.fromCache ? H.updated(true, 'messages', T('These are the messages saved on this phone.', 'Ito ang mga mensaheng naka-save sa phone na ito.')) : ''}
+            <details class="chat-new">
+                <summary class="button button-block"><span class="uh-chat-open">${icon('plus')}<span class="button-label">${T('New message', 'Bagong mensahe')}</span></span><span class="uh-chat-close">${icon('x')}<span class="button-label">${T('Close', 'Isara')}</span></span></summary>
+                ${people.length ? `<h2>${T('Who will you write to?', 'Kanino ka susulat?')}</h2>
+                    <div class="field chat-search"><label class="sr-only" for="chat-search">${T('Search by name', 'Hanapin ang pangalan')}</label>
+                    <input id="chat-search" type="search" data-filter="#chat-people" placeholder="${T('Search by name', 'Hanapin ang pangalan')}" autocomplete="off" enterkeyhint="search"></div>
+                    <ul class="uh-card dash-rows" id="chat-people">${pick}<li class="uh-pad" data-filter-empty hidden>${T('No one has that name.', 'Walang ganyang pangalan.')}</li></ul>`
+                    : `<div class="uh-card uh-pad"><p>${T('Nobody to message yet. People show here once they use the app.', 'Wala pang puwedeng i-message. Lalabas dito ang mga tao kapag gumagamit na sila ng app.')}</p></div>`}
+            </details>
+            ${rows ? `<ul class="uh-card dash-rows chat-list" aria-label="${T('Chats', 'Mga usapan')}">${rows}</ul>` : none}
+            ${chats.fromCache ? '' : H.updated(false, 'messages')}`;
     }
 
     async function listHtml() {
@@ -195,13 +240,25 @@
         live.chatId = null;
     }
 
+    /** The date between messages; for members, today and yesterday in words. */
+    function dayWord(ms) {
+        const d = new Date(ms);
+        if (O().usherMode()) {
+            const back = new Date();
+            if (d.toDateString() === back.toDateString()) return T('Today', 'Ngayong araw');
+            back.setDate(back.getDate() - 1);
+            if (d.toDateString() === back.toDateString()) return T('Yesterday', 'Kahapon');
+        }
+        return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
     function bubbles(list, mine) {
         if (!list.length) return `<li class="chat-empty">${T('Say hello! Your message goes straight to their phone.', 'Mag-hello! Diretso sa phone nila ang mensahe mo.')}</li>`;
         let lastDay = '';
         return list.map((m) => {
             const ms = millis(m.at) || Date.now();
             const day = new Date(ms).toDateString();
-            const sep = day !== lastDay ? `<li class="chat-day">${esc(new Date(ms).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</li>` : '';
+            const sep = day !== lastDay ? `<li class="chat-day">${esc(dayWord(ms))}</li>` : '';
             lastDay = day;
             const mineMsg = m.from === mine.key;
             return `${sep}<li class="chat-msg${mineMsg ? ' is-mine' : ''}${m.pending ? ' is-pending' : ''}">
@@ -327,10 +384,14 @@
         const people = await loadDirectory();
         const chatId = chatIdOf(mine.key, otherKey);
         let chat = null;
+        let offline = false;
         try {
             const snap = await getQuiet(I().fb.db.doc('chats/' + chatId));
             chat = snap.exists ? snap.data() : null;
-        } catch (_) { /* no chat yet: reading a missing chat is refused */ }
+            offline = !!(snap.metadata && snap.metadata.fromCache);
+        } catch (error) { /* no chat yet: reading a missing chat is refused */
+            offline = !!error && error.code === 'unavailable';
+        }
         const p = people.find((x) => x.key === otherKey);
         let name = (p && p.name) || (chat && chat.names && chat.names[otherKey]) || '';
         if (!name && !mine.usher && !isLeaderKey(otherKey)) {
@@ -347,6 +408,7 @@
             title: name,
             leader: isLeaderKey(otherKey),
             body: `
+            ${mine.usher && offline ? App.OnlineHome.updated(true, 'chat', T('These are the saved messages. You can send when you have internet again.', 'Ito ang mga naka-save na mensahe. Makakapag-send ka kapag may internet na.')) : ''}
             ${mine.usher && !isLeaderKey(otherKey) ? `<div id="chat-request" data-with="${esc(otherKey)}"></div>` : ''}
             <div class="chat-screen">
                 <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}" aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(name)}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
@@ -553,28 +615,44 @@
         await I().withTimeout(O().ensureFirebase(), 15000, T('Messages need the internet the first time.', 'Kailangan ng internet sa unang beses na bubuksan ang Mga mensahe.'));
     }
 
+    /* 1.41: the same frame as the other tabs, with a loading shape and "Try again". */
+    const listPage = (html) => I().usherPage(T('Messages', 'Mga mensahe'), html, { bell: true, tab: 'messages', hello: T('Messages', 'Mga mensahe') });
+    const chatPage = (html) => I().usherPage(T('Messages', 'Mga mensahe'), html, { back: 'usher/chats', bandTitle: T('Messages', 'Mga mensahe') });
+    const waiting = () => T('Getting your messages…', 'Kinukuha ang mga mensahe mo…');
+    const cantLoad = (error) => App.OnlineHome.failed(I().plain(error), T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'));
+
     route('usher/chats', async () => {
-        if (!O().usherMode()) return redirect('usher/join');
+        const mine = O().usherMode() ? me() : null;
+        if (!mine) return redirect('usher/join');
+        const loaded = App.OnlineHome.skeleton(listPage, 'usher/chats', 'messages', waiting());
         let body;
         try {
             await ready();
-            body = await listHtml();
+            body = await memberListHtml(mine);
         } catch (error) {
-            body = `<div class="notice-danger" role="alert"><p>${esc(I().plain(error))}</p></div>`;
+            console.warn(error);
+            body = cantLoad(error);
+        } finally {
+            loaded();
         }
-        return I().usherPage(T('Messages', 'Mga mensahe'), `<h1 class="recovery-title">${T('Messages', 'Mga mensahe')}</h1>${body}`, { back: 'usher/home' });
+        return listPage(`<div class="uh-home" data-uh-page="messages">${body}</div>`);
     }, { public: true });
 
     route('usher/chat', async ({ query }) => {
         if (!O().usherMode()) return redirect('usher/join');
+        const loaded = App.OnlineHome.skeleton(chatPage, 'usher/chat', 'chat', waiting());
         try {
             await ready();
             const page = await chatHtml(String(query.with || ''));
             if (!page) return redirect('usher/chats');
             /* 1.11 (review N12): the name sits in the pink band; no second big heading. */
-            return I().usherPage(page.title, page.body, { back: 'usher/chats', bandTitle: page.title, bandSub: page.leader ? T('Leader', 'Leader') : '' });
+            const name = shownName(page.title);
+            return I().usherPage(name, `<div data-uh-page="chat">${page.body}</div>`, { back: 'usher/chats', bandTitle: name, bandSub: page.leader ? T('Leader', 'Leader') : '' });
         } catch (error) {
-            return I().usherPage(T('Messages', 'Mga mensahe'), `<div class="notice-danger" role="alert"><p>${esc(I().plain(error))}</p></div>`, { back: 'usher/chats' });
+            console.warn(error);
+            return chatPage(`<div class="uh-home" data-uh-page="chat">${cantLoad(error)}</div>`);
+        } finally {
+            loaded();
         }
     }, { public: true });
 
@@ -605,12 +683,5 @@
     });
 
     /** The Messages button on the usher home, with the number of unread chats. */
-    async function usherEntry() {
-        const mine = me();
-        if (!mine) return '';
-        const n = await unreadCount(mine);
-        return `<a class="button-secondary button-block usher-messages" href="#/usher/chats">${icon('message')}<span class="button-label">${T('Messages', 'Mga mensahe')}${n ? ` <span class="chat-badge">${n}</span>` : ''}</span></a>`;
-    }
-
-    App.OnlineChat = { sendText, fitChat, publishDirectory, usherEntry, chatIdOf, loadDirectory, unreadCount, unreadChats, _live: live, base };
+    App.OnlineChat = { sendText, fitChat, publishDirectory, chatIdOf, loadDirectory, unreadCount, unreadChats, _live: live, base };
 }());
