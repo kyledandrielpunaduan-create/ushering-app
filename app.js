@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.27';
+    const APP_VERSION = 'web-1.33';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -444,8 +444,8 @@
             awaySnap.forEach((d) => { const v = d.data(); if (v.to >= today) aways.push(Object.assign({ id: d.id }, v)); });
             aways.sort((a, b) => a.from.localeCompare(b.from));
 
-            /* web-1.23: a phone has its own page for this (answerPage). */
-            if (onPhone()) {
+            /* web-1.23, and since web-1.29 also on a computer: a page of its own (answerPage). */
+            if (HV) {
                 phoneAvail = { events, answers, aways, fromCache: !!(evSnap.metadata && evSnap.metadata.fromCache) };
                 unanswered = events.filter((e) => wordOn(e, answers, duties, replies).s === 'none').length;
                 return '';
@@ -561,8 +561,9 @@
     /** x = { duties, events (Map), people, replies, leaderKey }, the same as on Home. */
     function answerPage(x) {
         const v = phoneAvail || { events: [], answers: new Map(), aways: [] };
-        if (v.error) return HV.failed(plain(v.error));
-        if (v.fromCache && !v.events.length && !x.duties.length) return HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.'));
+        const failed = (html) => ({ answers: html, answersWide: html });
+        if (v.error) return failed(HV.failed(plain(v.error)));
+        if (v.fromCache && !v.events.length && !x.duties.length) return failed(HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.')));
         const list = v.events.map((e) => {
             const w = wordOn(e, v.answers, x.duties, x.replies);
             return { e, w, html: answerControls(e, w, v.answers, x) };
@@ -572,14 +573,21 @@
         const open = list.filter((i) => i.w.s === 'none').length;
         asked = new Set(top.map((i) => i.e.id));
         shownServices = new Map(list.map((i) => [i.e.id, i]));
-        return `${top.length ? `<section>${HV.head(open ? T('Needs your answer', 'Kailangan ng sagot mo') : T('All answered', 'Nasagot mo na lahat'), open || '')}
+        const ask = top.length ? `<section>${HV.head(open ? T('Needs your answer', 'Kailangan ng sagot mo') : T('All answered', 'Nasagot mo na lahat'), open || '')}
                 <ul class="uh-card uh-asks">${top.map(({ e, w, html }) => `<li class="uh-ask" id="av-${e.id}">
                     <div class="uh-ask-head"><h3>${esc(HV.day(e.date))}</h3>${wordPill(w)}</div>
-                    <p class="uh-ask-meta">${aboutService(e, w)}</p>${html}</li>`).join('')}</ul></section>` : HV.nothingOpen(v.events.length)}
+                    <p class="uh-ask-meta">${aboutService(e, w)}</p>${html}</li>`).join('')}</ul></section>` : HV.nothingOpen(v.events.length);
+        const given = HV.section(T('Your answers', 'Mga nasagot mo na'), rest.map(({ e, w, html }) => HV.line('calendar', esc(HV.day(e.date)),
+            `${aboutService(e, w)}<span class="uh-said">${wordPill(w)}</span>`, html, false, 'av-' + e.id)));
+        const updated = v.fromCache ? '' : HV.updated(false);
+        return {
+            answers: `${ask}
             ${awayPart(v.aways)}
-            ${HV.section(T('Your answers', 'Mga nasagot mo na'), rest.map(({ e, w, html }) => HV.line('calendar', esc(HV.day(e.date)),
-                `${aboutService(e, w)}<span class="uh-said">${wordPill(w)}</span>`, html, false, 'av-' + e.id)))}
-            ${v.fromCache ? '' : HV.updated(false)}`;
+            ${given}
+            ${updated}`,
+            /* web-1.29, a computer: the services on the left, the calendar beside them. */
+            answersWide: `<div class="pc-asks">${ask}${given}${updated}</div><div class="pc-away">${awayPart(v.aways, true)}</div>`,
+        };
     }
 
     /** The answer in words: the same pills as on Home. */
@@ -638,22 +646,23 @@
         });
     }
 
-    function awayPart(aways) {
+    /** pc: on a computer the form is always open and starts with the calendar. */
+    function awayPart(aways, pc) {
         const today = todayIso();
         const row = (w) => `<li><div><strong>${esc(shortDate(w.from))}${w.to !== w.from ? ' – ' + esc(shortDate(w.to)) : ''}</strong><span>${esc(reasonLabel(w.reason || ''))}</span></div>
             <button type="button" class="button-ghost" data-act="away-remove" data-id="${esc(w.id)}">${T('Remove', 'Alisin')}</button></li>`;
         return `<section id="away-box">${HV.head(T('Days you’re away', 'Mga araw na wala ka'))}
             ${noteHtml('away-box')}
             <div class="uh-card">${aways.length ? `<ul class="uh-aways">${aways.map(row).join('')}</ul>` : ''}
-                <details class="uh-line uh-away-add"${note && note.anchor === 'away-box' && note.open ? ' open' : ''}><summary class="uh-row"><span class="uh-row-icon">${HV.icon('calendar')}</span>
+                ${pc ? `<div class="pc-away-add" data-auto="1"><p>${T('Add them once: every service in them is marked “can’t serve”.', 'Isang lagay lang: lahat ng service sa mga araw na iyon ay mamarkahang “hindi puwede”.')}</p>` : `<details class="uh-line uh-away-add"${note && note.anchor === 'away-box' && note.open ? ' open' : ''}><summary class="uh-row"><span class="uh-row-icon">${HV.icon('calendar')}</span>
                     <span class="uh-row-text"><strong>${T('Add days I’m away', 'Ilagay ang mga araw na wala ako')}</strong>
-                        <span>${T('Add them once: every service in them is marked “can’t serve”.', 'Isang lagay lang: lahat ng service sa mga araw na iyon ay mamarkahang “hindi puwede”.')}</span></span>${HV.icon('chevron')}</summary>
+                        <span>${T('Add them once: every service in them is marked “can’t serve”.', 'Isang lagay lang: lahat ng service sa mga araw na iyon ay mamarkahang “hindi puwede”.')}</span></span>${HV.icon('chevron')}</summary>`}
                     <form class="form uh-line-body" data-form="away" novalidate>
-                        <label for="away-from">${T('From', 'Mula')}</label><input id="away-from" class="text-input" type="date" name="from" min="${today}" value="${today}" required>
+                        ${pc ? '<div class="cal" id="away-cal"></div>' : ''}<label for="away-from">${T('From', 'Mula')}</label><input id="away-from" class="text-input" type="date" name="from" min="${today}" value="${today}" required>
                         <label for="away-to">${T('To', 'Hanggang')}</label><input id="away-to" class="text-input" type="date" name="to" min="${today}" value="${today}" required>
                         ${reasonPicker('away', '')}
                         <button type="submit" class="button button-block">${T('Send to my leaders', 'Ipadala sa mga leader')}</button>
-                    </form></details></div></section>`;
+                    </form>${pc ? '</div>' : '</details>'}</div></section>`;
     }
 
     async function saveAnswer(info, eventId, status, reason) {
@@ -992,7 +1001,7 @@
         : `<p class="notice notice-info">${T('Open <strong>Ushering</strong> from your Home Screen. The request is on top.', 'Buksan ang <strong>Ushering</strong> sa Home Screen mo. Nasa itaas ang request.')}</p>`}
             <button type="button" class="button-secondary button-block" data-act="proxy-join">${T('I have an invite code', 'May invite code ako')}</button>
             <p class="help">${T('Not on the app? Reply in Messenger that you can. Your Director will confirm it.', 'Wala sa app? Mag-reply sa Messenger na puwede ka. Ang Director ang magkukumpirma.')}</p>`;
-        render(onPhone() ? `<div class="uh-home uh-join uh-link">${page}</div>` : page);
+        render(HV ? `<div class="uh-home uh-join uh-link">${page}</div>` : page);
     }
 
     /* ---------------------------------------------------------------- chat */
@@ -1054,6 +1063,7 @@
     async function chatsScreen(info) {
         stopLive();
         if (onPhone()) return phoneChats(info);
+        if (HV) return wideChats(info);
         render(`<p class="loading">${T('Loading messages…', 'Nilo-load ang mga mensahe…')}</p>`);
         const key = myKey(info);
         let chats = [];
@@ -1076,10 +1086,10 @@
         render(`<a class="back-link" href="#">‹ ${T('Your duties', 'Mga duty mo')}</a>` + chatListHtml(chats, people, key, problem, ''));
     }
 
-    /** web-1.26: the chats on a phone, as on Android (1.41). */
-    function phoneChats(info) {
-        const key = myKey(info);
-        const html = (v) => HV.chats({
+    /** The chats and the names for HV.chats; `open` = who the chat beside the list is with (web-1.32, wide layout). */
+    function chatsHtml(v, key, open) {
+        return HV.chats({
+            open,
             chats: v.chats.map((c) => {
                 const other = c.members.find((k) => k !== key);
                 const p = v.people.find((x) => x.key === other);
@@ -1088,6 +1098,12 @@
             }),
             people: v.people.map((p) => ({ key: p.key, name: niceName(p.name), find: `${p.name} ${niceName(p.name)}`.toLowerCase() })),
         });
+    }
+
+    /** web-1.26: the chats on a phone, as on Android (1.41). */
+    function phoneChats(info) {
+        const key = myKey(info);
+        const html = (v) => chatsHtml(v, key);
         return phoneSub('chats', {
             title: T('Messages', 'Mga mensahe'),
             wait: T('Getting your messages…', 'Kinukuha ang mga mensahe mo…'),
@@ -1104,9 +1120,49 @@
         });
     }
 
+    /** web-1.32: the chats on a computer: the list on the left, the open chat beside it. */
+    async function wideChats(info) {
+        const key = myKey(info);
+        const pick = `<div class="chat-pick">${HV.nothing('message', T('Choose a chat', 'Pumili ng usapan'), T('It opens here. To write to someone new, choose “New message”.', 'Dito ito bubukas. Para sumulat sa iba, piliin ang “Bagong mensahe”.'))}</div>`;
+        const kept = chatsKept && chatsKept.uid === info.uid ? chatsKept : null;
+        sideHtml = kept ? chatListHtml(kept.chats, kept.people, key, '', '') : HV.skeleton(T('Getting your messages…', 'Kinukuha ang mga mensahe mo…'));
+        render(chatPanes(pick));
+        try {
+            await withTimeout(ensureFirebase().ready, NET_MS, T('The messages could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga mensahe. Tingnan ang internet connection.'));
+            const [chats, all] = await Promise.all([loadChats(key), loadDirectory()]);
+            if (screen !== 'chats') return;
+            const people = all.filter((p) => p.key !== key);
+            if (chats.fromCache && !chats.length && !people.length) throw new Error(T('You are offline, and nothing is saved on this computer yet.', 'Offline ka, at wala pang naka-save sa computer na ito.'));
+            chatsKept = { uid: info.uid, key, chats, people };
+            const html = chatListHtml(chats, people, key, '', '');
+            const box = document.getElementById('chat-side');
+            if (box && html !== sideHtml) box.innerHTML = html;
+            sideHtml = html;
+            chatsOffline(chats.fromCache, '');
+            placeRail();
+            startSide(people, key, '');
+        } catch (error) {
+            console.warn(error);
+            if (screen !== 'chats') return;
+            sideHtml = '';
+            render(`<div class="uh-home">${HV.failed(plain(error), T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'))}</div>`);
+        }
+    }
+    /** The note above the list, or above the messages of the open chat. */
+    function chatsOffline(off, open) {
+        const box = document.getElementById('chat-offline');
+        if (!box || !HV) return;
+        if (!off) HV.updated(false, open ? 'chat' : 'chats');
+        if (box.hasChildNodes() === !!off) return;
+        box.innerHTML = !off ? '' : HV.updated(true, open ? 'chat' : 'chats', open
+            ? T('These are the saved messages. You can send when you have internet again.', 'Ito ang mga naka-save na mensahe. Makakapag-send ka kapag may internet na.')
+            : T('These are the messages saved on this computer.', 'Ito ang mga mensaheng naka-save sa computer na ito.'));
+    }
+
     /** The chats and the "New message" list; `open` is the chat shown beside it (wide layout). */
     function chatListHtml(chats, people, key, problem, open) {
         chatCount = chats.filter((c) => unreadOf(c, key)).length;
+        if (HV) return `<h1 class="title">${T('Messages', 'Mga mensahe')}</h1>${open ? '' : '<div id="chat-offline"></div>'}<div class="uh-home">${chatsHtml({ chats, people }, key, open)}</div>`;
         const nameOf = (c) => {
             const other = c.members.find((k) => k !== key);
             const p = people.find((x) => x.key === other);
@@ -1144,9 +1200,13 @@
     }
     function startSide(people, key, open) {
         if (live.sideOff) { try { live.sideOff(); } catch (_) { /* gone */ } }
-        live.sideOff = ensureFirebase().db.collection('chats').where('members', 'array-contains', key).onSnapshot((snap) => {
+        let fromServer = false;
+        live.sideOff = ensureFirebase().db.collection('chats').where('members', 'array-contains', key).onSnapshot({ includeMetadataChanges: true }, (snap) => {
             const box = document.getElementById('chat-side');
             if (!box) return;
+            /* The first list can come from this computer while the server is still being asked. */
+            if (!snap.metadata.fromCache) fromServer = true;
+            if (fromServer) chatsOffline(snap.metadata.fromCache, open);
             const chats = snap.docs.map((d) => Object.assign({ id: d.id }, d.data({ serverTimestamps: 'estimate' })));
             chats.sort((a, b) => millis(b.last && b.last.at) - millis(a.last && a.last.at));
             const html = chatListHtml(chats, people, key, '', open);
@@ -1183,10 +1243,10 @@
             : T('No duty in the next 4 weeks', 'Walang duty sa susunod na 4 na linggo');
     }
 
-    /** The date between messages; on a phone, today and yesterday in words. */
+    /** The date between messages; today and yesterday in words. */
     function dayWord(ms) {
         const d = new Date(ms);
-        if (onPhone()) {
+        if (HV) {
             const back = new Date();
             if (d.toDateString() === back.toDateString()) return T('Today', 'Ngayong araw');
             back.setDate(back.getDate() - 1);
@@ -1300,7 +1360,7 @@
             chatWith = { key: other, name: known ? niceName(known.name) : '' };
             window.scrollTo(0, 0);
         }
-        render(phone ? HV.skeleton(T('Getting your messages…', 'Kinukuha ang mga mensahe mo…')) : wide.matches && sideHtml ? chatPanes(loading) : loading);
+        render(phone ? HV.skeleton(T('Getting your messages…', 'Kinukuha ang mga mensahe mo…')) : wide.matches && (sideHtml || HV) ? chatPanes(loading) : loading);
         let people = [];
         let chat = null;
         let offline = false;
@@ -1316,7 +1376,7 @@
             }
         } catch (error) {
             if (screen !== 'chat:' + other) return;
-            if (phone) return render(`<div class="uh-home">${HV.failed(plain(error), T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'))}</div>`);
+            if (HV) return render(`<div class="uh-home">${HV.failed(plain(error), T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'))}</div>`);
             return render(`<a class="back-link" href="#chats">‹ ${T('Messages', 'Mga mensahe')}</a><p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
         }
         if (screen !== 'chat:' + other) return;
@@ -1327,7 +1387,8 @@
         /* On a phone the name and the way back are in the band. */
         const box = `
             ${phone ? `<h1 class="title">${esc(niceName(name))}</h1>${offline ? HV.updated(true, 'chat', T('These are the saved messages. You can send when you have internet again.', 'Ito ang mga naka-save na mensahe. Makakapag-send ka kapag may internet na.')) : ''}` : `<div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
-                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div>`}
+                ${HV ? `<span class="chat-avatar" aria-hidden="true">${esc(initials(niceName(name)))}</span>` : ''}
+                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div><div id="chat-offline"></div>`}
             <div class="chat-screen">
                 <div id="chat-request" data-with="${esc(other)}"></div>
                 <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}" aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
@@ -1342,6 +1403,7 @@
             try { sideHtml = chatListHtml(await loadChats(key), others, key, '', other); } catch (_) { sideHtml = ''; }
             if (screen !== 'chat:' + other) return;
             render(chatPanes(box));
+            if (offline) chatsOffline(true, other);
             startSide(others, key, other);
             chatAbout(other);
         } else {
@@ -1613,6 +1675,7 @@
         chats: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
         news: '<path d="M4 10v4h4l8 5V5L8 10zM19.5 9.5v5"/>',
         inbox: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+        leave: '<path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/>',
         ask: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.6v.1"/>',
     };
     /** web-1.22, on a phone: the tabs below, and on top the name of the tab, the bell and the menu. */
@@ -1695,8 +1758,28 @@
     }
     const versionLine = () => `Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}`;
 
-    /* web-1.24: on a phone the schedule is a view of the same page as Home and Sagot; a computer has its own page for it. */
-    const viewNow = () => (location.hash === '#availability' ? 'availability' : (location.hash === '#schedule' && onPhone() ? 'schedule' : 'home'));
+    /* web-1.24: the schedule is a view of the same page as Home and Sagot (web-1.30: also on a computer). */
+    const viewNow = () => (location.hash === '#availability' ? 'availability' : (location.hash === '#schedule' && HV ? 'schedule' : 'home'));
+    /** web-1.28, on a computer: the name of the page on top, with the language and "Refresh" where nothing is being typed. */
+    function placeBar(info) {
+        const bar = document.getElementById('pcbar');
+        if (!bar) return;
+        const first = info && HV ? HV.first(info.name) : '';
+        const title = screen === 'home' ? ({ availability: T('Answer', 'Sagot'), schedule: 'Schedule' }[viewNow()] || `Hi${first ? ', ' + esc(first) : ''}!`)
+            : { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), ask: 'AI helper' }[screen] || T('Messages', 'Mensahe');
+        const html = !info || !wide.matches ? '' : `<p class="pc-title" aria-hidden="true">${title}</p>
+            ${['home', 'news', 'inbox'].includes(screen) ? `${langSwitch()}<button type="button" class="button-secondary" data-act="refresh">${T('Refresh', 'I-refresh')}</button>` : ''}
+            <span class="pc-who"><span>${esc(niceName(info.name))}</span>${B ? `<span class="pc-face" aria-hidden="true">${esc(B.initials(info.name))}</span>` : ''}</span>`;
+        if (bar.barHtml === html) return;
+        /* Chosen with the keyboard: the same button keeps the focus. */
+        const at = bar.contains(document.activeElement) ? document.activeElement : null;
+        const same = at && (at.dataset.lang ? `[data-lang="${at.dataset.lang}"]` : `[data-act="${at.dataset.act}"]`);
+        bar.innerHTML = html;
+        bar.barHtml = html;
+        const again = same && bar.querySelector(same);
+        if (again) again.focus({ preventScroll: true });
+    }
+
     function placeRail() {
         const info = load();
         const nav = document.getElementById('rail');
@@ -1704,18 +1787,21 @@
         document.body.classList.toggle('view-answers', !!info && screen === 'home' && viewNow() === 'availability');
         placeTabs(info);
         if (!nav) return;
-        if (!info || !wide.matches) { nav.innerHTML = ''; return; }
+        placeBar(info);
+        if (!info || !wide.matches) { nav.innerHTML = ''; nav.railHtml = ''; return; }
         const at = screen === 'home' ? viewNow() : (screen.startsWith('chat') ? 'chats' : screen);
-        const item = (key, href, label, n) => `<a href="${href}"${at === key ? ' aria-current="page"' : ''}>
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RAIL_ICONS[key]}</svg>
-            <span>${label}</span>${n ? `<span class="rail-count"><span aria-hidden="true">${n > 99 ? '99+' : n}</span><span class="sr-only">${n} ${T('new', 'bago')}</span></span>` : ''}</a>`;
-        const html = item('home', '#', T('Your duties', 'Mga duty mo'), 0)
-            + (B ? item('schedule', '#schedule', T('Schedule', 'Schedule'), 0) : '')
-            + item('availability', '#availability', T('Can you serve?', 'Puwede ka ba?'), 0)
-            + item('chats', '#chats', T('Messages', 'Mga mensahe'), chatCount)
-            + (B ? item('news', '#news', T('Announcements', 'Mga anunsyo'), 0) + item('inbox', '#inbox', T('Notifications', 'Mga abiso'), bellCount) : '')
-            + (helperOn ? item('ask', '#ask', T('AI helper', 'AI helper'), 0) : '')
-            + `<p class="rail-who">${esc(niceName(info.name))}</p>`;
+        const railIcon = (key) => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RAIL_ICONS[key]}</svg>`;
+        const item = (key, href, label, n, what) => `<a href="${href}"${at === key ? ' aria-current="page"' : ''}>
+            ${railIcon(key)}
+            <span>${label}</span>${n ? `<span class="rail-count"><span aria-hidden="true">${n > 99 ? '99+' : n}</span><span class="sr-only">${n} ${what || T('new', 'bago')}</span></span>` : ''}</a>`;
+        /* web-1.28: the same names as the tabs on a phone, in the look of the leader app on a computer. */
+        const html = item('home', '#', 'Home', 0)
+            + (B ? item('schedule', '#schedule', 'Schedule', 0) : '')
+            + item('availability', '#availability', T('Answer', 'Sagot'), unanswered, T('to answer', 'ang sasagutin'))
+            + item('chats', '#chats', T('Messages', 'Mensahe'), chatCount)
+            + (B ? `<p class="rail-label">${T('News', 'Balita')}</p>` + item('news', '#news', T('Announcements', 'Mga anunsyo'), 0) + item('inbox', '#inbox', T('Notifications', 'Mga abiso'), bellCount) : '')
+            + (helperOn ? `<p class="rail-label">${T('Help', 'Tulong')}</p>` + item('ask', '#ask', 'AI helper', 0) : '')
+            + `<div class="rail-end"><button type="button" data-act="leave">${railIcon('leave')}<span>${T('Leave the schedule', 'Umalis sa schedule')}</span></button><p>${versionLine()}</p></div>`;
         nav.setAttribute('aria-label', T('Menu', 'Menu'));
         if (nav.railHtml === html && nav.firstChild) return;
         /* Drawn again while a link has the focus (keyboard): the same link gets it back. */
@@ -1812,19 +1898,28 @@
     function askEntry() {
         return helperOn ? `<a class="button-secondary button-block messages-button" href="#ask">${T('Ask the AI helper', 'Magtanong sa AI helper')}</a>` : '';
     }
+    /** web-1.33, on a computer: the questions the app answers itself, beside the chat (the same as in ask.js). */
+    function askSide() {
+        const asks = [T('When is my next duty?', 'Kailan ang susunod kong duty?'), T('Who serves with me?', 'Sino ang mga kasama ko?'),
+            T('When is the next service?', 'Kailan ang susunod na service?'), T('How do I find a replacement?', 'Paano humanap ng kapalit?')];
+        return `<aside class="ask-side" aria-labelledby="ask-side-title"><h2 id="ask-side-title">${T('Answered at once', 'Agad na nasasagot')}</h2>
+            <ul>${asks.map((q) => `<li><button type="button" data-ask-chip>${esc(q)}</button></li>`).join('')}</ul></aside>`;
+    }
     async function askScreen(info) {
         stopLive();
-        const phone = onPhone();
-        const head = phone ? '<h1 class="title sr-only">AI helper</h1>' : subHead(T('AI helper', 'AI helper'));
-        render(phone ? HV.skeleton(T('Opening the AI helper…', 'Binubuksan ang AI helper…')) : head + '<p class="loading">…</p>');
+        const head = HV ? '<h1 class="title sr-only">AI helper</h1>' : subHead(T('AI helper', 'AI helper'));
+        render(HV ? HV.skeleton(T('Opening the AI helper…', 'Binubuksan ang AI helper…')) : head + '<p class="loading">…</p>');
         try {
             await withTimeout(ensureFirebase().ready, NET_MS);
         } catch (error) {
-            if (screen === 'ask') render(phone ? `<div class="uh-home">${HV.failed(plain(error), T('Can’t open the AI helper', 'Hindi mabuksan ang AI helper'))}</div>` : head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
+            if (screen === 'ask') render(HV ? `<div class="uh-home">${HV.failed(plain(error), T('Can’t open the AI helper', 'Hindi mabuksan ang AI helper'))}</div>` : head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
             return;
         }
         if (screen !== 'ask') return;
-        render(`<div class="ask-page">${head}${helper.html(myKey(info))}</div>`);
+        const beside = HV && wide.matches;
+        render(`<div class="ask-page">${head}${helper.html(myKey(info))}${beside ? askSide() : ''}</div>`);
+        /* What the answers are based on, and how many are left, stand under those questions. */
+        if (beside) main.querySelector('.ask-side').append(main.querySelector('.ask-note'));
         const log = document.getElementById('chat-log');
         log.scrollTop = log.scrollHeight;
         helper.ready().then((on) => { helperOn = on; placeRail(); });
@@ -1854,7 +1949,7 @@
     const homeLoaded = (info) => (phoneDrawn && phoneDrawn.uid === info.uid && phoneDrawn.x && phoneDrawn.x.top.shared ? phoneDrawn.x : null);
 
     /**
-     * web-1.25: announcements and notifications on a phone, with loading, error, offline and nothing yet.
+     * web-1.25: announcements and notifications (web-1.31: also on a computer), with loading, error, offline and nothing yet.
      * load → { html ('' = nothing yet), cached }; now = the same from what Home loaded, shown until then.
      */
     async function phoneSub(name, words, now, load) {
@@ -1881,18 +1976,24 @@
             await withTimeout(ensureFirebase().ready, NET_MS, words.fail);
             const { html, cached } = await load();
             /* Offline with no saved copy is not the same as nothing new. */
-            if (!html && cached) throw new Error(T('You are offline, and nothing is saved on this phone yet.', 'Offline ka, at wala pang naka-save sa phone na ito.'));
+            if (!html && cached) {
+                throw new Error(onPhone() ? T('You are offline, and nothing is saved on this phone yet.', 'Offline ka, at wala pang naka-save sa phone na ito.')
+                    : T('You are offline, and nothing is saved on this computer yet.', 'Offline ka, at wala pang naka-save sa computer na ito.'));
+            }
             body = (cached ? HV.updated(true, name, words.old) : '') + (html || HV.nothing(words.icon, words.none, words.hint)) + (cached ? '' : HV.updated(false, name));
         } catch (error) {
             console.warn(error);
             body = HV.failed(plain(error), words.failTitle);
         }
-        if (screen === name) page(body);
+        if (screen !== name) return;
+        const bar = document.getElementById('pcbar');
+        if (bar) bar.barHtml = '';
+        page(body);
     }
 
     async function newsScreen(info) {
         stopLive();
-        if (onPhone()) {
+        if (HV) {
             const home = homeLoaded(info);
             const fail = T('The announcements could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga anunsyo. Tingnan ang internet connection.');
             return phoneSub('news', {
@@ -1922,7 +2023,7 @@
 
     async function inboxScreen(info) {
         stopLive();
-        if (onPhone()) {
+        if (HV) {
             /* The own posts that still wait for an answer: the same word as on Home and Schedule. */
             const waiting = (x) => {
                 const { standing } = dutyWords(x);
@@ -2008,7 +2109,7 @@
     }
 
     function installScreen() {
-        if (onPhone()) return render(HV.install(langSwitch(), pendingCode ? showCode(pendingCode) : ''));
+        if (HV) return render(HV.install(langSwitch(), pendingCode ? showCode(pendingCode) : ''));
         render(`
             <h1 class="title">Add to Home Screen first</h1>
             <p>So you can get notifications on your iPhone, open this app from your Home Screen. It takes 3 taps:</p>
@@ -2025,7 +2126,7 @@
 
     function joinScreen(problem, code) {
         const value = code || pendingCode;
-        if (onPhone()) return render(HV.join(langSwitch() + flashHtml(), value ? showCode(value) : '', problem));
+        if (HV) return render(HV.join(langSwitch() + flashHtml(), value ? showCode(value) : '', problem, wide.matches));
         render(`
             <h1 class="title">${T('Join as an usher', 'Sumali bilang usher')}</h1>
             ${langSwitch()}
@@ -2116,18 +2217,21 @@
     /** web-1.24: the Schedule tab on a phone, from what Home loaded. */
     function schedulePage(info, x) {
         const shared = x.top.shared;
-        if (!shared || !shared.known) return HV.failed(T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
-        if (x.fromCache && !shared.events.length && !x.upcoming.length) return HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.'));
+        const failed = (html) => ({ schedule: html, scheduleWide: html });
+        if (!shared || !shared.known) return failed(HV.failed(T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.')));
+        if (x.fromCache && !shared.events.length && !x.upcoming.length) return failed(HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.')));
         const today = todayIso();
         const until = addDays(today, B.SCHEDULE_DAYS);
         const key = (e) => e.date + (e.start || '');
         const { cancelled, standing } = dutyWords(x);
-        return HV.schedule({
+        const v = {
             c: bctx(info), view: viewOf(shared.events, shared.boards, x.requests), cancelled, standing, askable: addDays(today, DAYS_AHEAD),
             /* A duty later than these 4 weeks has no line-up here yet, only its own facts; one of a deleted service is left out. */
             duties: x.upcoming.filter((d) => d.status !== 'Replaced' && (x.fromCache || d.date > until || shared.known.has(Number(d.eventId)))),
             events: shared.events.filter((e) => e.status !== 'Completed').sort((a, b) => key(a).localeCompare(key(b))),
-        }) + (x.fromCache ? '' : HV.updated(false));
+        };
+        const updated = x.fromCache ? '' : HV.updated(false);
+        return { schedule: HV.schedule(v) + updated, scheduleWide: HV.scheduleWide(v) + updated };
     }
 
     function lineupHtml(info, events, view) {
@@ -2145,10 +2249,11 @@
             if (!x) return;
             x.top.shared = Object.assign({}, x.top.shared, { events: watch.events, boards, known: new Set(watch.events.map((e) => Number(e.id))) });
             if (watch.requests) x.requests = new Map(watch.requests.map((r) => [r.id, r]));
-            const html = schedulePage(info, x);
+            const page = schedulePage(info, x);
+            const at = wide.matches ? 'scheduleWide' : 'schedule';
             /* "Last updated" alone is not a change. */
             const same = (t) => t.replace(/<p class="uh-updated">.*?<\/p>/, '');
-            if (same(html) !== same(phoneDrawn.schedule)) { phoneDrawn.schedule = html; renderPhone(info, phoneDrawn, true); }
+            if (same(page[at]) !== same(phoneDrawn[at])) { Object.assign(phoneDrawn, page); renderPhone(info, phoneDrawn, true); }
             return;
         }
         if (main.querySelector('.uh-home')) {
@@ -2281,18 +2386,18 @@
     async function drawHome(info, seq) {
         stopLive();
         placeRail();
-        if (onPhone() && main.querySelector('.uh-page') && main.querySelector('.uh-page').dataset.view !== viewNow()) {
+        if (HV && main.querySelector('.uh-page') && main.querySelector('.uh-page').dataset.view !== viewNow()) {
             /* The other tab, from the same load: shown at once, then loaded again. */
             asked = new Set();
             if (phoneDrawn && phoneDrawn.uid === info.uid) renderPhone(info, phoneDrawn, true);
             else render(HV.skeleton());
         }
-        if (!main.querySelector('.home')) render(onPhone() ? HV.skeleton() : '<p class="loading">Loading your duties…</p>');
+        if (!main.querySelector('.home')) render(HV ? HV.skeleton() : '<p class="loading">Loading your duties…</p>');
         let messagesHtml = '';
         let availHtml = '';
         let shown = '';
         let body;
-        let phone = null;
+        let drawn = null;
         try {
             const { auth, ready } = ensureFirebase();
             await withTimeout(ready, NET_MS, T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
@@ -2320,11 +2425,10 @@
             const key = (d) => d.date + (d.start || '');
             const upcoming = duties.filter((d) => d.date >= today).sort((a, b) => key(a).localeCompare(key(b)));
             const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
-            if (onPhone()) {
+            if (HV) {
                 const x = { duties, upcoming, past, events, answers, leaderKey: lead ? lead.key : '', requests, people, replies, top, fromCache };
-                phone = Object.assign(phoneHome(info, x), { answers: answerPage(x), schedule: schedulePage(info, x), x });
-            }
-            body = `
+                drawn = Object.assign({ uid: info.uid, x }, answerPage(x), schedulePage(info, x), homeParts(info, x));
+            } else body = `
                 ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
                 <div class="home-news">${top.news}</div>
                 <div class="home-board">${top.board}</div>
@@ -2349,15 +2453,16 @@
                 return joinScreen();
             }
             body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
-            if (onPhone()) phone = { top: HV.failed(plain(error)), home: '', answers: '', schedule: '' };
+            if (HV) drawn = { uid: info.uid, top: HV.failed(plain(error)), home: '', wide: '', answers: '', answersWide: '', schedule: '', scheduleWide: '' };
         }
         if (seq !== homeSeq) return homeJob;
         if (screen !== 'home') return;
         watch.shown = shown;
         const name = String(info.name || '').split(',').reverse().join(' ').trim();
-        /* phone was drawn for the width at that moment: a window that became wide meanwhile gets the wide page. */
-        if (phone && onPhone()) {
-            phoneDrawn = Object.assign({ uid: info.uid }, phone);
+        if (drawn) {
+            const bar = document.getElementById('pcbar');
+            if (bar) bar.barHtml = '';
+            phoneDrawn = drawn;
             renderPhone(info, phoneDrawn);
         } else render(`
             <div class="home">
@@ -2377,14 +2482,14 @@
                 <p class="help version">${versionLine()}</p>
             </div>
             </div>`);
-        openWide();
+        if (!HV) openWide();
         const wanted = wantedProxy && ['proxy-', 'call-', 'reply-'].map((k) => document.getElementById(k + wantedProxy)).find(Boolean);
         if (wanted) (HV ? HV.reveal(wanted) : wanted).scrollIntoView({ block: 'center' });
         /* Opened once: the next refresh shows the page from the top. */
         if (wantedProxy) { wantedProxy = ''; if (/^#proxy=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
     }
 
-    /* web-1.23: Home, Sagot and Schedule as they were last loaded, so the tab changes at once. */
+    /* web-1.23: Home, Sagot and Schedule as they were last loaded, so the tab changes at once (web-1.29: also on a computer). */
     let phoneDrawn = null;
     /** Draws the tab that is open. Only one of them is in the page: both have the buttons of the same duty. */
     function renderPhone(info, drawn, again) {
@@ -2397,26 +2502,28 @@
         const open = same ? folds().filter((d) => d.open && !d.matches('.uh-away-add')).map(title) : [];
         const name = niceName(info.name);
         /* "Offline, this is the last schedule" is wrong when none was saved: the page says so itself. */
-        const html = { availability: drawn.answers, schedule: drawn.schedule }[view];
+        const pc = wide.matches;
+        const html = { availability: pc ? drawn.answersWide : drawn.answers, schedule: pc ? drawn.scheduleWide : drawn.schedule }[view];
         const nothingSaved = !!html && html.startsWith('<section class="uh-card uh-state" role="alert"');
         render(`
             <div class="home uh-page" data-view="${view}">
             <h1 class="title sr-only">${view === 'schedule' ? 'Schedule' : view === 'availability' ? T('Answer', 'Sagot') : `Hi${name ? ', ' + esc(name) : ''}!`}</h1>
             ${flashHtml()}
             ${nothingSaved ? '' : drawn.top}
-            <div class="uh-home">${view === 'home' ? drawn.home + installBox() : html}</div>
+            <div class="uh-home${pc ? ` pc-${view}` : ''}">${view !== 'home' ? html : pc ? drawn.wide : drawn.home + installBox()}</div>
             </div>`);
         /* The result of an earlier tap is not said again. */
         if (again) main.querySelectorAll('.card-note').forEach((el) => el.remove());
         folds().forEach((d) => { if (open.includes(title(d))) d.open = true; });
+        openWide();
     }
 
     /**
-     * web-1.22: Home on a phone answers three things without scrolling: when and where, which post and with
-     * whom, and what is still to be answered. From the same data and with the same buttons as the wide page.
-     * → { top: what every view shows, home: the Home tab }
+     * web-1.22: Home answers three things without scrolling: when and where, which post and with
+     * whom, and what is still to be answered. From the same data and with the same buttons on a phone and on a computer.
+     * → { top: what every view shows, home: the Home tab, wide: Home on a computer (web-1.28) }
      */
-    function phoneHome(info, x) {
+    function homeParts(info, x) {
         const { duties, upcoming, past, events, answers, leaderKey, requests, people, replies, top, fromCache } = x;
         const today = todayIso();
         const shared = top.shared || { events: [], boards: new Map(), news: [] };
@@ -2451,18 +2558,27 @@
             return card ? HV.line('members', offered ? T('You offered to take a post', 'Sinabi mong puwede kang pumalit') : T('Can you take someone’s place?', 'Puwede ka bang pumalit?'),
                 `${esc(c.role)} · ${esc(HV.day(c.date))} · ${T('for', 'para kay')} ${esc(niceName(c.memberName))}`, card, c.id === wantedProxy) : '';
         }).filter(Boolean) : [];
+        const updated = fromCache ? '' : HV.updated(false);
+        const asked = proxyListHtml(info, requests ? B.liveRequests(requests, top.known) : requests, duties, people, replies);
+        const needed = HV.section(T('You are needed here too', 'Kailangan ka rin dito'), calls.concat(others.filter((o) => o.none).map((o) => o.html)));
+        const other = HV.section(T('Your other duties', 'Iba mo pang duty'), others.filter((o) => !o.none).map((o) => o.html));
+        const news = HV.newsRow(shared.news);
+        const lineup = lineupHtml(info, shared.events, view);
+        const earlier = past.length ? `<details class="past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="duties">${past.map((d) => dutyCard(d, events)).join('')}</ul></details>` : '';
         return {
             top: fromCache ? HV.updated(true) : '',
-            home: `${hero}
-                ${fromCache ? '' : HV.updated(false)}
-                ${proxyListHtml(info, requests ? B.liveRequests(requests, top.known) : requests, duties, people, replies)}
-                ${notifyBox()}
-                ${HV.section(T('You are needed here too', 'Kailangan ka rin dito'), calls.concat(others.filter((o) => o.none).map((o) => o.html)))}
-                ${HV.section(T('Your other duties', 'Iba mo pang duty'), others.filter((o) => !o.none).map((o) => o.html))}
-                ${HV.newsRow(shared.news)}
-                ${lineupHtml(info, shared.events, view)}
-                ${past.length ? `<details class="past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="duties">${past.map((d) => dutyCard(d, events)).join('')}</ul></details>` : ''}`,
+            home: [hero, updated, asked, notifyBox(), needed, other, news, lineup, earlier].join('\n'),
+            wide: `<div class="pc-next">${hero}${updated}</div>
+                <div class="pc-side">${asked}${openQuestions()}${needed}${news}${notifyBox()}${installBox()}</div>
+                <div class="pc-lineup">${lineup}${other}${earlier}</div>`,
         };
+    }
+
+    /** On a computer the services without an answer are a card beside the line-up; on a phone they are the count on a tab. */
+    function openQuestions() {
+        return `<section class="uh-card uh-state pc-open"><h2>${unanswered ? T(`${unanswered} ${unanswered === 1 ? 'service has' : 'services have'} no answer from you`, `${unanswered} service ang wala ka pang sagot`) : T('You answered every service', 'Nasagot mo na lahat ng service')}</h2>
+            <p>${unanswered ? T('Tell your leaders ahead of time if you can serve.', 'Sabihan nang maaga ang mga leader mo kung puwede ka.') : T('You can still change an answer or add days you’re away.', 'Puwede mo pa ring palitan ang sagot o maglagay ng mga araw na wala ka.')}</p>
+            <a class="${unanswered ? 'button' : 'button-secondary'} button-block" href="#availability">${unanswered ? T('Answer now', 'Sagutin ngayon') : T('See my answers', 'Tingnan ang mga sagot ko')}</a></section>`;
     }
 
     async function leave(info) {
@@ -2488,7 +2604,7 @@
     function screenFromHash() {
         const h = location.hash || '';
         if (h === '#chats') return 'chats';
-        if (h === '#schedule' && B && onPhone()) return 'home';
+        if (h === '#schedule' && HV) return 'home';
         if (h === '#schedule' || h === '#news' || h === '#inbox' || (h === '#ask' && helper)) return h.slice(1);
         const c = /^#chat=([ml][A-Za-z0-9]{1,40})$/.exec(h);
         return c ? 'chat:' + c[1] : 'home';
@@ -2724,6 +2840,8 @@
         }
     }
     main.addEventListener('click', onAct);
+    /* web-1.28: "Refresh", the language and "Leave" of a computer stand outside the page. */
+    ['pcbar', 'rail'].forEach((id) => { const el = document.getElementById(id); if (el) el.addEventListener('click', onAct); });
 
     /* Chat box: Enter sends on a computer (Shift+Enter = new line); the box grows with the text. */
     main.addEventListener('keydown', (e) => {
@@ -2758,7 +2876,7 @@
         const was = screen;
         show();
         /* web-1.22: a tab starts at its top (the browser itself would go to the part named #availability). */
-        if (onPhone() && (was === 'home' || screen === 'home') && !/^#proxy=/.test(location.hash)) window.scrollTo(0, 0);
+        if (HV && (was === 'home' || screen === 'home') && !/^#proxy=/.test(location.hash)) window.scrollTo(0, 0);
     });
 
     document.addEventListener('visibilitychange', () => {

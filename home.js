@@ -263,6 +263,38 @@
                 ${section(T('Other services', 'Iba pang service'), others.map(other))}`;
         }
 
+        /**
+         * web-1.30, on a computer: every service in the order of its date, with its line-up in view beside it.
+         * The same v as schedule(), and the same words.
+         */
+        function scheduleWide(v) {
+            if (!v.duties.length && !v.events.length) return schedule(v);
+            const all = new Map(v.events.map((e) => [Number(e.id), { id: e.id, date: e.date, start: e.start, venue: e.venue, type: e.type, off: e.status === 'Cancelled', duties: [] }]));
+            v.duties.forEach((d) => {
+                const id = Number(d.eventId);
+                if (!all.has(id)) all.set(id, { id, date: d.date, start: d.start, venue: d.venue, type: d.eventType, off: false, duties: [] });
+                all.get(id).duties.push(d);
+            });
+            const key = (e) => e.date + (e.start || '');
+            const card = (e) => {
+                const s = v.view(e.id);
+                const mine = e.duties.map((d) => ({ d, off: v.cancelled(d) || e.off })).map(({ d, off }) => ({ d, off, st: v.standing(d, off) }));
+                const off = e.off || (mine.length > 0 && mine.every((m) => m.off));
+                const own = mine.map(({ d, st }) => `<p class="pc-duty"><strong>${T('Your post:', 'Duty mo:')} ${esc(d.role)}</strong>${pill(st.tone, st.none ? T('Not answered', 'Wala pang sagot') : st.text)}</p>
+                    ${st.none && d.date <= v.askable ? `<a class="button" href="#availability">${T('Answer now', 'Sagutin na')}</a>` : ''}`).join('');
+                return `<li class="uh-ask pc-service${mine.length && !off ? ' is-mine' : ''}" id="service-${esc(e.id)}" data-event="${esc(e.id)}">
+                    <div class="pc-service-info"><h3>${esc(day(e.date))}</h3>
+                        <p>${[e.type || 'Service', B.timeText(e.start), e.venue].filter(Boolean).map(esc).join(' · ')}</p>
+                        ${off && !mine.length ? pill('no', T('Cancelled', 'Kanselado')) : own && `<div class="pc-own">${own}</div>`}
+                        ${s.ev && !off ? `<p>${filled(s.ev)}</p>` : ''}</div>
+                    ${s.ev && !off ? `<div class="pc-people">${people(v.c, s.ev, s.board)}</div>` : ''}</li>`;
+            };
+            const list = Array.from(all.values()).sort((a, b) => key(a).localeCompare(key(b)));
+            const n = v.duties.length;
+            return `<section>${head(T('Services of the next 4 weeks', 'Mga service sa susunod na 4 na linggo'), n ? T(`${n} ${n === 1 ? 'duty' : 'duties'} of yours`, `${n} ang duty mo`) : T('You have no duty yet', 'Wala ka pang duty'))}
+                <ul class="uh-card uh-asks">${list.map(card).join('')}</ul></section>`;
+        }
+
         /** Draws the line-up and the word of the partners again from what the open page heard. view(eventId) → { ev, board }. */
         function redraw(root, html, view) {
             const old = root.querySelector('[data-uh-board]');
@@ -335,22 +367,22 @@
             }
             /* Own posts first, then the rest, each from new to old. */
             groups.todo.sort((a, b) => Number(b.ask) - Number(a.ask));
-            const part = (title, rows, count) => (rows.length ? `<section>${head(title, count ? rows.length : '')}<ul class="uh-card uh-inbox">${rows.map((r) => r.html).join('')}</ul></section>` : '');
-            return part(T('Needs your answer', 'Kailangan ng sagot mo'), groups.todo, true)
-                + part(T('What changed', 'Mga nagbago'), groups.change) + part(T('Announcements', 'Mga anunsyo'), groups.news);
+            const part = (name, rows, title, count) => (rows.length ? `<section data-part="${name}">${head(title, count ? rows.length : '')}<ul class="uh-card uh-inbox">${rows.map((r) => r.html).join('')}</ul></section>` : '');
+            return part('todo', groups.todo, T('Needs your answer', 'Kailangan ng sagot mo'), true)
+                + part('change', groups.change, T('What changed', 'Mga nagbago')) + part('news', groups.news, T('Announcements', 'Mga anunsyo'));
         }
 
         /* -------------------------------------------------------- messages */
 
         /**
          * web-1.26, as on Android (1.41): one card of chats; "New message" shows the names in its place.
-         * chats = [{ other, name, unread, text, time }], people = [{ key, name, find }].
+         * chats = [{ other, name, unread, text, time }], people = [{ key, name, find }]; open = the chat beside the list (computer).
          */
-        function chats({ chats: list, people: names }) {
+        function chats({ chats: list, people: names, open }) {
             const face = (name) => `<span class="chat-avatar" aria-hidden="true">${esc(B.initials(name))}</span>`;
             const role = (key) => (/^l/.test(key) ? ' <span class="chat-role">Leader</span>' : '');
             const talked = new Set(list.map((c) => c.other));
-            const rows = list.map((c) => `<li><a class="uh-row chat-row${c.unread ? ' is-unread' : ''}" href="#chat=${esc(c.other)}">${face(c.name)}
+            const rows = list.map((c) => `<li><a class="uh-row chat-row${c.unread ? ' is-unread' : ''}" href="#chat=${esc(c.other)}"${open && c.other === open ? ' aria-current="page"' : ''}>${face(c.name)}
                 <span class="uh-row-text"><strong>${esc(c.name)}${role(c.other)}</strong><span class="chat-last">${esc(c.text)}</span>
                     <span class="uh-chat-when">${c.unread ? newPill() : ''}${esc(c.time)}</span></span>${icon('chevron')}</a></li>`).join('');
             const pick = names.map((p) => `<li><a class="uh-row chat-person" href="#chat=${esc(p.key)}" data-name="${esc(p.find)}">${face(p.name)}
@@ -370,8 +402,8 @@
 
         /* ------------------------------------------------- join, iPhone */
 
-        /** web-1.27, as on Android (1.42): one card; a problem shows under the box. top = the language buttons and a message. */
-        function join(top, code, problem) {
+        /** web-1.27, as on Android (1.42): one card; a problem shows under the box. top = the language buttons and a message; pc = on a computer. */
+        function join(top, code, problem, pc) {
             return `<div class="uh-home uh-join"><h1>${T('Join as an usher', 'Sumali bilang usher')}</h1>${top}
                 <form id="join-form" class="uh-card" novalidate>
                     <label for="code">${T('Type your invite code', 'I-type ang invite code mo')}</label>
@@ -379,7 +411,8 @@
                     <input id="code" name="code" class="code-input" type="text" value="${esc(code)}" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD-1234" enterkeyhint="go" autofocus aria-describedby="${problem ? 'code-error ' : ''}code-help"${problem ? ' aria-invalid="true"' : ''}>
                     ${problem ? `<p class="uh-problem" id="code-error" role="alert">${icon('alert')}<span>${esc(problem)}</span></p>` : ''}
                     <button type="submit" class="button button-block">${T('Join', 'Sumali')}</button>
-                    <p class="uh-aside">${T('You only do this once on this phone. It needs the internet.', 'Isang beses mo lang ito gagawin sa phone na ito. Kailangan ng internet.')}</p>
+                    <p class="uh-aside">${pc ? T('You only do this once on this computer. It needs the internet.', 'Isang beses mo lang ito gagawin sa computer na ito. Kailangan ng internet.')
+                        : T('You only do this once on this phone. It needs the internet.', 'Isang beses mo lang ito gagawin sa phone na ito. Kailangan ng internet.')}</p>
                 </form>
                 <p class="uh-join-foot">${T('No code yet? Ask your leader for one.', 'Wala ka pang code? Humingi sa leader mo.')}</p></div>`;
         }
@@ -406,7 +439,7 @@
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(70, 20)}${bar(90, 16)}</div></div>`;
         }
 
-        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, schedule, news, inbox, chats, join, install, nothing, redraw, skeleton };
+        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, schedule, scheduleWide, news, inbox, chats, join, install, nothing, redraw, skeleton };
     }
 
     window.HomeView = { create };
