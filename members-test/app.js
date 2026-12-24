@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.31-test';
+    const APP_VERSION = 'web-1.32-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1063,6 +1063,7 @@
     async function chatsScreen(info) {
         stopLive();
         if (onPhone()) return phoneChats(info);
+        if (HV) return wideChats(info);
         render(`<p class="loading">${T('Loading messages…', 'Nilo-load ang mga mensahe…')}</p>`);
         const key = myKey(info);
         let chats = [];
@@ -1085,10 +1086,10 @@
         render(`<a class="back-link" href="#">‹ ${T('Your duties', 'Mga duty mo')}</a>` + chatListHtml(chats, people, key, problem, ''));
     }
 
-    /** web-1.26: the chats on a phone, as on Android (1.41). */
-    function phoneChats(info) {
-        const key = myKey(info);
-        const html = (v) => HV.chats({
+    /** The chats and the names for HV.chats; `open` = who the chat beside the list is with (web-1.32, wide layout). */
+    function chatsHtml(v, key, open) {
+        return HV.chats({
+            open,
             chats: v.chats.map((c) => {
                 const other = c.members.find((k) => k !== key);
                 const p = v.people.find((x) => x.key === other);
@@ -1097,6 +1098,12 @@
             }),
             people: v.people.map((p) => ({ key: p.key, name: niceName(p.name), find: `${p.name} ${niceName(p.name)}`.toLowerCase() })),
         });
+    }
+
+    /** web-1.26: the chats on a phone, as on Android (1.41). */
+    function phoneChats(info) {
+        const key = myKey(info);
+        const html = (v) => chatsHtml(v, key);
         return phoneSub('chats', {
             title: T('Messages', 'Mga mensahe'),
             wait: T('Getting your messages…', 'Kinukuha ang mga mensahe mo…'),
@@ -1113,9 +1120,49 @@
         });
     }
 
+    /** web-1.32: the chats on a computer: the list on the left, the open chat beside it. */
+    async function wideChats(info) {
+        const key = myKey(info);
+        const pick = `<div class="chat-pick">${HV.nothing('message', T('Choose a chat', 'Pumili ng usapan'), T('It opens here. To write to someone new, choose “New message”.', 'Dito ito bubukas. Para sumulat sa iba, piliin ang “Bagong mensahe”.'))}</div>`;
+        const kept = chatsKept && chatsKept.uid === info.uid ? chatsKept : null;
+        sideHtml = kept ? chatListHtml(kept.chats, kept.people, key, '', '') : HV.skeleton(T('Getting your messages…', 'Kinukuha ang mga mensahe mo…'));
+        render(chatPanes(pick));
+        try {
+            await withTimeout(ensureFirebase().ready, NET_MS, T('The messages could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga mensahe. Tingnan ang internet connection.'));
+            const [chats, all] = await Promise.all([loadChats(key), loadDirectory()]);
+            if (screen !== 'chats') return;
+            const people = all.filter((p) => p.key !== key);
+            if (chats.fromCache && !chats.length && !people.length) throw new Error(T('You are offline, and nothing is saved on this computer yet.', 'Offline ka, at wala pang naka-save sa computer na ito.'));
+            chatsKept = { uid: info.uid, key, chats, people };
+            const html = chatListHtml(chats, people, key, '', '');
+            const box = document.getElementById('chat-side');
+            if (box && html !== sideHtml) box.innerHTML = html;
+            sideHtml = html;
+            chatsOffline(chats.fromCache, '');
+            placeRail();
+            startSide(people, key, '');
+        } catch (error) {
+            console.warn(error);
+            if (screen !== 'chats') return;
+            sideHtml = '';
+            render(`<div class="uh-home">${HV.failed(plain(error), T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'))}</div>`);
+        }
+    }
+    /** The note above the list, or above the messages of the open chat. */
+    function chatsOffline(off, open) {
+        const box = document.getElementById('chat-offline');
+        if (!box || !HV) return;
+        if (!off) HV.updated(false, open ? 'chat' : 'chats');
+        if (box.hasChildNodes() === !!off) return;
+        box.innerHTML = !off ? '' : HV.updated(true, open ? 'chat' : 'chats', open
+            ? T('These are the saved messages. You can send when you have internet again.', 'Ito ang mga naka-save na mensahe. Makakapag-send ka kapag may internet na.')
+            : T('These are the messages saved on this computer.', 'Ito ang mga mensaheng naka-save sa computer na ito.'));
+    }
+
     /** The chats and the "New message" list; `open` is the chat shown beside it (wide layout). */
     function chatListHtml(chats, people, key, problem, open) {
         chatCount = chats.filter((c) => unreadOf(c, key)).length;
+        if (HV) return `<h1 class="title">${T('Messages', 'Mga mensahe')}</h1>${open ? '' : '<div id="chat-offline"></div>'}<div class="uh-home">${chatsHtml({ chats, people }, key, open)}</div>`;
         const nameOf = (c) => {
             const other = c.members.find((k) => k !== key);
             const p = people.find((x) => x.key === other);
@@ -1153,9 +1200,13 @@
     }
     function startSide(people, key, open) {
         if (live.sideOff) { try { live.sideOff(); } catch (_) { /* gone */ } }
-        live.sideOff = ensureFirebase().db.collection('chats').where('members', 'array-contains', key).onSnapshot((snap) => {
+        let fromServer = false;
+        live.sideOff = ensureFirebase().db.collection('chats').where('members', 'array-contains', key).onSnapshot({ includeMetadataChanges: true }, (snap) => {
             const box = document.getElementById('chat-side');
             if (!box) return;
+            /* The first list can come from this computer while the server is still being asked. */
+            if (!snap.metadata.fromCache) fromServer = true;
+            if (fromServer) chatsOffline(snap.metadata.fromCache, open);
             const chats = snap.docs.map((d) => Object.assign({ id: d.id }, d.data({ serverTimestamps: 'estimate' })));
             chats.sort((a, b) => millis(b.last && b.last.at) - millis(a.last && a.last.at));
             const html = chatListHtml(chats, people, key, '', open);
@@ -1192,10 +1243,10 @@
             : T('No duty in the next 4 weeks', 'Walang duty sa susunod na 4 na linggo');
     }
 
-    /** The date between messages; on a phone, today and yesterday in words. */
+    /** The date between messages; today and yesterday in words. */
     function dayWord(ms) {
         const d = new Date(ms);
-        if (onPhone()) {
+        if (HV) {
             const back = new Date();
             if (d.toDateString() === back.toDateString()) return T('Today', 'Ngayong araw');
             back.setDate(back.getDate() - 1);
@@ -1309,7 +1360,7 @@
             chatWith = { key: other, name: known ? niceName(known.name) : '' };
             window.scrollTo(0, 0);
         }
-        render(phone ? HV.skeleton(T('Getting your messages…', 'Kinukuha ang mga mensahe mo…')) : wide.matches && sideHtml ? chatPanes(loading) : loading);
+        render(phone ? HV.skeleton(T('Getting your messages…', 'Kinukuha ang mga mensahe mo…')) : wide.matches && (sideHtml || HV) ? chatPanes(loading) : loading);
         let people = [];
         let chat = null;
         let offline = false;
@@ -1325,7 +1376,7 @@
             }
         } catch (error) {
             if (screen !== 'chat:' + other) return;
-            if (phone) return render(`<div class="uh-home">${HV.failed(plain(error), T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'))}</div>`);
+            if (HV) return render(`<div class="uh-home">${HV.failed(plain(error), T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'))}</div>`);
             return render(`<a class="back-link" href="#chats">‹ ${T('Messages', 'Mga mensahe')}</a><p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
         }
         if (screen !== 'chat:' + other) return;
@@ -1336,7 +1387,8 @@
         /* On a phone the name and the way back are in the band. */
         const box = `
             ${phone ? `<h1 class="title">${esc(niceName(name))}</h1>${offline ? HV.updated(true, 'chat', T('These are the saved messages. You can send when you have internet again.', 'Ito ang mga naka-save na mensahe. Makakapag-send ka kapag may internet na.')) : ''}` : `<div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
-                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div>`}
+                ${HV ? `<span class="chat-avatar" aria-hidden="true">${esc(initials(niceName(name)))}</span>` : ''}
+                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div><div id="chat-offline"></div>`}
             <div class="chat-screen">
                 <div id="chat-request" data-with="${esc(other)}"></div>
                 <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}" aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
@@ -1351,6 +1403,7 @@
             try { sideHtml = chatListHtml(await loadChats(key), others, key, '', other); } catch (_) { sideHtml = ''; }
             if (screen !== 'chat:' + other) return;
             render(chatPanes(box));
+            if (offline) chatsOffline(true, other);
             startSide(others, key, other);
             chatAbout(other);
         } else {
