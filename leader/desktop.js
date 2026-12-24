@@ -313,6 +313,7 @@
         badge('#/inbox/index', bell, 'new');
         badge('#/proxies/index', todo.idle.length + todo.declined.length, 'to replace');
         badge('#/chats/index', counts.messages, 'unread');
+        drawFreshAlerts();
     }
 
     async function readMessages() {
@@ -788,6 +789,7 @@
         if (onPlan()) return { rows: plan.rows, items: planItems, move: movePlan, stop: () => false };
         if (onCrew()) return { rows: crew.rows, items: crewItems, move: moveCrew, stop: stopCrew };
         if (onDates()) return { rows: dates.rows, items: dateItems, move: moveDates, stop: stopDates };
+        if (onAlerts()) return { rows: [], items: () => '', move: moveAlerts, stop: () => false };
         if (onNotices()) return { rows: notices.rows, items: noticeItems, move: moveNotices, stop: () => false };
         if (onTalks()) return { rows: talkRows(), items: talkItems, move: moveTalks, stop: stopTalks };
         if (onSlots()) return { rows: slots.rows, items: slotsItems, move: moveSlots, stop: stopSlots };
@@ -859,7 +861,7 @@
         const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
         if (!step) return;
         const inMenu = menu && menu.contains(event.target);
-        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps, .dt-talks, .dt-notice-list')) return;
+        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps, .dt-talks, .dt-notice-list, .dt-alert-list')) return;
         if (!inMenu && !onBoard()) { if (listNow().move(event.target, step)) event.preventDefault(); return; }
         const all = Array.from(inMenu ? menu.querySelectorAll('.overflow-item') : document.querySelectorAll('.dt-assign tbody [data-dt-main]'));
         const row = event.target.closest('tr');
@@ -3023,6 +3025,163 @@
         }
     });
 
+    /* --------------------------------------------------- Notifications */
+
+    /*
+     * inbox/index: the app's own groups in one list with filters. A row says what a click does; the names behind the
+     * answers for a service lie in the panel beside the list instead of in a fold.
+     */
+    const alerts = { chosen: '', show: 'all', q: '', at: null };
+    const onAlerts = () => !!document.querySelector('.dt-alerts');
+    const ALERT_KINDS = [['needs', 'Needs you'], ['answers', 'Answers'], ['found', 'Replacements found'], ['news', 'Announcements']];
+    const ALERT_DOES = [[/^#\/chats\//, 'Reply'], [/^#\/proxies\//, 'See replacements'], [/^#\/news\//, 'Read'], [/./, 'Open']];
+    const alertRows = () => Array.from(document.querySelectorAll('.dt-alert-list li[data-key]'));
+
+    function drawAlerts() {
+        const words = alerts.q.toLowerCase().split(/\s+/).filter(Boolean);
+        const rows = alertRows();
+        const fits = (li, show) => show === 'all' || (show === 'new' ? !!li.querySelector('.inbox-dot') : li.dataset.kind === show);
+        rows.forEach((li) => { li.hidden = !(fits(li, alerts.show) && words.every((w) => li.dataset.words.includes(w))); });
+        document.querySelectorAll('.dt-alert-list .inbox-group').forEach((el) => { el.hidden = !el.querySelector('li[data-key]:not([hidden])'); });
+        document.querySelector('.dt-alert-list .dt-none').hidden = rows.some((li) => !li.hidden);
+        document.querySelectorAll('.dt-alerts [data-dt-show]').forEach((el) => {
+            const n = rows.filter((li) => fits(li, el.dataset.dtShow)).length;
+            el.querySelector('b').textContent = n;
+            el.hidden = !n && !['all', alerts.show].includes(el.dataset.dtShow);
+            el.setAttribute('aria-pressed', String(el.dataset.dtShow === alerts.show));
+        });
+    }
+
+    function drawAlertPanel() {
+        const panel = document.querySelector('.dt-alert-panel');
+        if (!panel) return;
+        document.querySelectorAll('.dt-alert-list button[data-dt-main]').forEach((el) => {
+            const on = el.closest('li').dataset.key === alerts.chosen;
+            if (!on) { el.removeAttribute('aria-current'); return; }
+            el.setAttribute('aria-current', 'true');
+            panel.querySelector('h2').textContent = el.querySelector('.dash-row-title').firstChild.textContent;
+        });
+        panel.querySelectorAll('.inbox-names').forEach((el) => { el.hidden = el.dataset.of !== alerts.chosen; });
+    }
+
+    /** Something came in after the page was drawn: it is shown when asked, so the list does not move by itself. */
+    function drawFreshAlerts() {
+        const button = document.querySelector('.dt-alerts [data-dt-fresh]');
+        if (!button) return;
+        const n = App.OnlineBoard._bell.count;
+        button.hidden = !n;
+        button.querySelector('span').textContent = `Show ${n} new`;
+    }
+
+    function drawAlertPage(again) {
+        const main = document.getElementById('main-content');
+        const groups = main && main.querySelector('.inbox-groups');
+        if (!main) return;
+        const up = document.querySelector('.topbar-up');
+        if (up) up.remove(); /* the menu is always there */
+        main.classList.add('dt-page');
+        if (!again) Object.assign(alerts, { chosen: '', show: 'all', q: '', at: null });
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-alerts';
+        const fresh = main.querySelectorAll('.inbox-dot').length;
+        wrap.innerHTML = `
+    <div class="dt-tools"><strong class="dt-swap-title">${fresh ? `${fresh} new` : (groups ? 'Nothing new since your last visit' : 'Notifications')}</strong><div class="dt-tools-end"><button type="button" class="button" data-dt-fresh hidden><span></span></button></div></div>
+    <div class="dt-alert-columns"><section class="card dt-alert-side" aria-label="Notifications">
+        ${groups ? `<div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search the notifications</span><input type="search" placeholder="Name or service" autocomplete="off" value="${esc(alerts.q)}"></label>
+            <div class="dt-chips" role="group" aria-label="Show">${[['all', 'All'], ['new', 'New']].concat(ALERT_KINDS).map(([key, label]) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`).join('')}</div></div>` : ''}
+        <div class="dt-alert-list"></div></section></div>`;
+        const list = wrap.querySelector('.dt-alert-list');
+        if (!groups) {
+            list.append(...Array.from(main.childNodes).filter((el) => !(el.matches && el.matches('.page-header'))));
+            main.append(wrap);
+            drawFreshAlerts();
+            return;
+        }
+
+        const names = [];
+        groups.querySelectorAll('.inbox-group').forEach((group) => {
+            const [kind] = ALERT_KINDS.find(([, label]) => label === group.querySelector('h2').textContent) || ['needs'];
+            group.querySelector('ul').classList.remove('card');
+            Array.from(group.querySelector('ul').children).forEach((li) => {
+                li.dataset.kind = kind;
+                li.dataset.words = li.textContent.toLowerCase();
+                const fold = li.querySelector('details');
+                if (!fold) {
+                    const a = li.querySelector('a');
+                    li.dataset.key = a.getAttribute('href') + ' ' + a.querySelector('.dash-row-title').textContent.replace(' (new)', '');
+                    a.dataset.dtMain = '';
+                    a.lastElementChild.outerHTML = `<span class="dt-does">${ALERT_DOES.find(([re]) => re.test(a.getAttribute('href')))[1]}${icon('chevron')}</span>`;
+                    return;
+                }
+                li.dataset.key = fold.dataset.fold;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'dash-row';
+                button.dataset.dtMain = '';
+                button.append(...fold.querySelector('summary').childNodes);
+                button.lastElementChild.outerHTML = `<span class="dt-does">See names${icon('chevron')}</span>`;
+                const box = fold.querySelector('.inbox-names');
+                box.dataset.of = li.dataset.key;
+                names.push(box);
+                fold.replaceWith(button);
+            });
+        });
+        list.append(groups);
+        list.insertAdjacentHTML('beforeend', '<div class="dt-hint dt-none" hidden><p>No matching notifications.</p><button type="button" class="button-secondary" data-dt-clear>Show all</button></div>');
+        if (names.length) {
+            const panel = document.createElement('aside');
+            panel.className = 'card dt-alert-panel';
+            panel.setAttribute('aria-label', 'Answers for this service');
+            panel.innerHTML = '<header><h2></h2></header>';
+            panel.append(...names);
+            wrap.querySelector('.dt-alert-columns').append(panel);
+            if (!names.some((el) => el.dataset.of === alerts.chosen)) alerts.chosen = names[0].dataset.of;
+        } else wrap.classList.add('is-alone');
+        main.append(wrap);
+        drawAlerts();
+        drawAlertPanel();
+        drawFreshAlerts();
+        focusAlert(alerts.at);
+    }
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        const li = target.closest('.dt-alert-list li[data-key]');
+        alerts.at = li ? { key: li.dataset.key } : (target.matches('.dt-alerts .dt-search input') ? { search: true } : null);
+    });
+    function focusAlert(at) {
+        if (!at) return;
+        const li = at.key && alertRows().find((el) => el.dataset.key === at.key);
+        const el = at.search ? document.querySelector('.dt-alerts .dt-search input') : li && li.querySelector('[data-dt-main]');
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (at.search) el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    function moveAlerts(target, step) {
+        const all = alertRows().filter((li) => !li.hidden).map((li) => li.querySelector('[data-dt-main]'));
+        const at = all.indexOf(target);
+        const next = all[at < 0 ? (step > 0 ? 0 : -1) : at + step];
+        if (next) next.focus();
+        return true;
+    }
+
+    document.addEventListener('input', ({ target }) => { if (target.matches('.dt-alerts .dt-search input')) { alerts.q = target.value; drawAlerts(); } });
+    document.addEventListener('click', ({ target }) => {
+        if (!onAlerts()) return;
+        const show = target.closest('[data-dt-show]');
+        const row = target.closest('.dt-alert-list button[data-dt-main]');
+        if (show) { alerts.show = show.dataset.dtShow; drawAlerts(); }
+        else if (row) { alerts.chosen = row.closest('li').dataset.key; drawAlertPanel(); }
+        else if (target.closest('[data-dt-fresh]')) App.rerender();
+        else if (target.closest('[data-dt-clear]')) {
+            Object.assign(alerts, { q: '', show: 'all' });
+            document.querySelector('.dt-alerts .dt-search input').value = '';
+            drawAlerts();
+            focusAlert({ search: true });
+        }
+    });
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -3064,6 +3223,7 @@
         }
         if (chatting && !onTalks()) drawChats(path, lastPath.startsWith('chats/'));
         if (path === 'news/index' && wide.matches && !onNotices()) drawNoticePage(lastPath === path);
+        if (path === 'inbox/index' && wide.matches && !onAlerts()) drawAlertPage(lastPath === path);
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */
