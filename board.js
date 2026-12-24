@@ -484,7 +484,7 @@
     }
 
     root.BoardCore = {
-        SCHEDULE_DAYS, ms, addDays, niceName, dateText, timeText, agoText, groups, nextEvent, homeSig, withProxies, swapCard, safeFace, initials,
+        SCHEDULE_DAYS, ms, addDays, niceName, dateText, timeText, agoText, groups, nextEvent, homeSig, withProxies, swapCard, safeFace, initials, posts, answerOf,
         boardCard, scheduleHtml, newsCard, newsListHtml, sortNews, store, usherFeed, liveRequests, inboxHtml, bellHtml, setBell,
     };
 }(typeof window !== 'undefined' ? window : globalThis));

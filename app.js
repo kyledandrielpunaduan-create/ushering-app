@@ -15,11 +15,13 @@
  * desktop.css, which a phone does not apply; the parts here that need it check wide.matches.
  * Since web-1.19 the AI helper (#ask, ask.js) answers questions through the relay, when it is on;
  * since web-1.20 the common ones are answered here, from the schedule, also offline.
+ * Since web-1.22 a phone gets the Home, tabs and menu of the Android app (home.js, home.css); a
+ * computer keeps the layout of web-1.18 and does not apply home.css.
  */
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.21.1';
+    const APP_VERSION = 'web-1.27';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -45,6 +47,9 @@
     /* web-1.18: the wide layout. #availability is the home screen that shows only the questions there. */
     const wide = window.matchMedia('(min-width: 1024px)');
     let chatCount = 0;
+    /* web-1.26, phone: the chats as last loaded { uid, key, chats, people }, and who the open chat is with { key, name }. */
+    let chatsKept = null;
+    let chatWith = null;
     let unanswered = 0;
     let sideHtml = '';
 
@@ -56,6 +61,9 @@
         return v === 'en' || v === 'tl' ? v : 'tl';
     }
     const T = (en, tl) => (lang() === 'tl' && tl ? tl : en);
+    /* web-1.22: the members' Home on a phone (home.js). */
+    const HV = window.HomeView && window.BoardCore ? window.HomeView.create({ T, esc, core: window.BoardCore, today: () => todayIso(), me: () => load() || {} }) : null;
+    const onPhone = () => !!HV && !wide.matches;
     const REASON_TL = { Work: 'Trabaho', Sick: 'May sakit', 'Out of town': 'Wala sa bayan', Family: 'Pamilya', Other: 'Iba pa' };
     function reasonLabel(text) {
         const raw = String(text || '');
@@ -87,11 +95,24 @@
             new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message || 'No internet connection. Try again.')), ms); }),
         ]).finally(() => clearTimeout(timer));
     }
+    /* web-1.27: on a phone the same problem in the member's own language, as on Android (1.42). */
+    const PROBLEM_TL = [
+        [/^No internet connection\. Joining/, 'Walang internet. Kailangan ng internet para sumali.'],
+        [/^No internet connection/, 'Walang internet. Subukan ulit kapag may internet na.'],
+        [/^You don’t have access/, 'Walang access ang phone na ito sa schedule. Humingi ng bagong code sa leader mo.'],
+        [/^That code was already used/, 'Nagamit na ang code na iyan. Humingi ng bagong code sa leader mo.'],
+        [/^That code is not right/, 'Mali ang code. I-check ito, o humingi ng bagong code sa leader mo.'],
+        [/^That is a leader code/, 'Code iyan ng leader. Humingi ng code para sa usher.'],
+        [/^This app is not set up/, 'Hindi pa naka-set up ang app na ito. Sabihin sa leader mo.'],
+        [/^Something went wrong/, 'May naging problema. Subukan ulit.'],
+    ];
     function plain(error) {
         const code = error && error.code ? String(error.code) : '';
-        if (code.includes('network') || code === 'unavailable') return 'No internet connection. Try again.';
-        if (code.includes('permission-denied')) return 'You don’t have access to the schedule. Ask your leader for a new code.';
-        return (error && error.message) || 'Something went wrong. Try again.';
+        let text = (error && error.message) || 'Something went wrong. Try again.';
+        if (code.includes('network') || code === 'unavailable') text = 'No internet connection. Try again.';
+        else if (code.includes('permission-denied')) text = 'You don’t have access to the schedule. Ask your leader for a new code.';
+        const found = onPhone() && PROBLEM_TL.find(([re]) => re.test(text));
+        return found ? T(text, found[1]) : text;
     }
     function normalizeCode(v) {
         return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -423,6 +444,13 @@
             awaySnap.forEach((d) => { const v = d.data(); if (v.to >= today) aways.push(Object.assign({ id: d.id }, v)); });
             aways.sort((a, b) => a.from.localeCompare(b.from));
 
+            /* web-1.23: a phone has its own page for this (answerPage). */
+            if (onPhone()) {
+                phoneAvail = { events, answers, aways, fromCache: !!(evSnap.metadata && evSnap.metadata.fromCache) };
+                unanswered = events.filter((e) => wordOn(e, answers, duties, replies).s === 'none').length;
+                return '';
+            }
+
             /* web-1.21: with a post there, the answer is given once, on the duty card (reply.js). */
             const onDuty = (e) => (replier ? replier.answeredOnDuty((duties || []).find((d) => Number(d.eventId) === e.id && d.status === 'Assigned'), replies) : '');
             const told = (e) => { const d = replies && (duties || []).find((x) => Number(x.eventId) === e.id && x.status === 'Assigned'); return !!d && replies.replies.has(String(d.id)); };
@@ -504,8 +532,128 @@
                 </div>`;
         } catch (error) {
             console.warn(error);
+            phoneAvail = { error };
             return `<h2 class="section">${T('Can you serve?', 'Makakapag-serve ka ba?')}</h2><p class="notice notice-warn" role="status">${esc(plain(error))}</p>`;
         }
+    }
+
+    /* ------------------------------------------- web-1.23: the Sagot page on a phone */
+
+    let phoneAvail = null;
+    /* What was asked on the page: it stays in its place after the tap, until the next visit. */
+    let asked = new Set();
+    /* The services on the page, for the sheet with the reasons. */
+    let shownServices = new Map();
+
+    /**
+     * What the member said for one service: { s: 'none' | 'yes' | 'no', duty, onDuty, a }.
+     * With a post there, before the service day, the answer is the one to the post (onDuty, reply.js).
+     */
+    function wordOn(e, answers, duties, replies) {
+        const a = answers.get(e.id);
+        const duty = (duties || []).find((d) => Number(d.eventId) === e.id && d.status === 'Assigned');
+        if (duty && replies && duty.date > todayIso()) {
+            return { a, duty, onDuty: true, s: window.ReplyCore.dutyState(replies.replies.get(String(duty.id)), a).s };
+        }
+        return { a, duty, onDuty: false, s: a ? (a.status === 'Unavailable' ? 'no' : 'yes') : 'none' };
+    }
+
+    /** x = { duties, events (Map), people, replies, leaderKey }, the same as on Home. */
+    function answerPage(x) {
+        const v = phoneAvail || { events: [], answers: new Map(), aways: [] };
+        if (v.error) return HV.failed(plain(v.error));
+        if (v.fromCache && !v.events.length && !x.duties.length) return HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.'));
+        const list = v.events.map((e) => {
+            const w = wordOn(e, v.answers, x.duties, x.replies);
+            return { e, w, html: answerControls(e, w, v.answers, x) };
+        });
+        const top = list.filter((i) => i.w.s === 'none' || asked.has(i.e.id));
+        const rest = list.filter((i) => !top.includes(i));
+        const open = list.filter((i) => i.w.s === 'none').length;
+        asked = new Set(top.map((i) => i.e.id));
+        shownServices = new Map(list.map((i) => [i.e.id, i]));
+        return `${top.length ? `<section>${HV.head(open ? T('Needs your answer', 'Kailangan ng sagot mo') : T('All answered', 'Nasagot mo na lahat'), open || '')}
+                <ul class="uh-card uh-asks">${top.map(({ e, w, html }) => `<li class="uh-ask" id="av-${e.id}">
+                    <div class="uh-ask-head"><h3>${esc(HV.day(e.date))}</h3>${wordPill(w)}</div>
+                    <p class="uh-ask-meta">${aboutService(e, w)}</p>${html}</li>`).join('')}</ul></section>` : HV.nothingOpen(v.events.length)}
+            ${awayPart(v.aways)}
+            ${HV.section(T('Your answers', 'Mga nasagot mo na'), rest.map(({ e, w, html }) => HV.line('calendar', esc(HV.day(e.date)),
+                `${aboutService(e, w)}<span class="uh-said">${wordPill(w)}</span>`, html, false, 'av-' + e.id)))}
+            ${v.fromCache ? '' : HV.updated(false)}`;
+    }
+
+    /** The answer in words: the same pills as on Home. */
+    function wordPill(w) {
+        if (w.s === 'none') return HV.pill('wait', T('Not answered', 'Wala pang sagot'));
+        if (w.onDuty) return w.s === 'yes' ? HV.pill('ok', T('You accepted', 'Tinanggap mo')) : HV.pill('no', T('You can’t serve', 'Hindi mo kaya'));
+        return w.s === 'yes' ? HV.pill('ok', T('Available', 'Puwede ka')) : HV.pill('no', T('Can’t serve', 'Hindi puwede'));
+    }
+    const aboutService = (e, w) => [w.duty ? `<strong>${T('Your post:', 'May duty ka:')} ${esc(w.duty.role)}</strong>` : esc(e.type || 'Service')]
+        .concat([timeText(e.start), e.venue].filter(Boolean).map(esc)).join(' · ');
+    /* web-1.13 (Kyle's rule): answer before 12:00 AM of the service day; from then until it starts, find your own replacement. */
+    const isLate = (e) => nowLocal() >= e.date + ' 00:00:00';
+
+    /** The buttons of one service. An answer to a post is the box of reply.js; the rest is "Can you serve?". */
+    function answerControls(e, w, answers, x) {
+        if (w.onDuty) {
+            const act = dutyActions(w.duty, x.events.get(w.duty.eventId), false, answers, x.leaderKey, null, x.people, x.replies);
+            return act.proxy + act.conflict;
+        }
+        const { a, s } = w;
+        const reason = a && a.status === 'Unavailable' && a.reason ? `<p class="avail-reason">${T('Reason:', 'Dahilan:')} ${esc(reasonLabel(a.reason))}</p>` : '';
+        if (a && a.by === 'leader') return `${reason}<p class="uh-lock">${HV.icon('lock')}<span>${T('Set by your leader. Talk to your leader if this needs to change.', 'Ang leader mo ang nag-set nito. Kausapin ang leader mo kung kailangang baguhin.')}</span></p>`;
+        const last = esc(shortDate(addDays(e.date, -1)));
+        const deadline = s !== 'no' && !isLate(e) && e.date <= addDays(todayIso(), 6)
+            ? `<p class="uh-lock">${HV.icon('clock')}<span>${T(`Can’t serve? Tell your leaders by ${last}, 11:59 PM. On the service day itself, you find your own replacement.`, `Hindi makakapag-serve? Sabihan ang mga leader hanggang ${last}, 11:59 PM. Sa mismong araw ng service, ikaw na ang maghahanap ng kapalit.`)}</span></p>` : '';
+        const yes = `<button type="button" class="${s === 'none' ? 'button' : 'button-secondary'}" data-act="can-serve" data-event="${e.id}">${s === 'no' ? T('I can after all', 'Puwede na pala ako') : `${HV.icon('check')}${T('I can serve', 'Puwede ako')}`}</button>`;
+        const no = `<button type="button" class="button-secondary" data-act="av-why" data-event="${e.id}" aria-haspopup="dialog">${s === 'no' ? T('Change the reason', 'Palitan ang dahilan') : (s === 'yes' ? T('I can’t after all…', 'Hindi na pala ako puwede…') : `${HV.icon('x')}${T('I can’t', 'Hindi puwede')}`)}</button>`;
+        return `${reason}${deadline}${s === 'no' ? serviceDayPart(e, w) : ''}${noteHtml('av-' + e.id)}<div class="uh-pair">${s === 'yes' ? '' : yes}${no}</div>`;
+    }
+
+    /* web-1.14: the request itself is on the duty on Home; here only the way to it. */
+    const serviceDayPart = (e, w) => (w.duty && isLate(e) && inWindow(e.date, e.start) ? `<div class="notice notice-warn proxy" role="note"><p>${T('It’s already the service day and you have a post. If you back out now, find your own replacement.', 'Araw na ng service at may post ka. Kung magba-back out ka ngayon, ikaw na ang maghahanap ng kapalit.')}</p>
+            <a class="button-secondary button-block" href="#proxy=${esc(w.duty.id)}">${T('Go to Find a replacement', 'Pumunta sa Hanap ng kapalit')}</a></div>` : '');
+
+    /** "I can't": one tap on the reason sends it. The details are optional and go along when filled in. */
+    function openReasons(eventId) {
+        const item = shownServices.get(eventId);
+        if (!item) return;
+        const { e, w } = item;
+        const cur = w.a && w.a.status === 'Unavailable' ? String(w.a.reason || '') : '';
+        const known = REASONS.find((r) => r !== 'Other' && (cur === r || cur.startsWith(r + ': ')));
+        const details = known ? cur.slice(known.length + 2) : (cur === 'Other' ? '' : cur);
+        const picked = known || (cur ? 'Other' : '');
+        openSheet('uh-why', T('Why can’t you serve?', 'Bakit hindi ka puwede?'), `<p class="help">${esc(HV.day(e.date))} · ${T('Only leaders see the reason.', 'Mga leader lang ang makakakita ng dahilan.')}</p>
+            ${serviceDayPart(e, w)}
+            <div><label for="why-note">${T('Details (optional)', 'Detalye (kung gusto mo)')}</label>
+                <input id="why-note" class="text-input" type="text" maxlength="${NOTE_MAX}" value="${esc(details)}" autocomplete="off" placeholder="${T('e.g. night shift', 'hal. night shift')}"></div>
+            <p class="uh-why-lead">${T('Tap the reason to send it:', 'Pindutin ang dahilan para maipadala:')}</p>
+            ${REASONS.map((r) => `<button type="button" class="button-secondary button-block" data-why="${esc(r)}"${picked === r ? ' aria-current="true"' : ''}>${esc(reasonLabel(r))}</button>`).join('')}`, (el) => {
+            const pick = el.getAttribute('data-why');
+            const button = main.querySelector(`[data-act="av-why"][data-event="${eventId}"]`);
+            if (!pick || !button) return;
+            const more = document.getElementById('why-note').value.trim().slice(0, NOTE_MAX);
+            const reason = pick === 'Other' ? more || 'Other' : (more ? pick + ': ' + more : pick);
+            availAction(button, T('Sending…', 'Ipinapadala…'), (i) => saveAnswer(i, eventId, 'Unavailable', reason), 'av-' + eventId);
+        });
+    }
+
+    function awayPart(aways) {
+        const today = todayIso();
+        const row = (w) => `<li><div><strong>${esc(shortDate(w.from))}${w.to !== w.from ? ' – ' + esc(shortDate(w.to)) : ''}</strong><span>${esc(reasonLabel(w.reason || ''))}</span></div>
+            <button type="button" class="button-ghost" data-act="away-remove" data-id="${esc(w.id)}">${T('Remove', 'Alisin')}</button></li>`;
+        return `<section id="away-box">${HV.head(T('Days you’re away', 'Mga araw na wala ka'))}
+            ${noteHtml('away-box')}
+            <div class="uh-card">${aways.length ? `<ul class="uh-aways">${aways.map(row).join('')}</ul>` : ''}
+                <details class="uh-line uh-away-add"${note && note.anchor === 'away-box' && note.open ? ' open' : ''}><summary class="uh-row"><span class="uh-row-icon">${HV.icon('calendar')}</span>
+                    <span class="uh-row-text"><strong>${T('Add days I’m away', 'Ilagay ang mga araw na wala ako')}</strong>
+                        <span>${T('Add them once: every service in them is marked “can’t serve”.', 'Isang lagay lang: lahat ng service sa mga araw na iyon ay mamarkahang “hindi puwede”.')}</span></span>${HV.icon('chevron')}</summary>
+                    <form class="form uh-line-body" data-form="away" novalidate>
+                        <label for="away-from">${T('From', 'Mula')}</label><input id="away-from" class="text-input" type="date" name="from" min="${today}" value="${today}" required>
+                        <label for="away-to">${T('To', 'Hanggang')}</label><input id="away-to" class="text-input" type="date" name="to" min="${today}" value="${today}" required>
+                        ${reasonPicker('away', '')}
+                        <button type="submit" class="button button-block">${T('Send to my leaders', 'Ipadala sa mga leader')}</button>
+                    </form></details></div></section>`;
     }
 
     async function saveAnswer(info, eventId, status, reason) {
@@ -835,7 +983,7 @@
     /** A Messenger link opened where nobody is joined: Android opens its app, an iPhone its Home Screen app. */
     function proxyLinkScreen() {
         const android = /Android/i.test(navigator.userAgent);
-        render(`
+        const page = `
             <h1 class="title">${T('Replacement needed', 'Kailangan ng kapalit')}</h1>
             ${langSwitch()}
             <p>${T('A member can’t serve today and is asking if you can take their place.', 'May member na hindi makakapag-serve ngayon at nagtatanong kung puwede kang pumalit.')}</p>
@@ -843,7 +991,8 @@
                 <p class="help">${T('If nothing opens, open the Ushering app yourself. The request is on top.', 'Kung walang bumukas, ikaw na ang magbukas ng Ushering app. Nasa itaas ang request.')}</p>`
         : `<p class="notice notice-info">${T('Open <strong>Ushering</strong> from your Home Screen. The request is on top.', 'Buksan ang <strong>Ushering</strong> sa Home Screen mo. Nasa itaas ang request.')}</p>`}
             <button type="button" class="button-secondary button-block" data-act="proxy-join">${T('I have an invite code', 'May invite code ako')}</button>
-            <p class="help">${T('Not on the app? Reply in Messenger that you can. Your Director will confirm it.', 'Wala sa app? Mag-reply sa Messenger na puwede ka. Ang Director ang magkukumpirma.')}</p>`);
+            <p class="help">${T('Not on the app? Reply in Messenger that you can. Your Director will confirm it.', 'Wala sa app? Mag-reply sa Messenger na puwede ka. Ang Director ang magkukumpirma.')}</p>`;
+        render(onPhone() ? `<div class="uh-home uh-join uh-link">${page}</div>` : page);
     }
 
     /* ---------------------------------------------------------------- chat */
@@ -880,6 +1029,7 @@
         const chats = [];
         snap.forEach((d) => chats.push(Object.assign({ id: d.id }, d.data())));
         chats.sort((a, b) => millis(b.last && b.last.at) - millis(a.last && a.last.at));
+        chats.fromCache = !!(snap.metadata && snap.metadata.fromCache);
         return chats;
     }
     const unreadOf = (c, key) => !!(c.last && c.last.from && c.last.from !== key && millis(c.last.at) > millis(c.read && c.read[key]));
@@ -903,6 +1053,7 @@
 
     async function chatsScreen(info) {
         stopLive();
+        if (onPhone()) return phoneChats(info);
         render(`<p class="loading">${T('Loading messages…', 'Nilo-load ang mga mensahe…')}</p>`);
         const key = myKey(info);
         let chats = [];
@@ -923,6 +1074,34 @@
             return;
         }
         render(`<a class="back-link" href="#">‹ ${T('Your duties', 'Mga duty mo')}</a>` + chatListHtml(chats, people, key, problem, ''));
+    }
+
+    /** web-1.26: the chats on a phone, as on Android (1.41). */
+    function phoneChats(info) {
+        const key = myKey(info);
+        const html = (v) => HV.chats({
+            chats: v.chats.map((c) => {
+                const other = c.members.find((k) => k !== key);
+                const p = v.people.find((x) => x.key === other);
+                return { other, name: niceName((p && p.name) || (c.names && c.names[other]) || T('Someone', 'Isang tao')), unread: unreadOf(c, key),
+                    text: c.last ? (c.last.from === key ? T('You: ', 'Ikaw: ') : '') + c.last.text : '', time: clockText(millis(c.last && c.last.at)) };
+            }),
+            people: v.people.map((p) => ({ key: p.key, name: niceName(p.name), find: `${p.name} ${niceName(p.name)}`.toLowerCase() })),
+        });
+        return phoneSub('chats', {
+            title: T('Messages', 'Mga mensahe'),
+            wait: T('Getting your messages…', 'Kinukuha ang mga mensahe mo…'),
+            fail: T('The messages could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga mensahe. Tingnan ang internet connection.'),
+            failTitle: T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'),
+            old: T('These are the messages saved on this phone.', 'Ito ang mga mensaheng naka-save sa phone na ito.'),
+        }, chatsKept && chatsKept.uid === info.uid ? html(chatsKept) : '', async () => {
+            const [chats, all] = await Promise.all([loadChats(key), loadDirectory()]);
+            const people = all.filter((p) => p.key !== key);
+            if (chats.fromCache && !chats.length && !people.length) return { html: '', cached: true };
+            chatsKept = { uid: info.uid, key, chats, people };
+            chatCount = chats.filter((c) => unreadOf(c, key)).length;
+            return { html: html(chatsKept), cached: chats.fromCache };
+        });
     }
 
     /** The chats and the "New message" list; `open` is the chat shown beside it (wide layout). */
@@ -1004,13 +1183,25 @@
             : T('No duty in the next 4 weeks', 'Walang duty sa susunod na 4 na linggo');
     }
 
+    /** The date between messages; on a phone, today and yesterday in words. */
+    function dayWord(ms) {
+        const d = new Date(ms);
+        if (onPhone()) {
+            const back = new Date();
+            if (d.toDateString() === back.toDateString()) return T('Today', 'Ngayong araw');
+            back.setDate(back.getDate() - 1);
+            if (d.toDateString() === back.toDateString()) return T('Yesterday', 'Kahapon');
+        }
+        return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
     function bubbles(list, key) {
         if (!list.length) return `<li class="chat-empty">${T('Say hello! Your message goes straight to their phone.', 'Mag-hello! Diretso sa phone nila ang mensahe mo.')}</li>`;
         let lastDay = '';
         return list.map((m) => {
             const ms = millis(m.at) || Date.now();
             const day = new Date(ms).toDateString();
-            const sep = day !== lastDay ? `<li class="chat-day">${esc(new Date(ms).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</li>` : '';
+            const sep = day !== lastDay ? `<li class="chat-day">${esc(dayWord(ms))}</li>` : '';
             lastDay = day;
             return `${sep}<li class="chat-msg${m.from === key ? ' is-mine' : ''}${m.pending ? ' is-pending' : ''}">
                 <p class="chat-text">${esc(m.text)}</p>
@@ -1019,6 +1210,8 @@
     }
 
     function markRead(chatId, key) {
+        const seen = chatsKept && chatsKept.key === key && chatsKept.chats.find((c) => c.id === chatId);
+        if (seen && seen.last) seen.read = Object.assign({}, seen.read, { [key]: seen.last.at });
         ensureFirebase().db.doc('chats/' + chatId).set({ read: { [key]: ts() } }, { merge: true }).catch(() => { /* not a chat yet */ });
     }
 
@@ -1101,33 +1294,47 @@
         if (live.chatId === chatId && document.getElementById('chat-log')) return;
         stopLive();
         const loading = `<p class="loading">${T('Loading…', 'Naglo-load…')}</p>`;
-        render(wide.matches && sideHtml ? chatPanes(loading) : loading);
+        const phone = onPhone();
+        if (phone) {
+            const known = chatsKept && chatsKept.uid === info.uid && chatsKept.people.find((x) => x.key === other);
+            chatWith = { key: other, name: known ? niceName(known.name) : '' };
+            window.scrollTo(0, 0);
+        }
+        render(phone ? HV.skeleton(T('Getting your messages…', 'Kinukuha ang mga mensahe mo…')) : wide.matches && sideHtml ? chatPanes(loading) : loading);
         let people = [];
         let chat = null;
+        let offline = false;
         try {
             await withTimeout(ensureFirebase().ready, NET_MS);
             people = await loadDirectory();
             try {
                 const snap = await getQuiet(ensureFirebase().db.doc('chats/' + chatId));
                 chat = snap.exists ? snap.data() : null;
-            } catch (_) { /* no chat yet: reading a missing chat is refused */ }
+                offline = !!(snap.metadata && snap.metadata.fromCache);
+            } catch (error) { /* no chat yet: reading a missing chat is refused */
+                offline = !!error && error.code === 'unavailable';
+            }
         } catch (error) {
+            if (screen !== 'chat:' + other) return;
+            if (phone) return render(`<div class="uh-home">${HV.failed(plain(error), T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'))}</div>`);
             return render(`<a class="back-link" href="#chats">‹ ${T('Messages', 'Mga mensahe')}</a><p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
         }
         if (screen !== 'chat:' + other) return;
         const p = people.find((x) => x.key === other);
         const name = (p && p.name) || (chat && chat.names && chat.names[other]) || '';
         if (!name) { location.hash = '#chats'; return; }
+        if (phone) chatWith = { key: other, name: niceName(name) };
+        /* On a phone the name and the way back are in the band. */
         const box = `
-            <div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
-                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div>
+            ${phone ? `<h1 class="title">${esc(niceName(name))}</h1>${offline ? HV.updated(true, 'chat', T('These are the saved messages. You can send when you have internet again.', 'Ito ang mga naka-save na mensahe. Makakapag-send ka kapag may internet na.')) : ''}` : `<div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
+                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div>`}
             <div class="chat-screen">
                 <div id="chat-request" data-with="${esc(other)}"></div>
                 <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}" aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
                 <form class="chat-form" id="chat-form" data-with="${esc(other)}" data-name="${esc(name)}">
                     <label class="sr-only" for="chat-text">${T('Message to', 'Mensahe kay')} ${esc(niceName(name))}</label>
                     <textarea id="chat-text" name="text" rows="1" maxlength="${TEXT_MAX}" placeholder="${T('Message', 'Mensahe')}" enterkeyhint="send" autocomplete="off"></textarea>
-                    <button type="submit" class="button chat-send">${T('Send', 'Ipadala')}</button>
+                    ${phone ? `<button type="submit" class="button chat-send" aria-label="${T('Send', 'Ipadala')}">${HV.icon('next')}</button>` : `<button type="submit" class="button chat-send">${T('Send', 'Ipadala')}</button>`}
                 </form>
             </div>`;
         if (wide.matches) {
@@ -1353,6 +1560,8 @@
             news: docsOf(newsSnap),
             /* The services that exist; null when they could not be read. */
             known: evSnap ? new Set(docsOf(evSnap).map((e) => Number(e.id))) : null,
+            /* The announcements: null = could not be read, true = the copy on this phone. */
+            newsCached: newsSnap ? newsSnap.metadata.fromCache : null,
         };
     }
 
@@ -1406,12 +1615,94 @@
         inbox: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
         ask: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.6v.1"/>',
     };
-    const viewNow = () => (location.hash === '#availability' ? 'availability' : 'home');
+    /** web-1.22, on a phone: the tabs below, and on top the name of the tab, the bell and the menu. */
+    function placeTabs(info) {
+        const nav = document.getElementById('tabs');
+        const band = document.querySelector('.band');
+        const at = { home: { availability: 'answer', schedule: 'schedule' }[viewNow()] || 'home', schedule: 'schedule', chats: 'messages' }[screen];
+        const on = !!info && !!at && onPhone();
+        document.body.classList.toggle('has-tabs', on);
+        /* web-1.25: a page opened from another one has its name and the way back in the band. */
+        const chat = !!info && onPhone() && screen.startsWith('chat:') ? screen.slice(5) : '';
+        const ask = !!info && onPhone() && screen === 'ask';
+        const sub = chat ? (chatWith && chatWith.key === chat && chatWith.name) || T('Messages', 'Mga mensahe')
+            : ask ? 'AI helper' : !!info && onPhone() && !!B && { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso') }[screen];
+        document.body.classList.toggle('has-sub', !!sub);
+        document.body.classList.toggle('has-chat', !!chat || ask);
+        if (!nav || !band) return;
+        const name = info ? HV && HV.first(info.name) : '';
+        const title = sub || !on ? sub || 'Ushering Ministry' : { home: `Hi${name ? ', ' + name : ''}!`, answer: T('Answer', 'Sagot'), schedule: 'Schedule', messages: T('Messages', 'Mga mensahe') }[at];
+        const brand = band.querySelector('.band-brand');
+        if (brand.textContent !== title) brand.textContent = title;
+        const html = on ? HV.tabs(at, { answer: unanswered, messages: chatCount }) : '';
+        if (nav.tabsHtml !== html) { nav.innerHTML = html; nav.tabsHtml = html; }
+        nav.hidden = !on;
+        let back = band.querySelector('.uh-back');
+        if (sub && !back) {
+            band.insertAdjacentHTML('afterbegin', `<a class="uh-back">${HV.icon('back')}</a>`);
+            back = band.querySelector('.uh-back');
+        }
+        if (sub) {
+            back.setAttribute('href', chat ? '#chats' : '#');
+            back.setAttribute('aria-label', chat ? T('Back to messages', 'Bumalik sa mga mensahe') : T('Back to Home', 'Bumalik sa Home'));
+        } else if (back) back.remove();
+        const role = band.querySelector('.chat-role');
+        if (/^l/.test(chat) && !role) brand.insertAdjacentHTML('afterend', '<span class="chat-role">Leader</span>');
+        if (!/^l/.test(chat) && role) role.remove();
+        let me = band.querySelector('.uh-me');
+        if (on && !me) {
+            band.insertAdjacentHTML('beforeend', '<button type="button" class="uh-me" aria-haspopup="dialog"><span aria-hidden="true"></span></button>');
+            me = band.querySelector('.uh-me');
+            me.addEventListener('click', openMenu);
+        }
+        if (!me) return;
+        if (!on) { me.remove(); return; }
+        if (band.lastElementChild !== me) band.append(me);
+        me.firstChild.textContent = B.initials(info.name);
+        me.setAttribute('aria-label', 'Menu');
+    }
+
+    /** A sheet from below. pick(el, event) hears a tapped [data-act], [data-why] or link, after the sheet closed. */
+    function openSheet(id, title, html, pick) {
+        const old = document.getElementById(id);
+        if (old) old.remove();
+        const sheet = document.createElement('dialog');
+        sheet.id = id;
+        sheet.className = 'uh-menu';
+        sheet.setAttribute('aria-labelledby', id + '-name');
+        sheet.innerHTML = `<div class="uh-menu-body"><div class="uh-menu-head"><h2 id="${id}-name">${title}</h2>
+            <button type="button" class="button-ghost" data-close>${T('Close', 'Isara')}</button></div>${html}</div>`;
+        document.body.appendChild(sheet);
+        sheet.addEventListener('click', (e) => {
+            const el = e.target.closest('[data-act], [data-why], a, [data-close]');
+            if (e.target !== sheet && !el) return;
+            sheet.close();
+            if (el) pick(el, e);
+        });
+        sheet.showModal();
+    }
+
+    /** The menu behind the initials: language, AI helper, notifications, refresh, leave. */
+    function openMenu() {
+        const info = load();
+        if (!info) return;
+        openSheet('uh-menu', esc(niceName(info.name)) || 'Menu', `${langSwitch()}
+            ${askEntry()}
+            ${notifyBox() || `<p class="help">${T('Notifications are on.', 'Naka-on ang notifications.')}</p>`}
+            <button type="button" class="button-secondary button-block" data-act="refresh">${T('Refresh', 'I-refresh')}</button>
+            <button type="button" class="button-ghost button-block" data-act="leave">${T('Leave the schedule', 'Umalis sa schedule')}</button>
+            <p class="help version">${versionLine()}</p>`, (el, e) => { if (el.hasAttribute('data-act')) onAct(e); });
+    }
+    const versionLine = () => `Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}`;
+
+    /* web-1.24: on a phone the schedule is a view of the same page as Home and Sagot; a computer has its own page for it. */
+    const viewNow = () => (location.hash === '#availability' ? 'availability' : (location.hash === '#schedule' && onPhone() ? 'schedule' : 'home'));
     function placeRail() {
         const info = load();
         const nav = document.getElementById('rail');
         document.body.classList.toggle('is-joined', !!info);
         document.body.classList.toggle('view-answers', !!info && screen === 'home' && viewNow() === 'availability');
+        placeTabs(info);
         if (!nav) return;
         if (!info || !wide.matches) { nav.innerHTML = ''; return; }
         const at = screen === 'home' ? viewNow() : (screen.startsWith('chat') ? 'chats' : screen);
@@ -1493,7 +1784,7 @@
         drawCal();
     }
     /** Something is opened or half filled in: the page must not be loaded again over it. */
-    const isMidway = () => !!main.querySelector('details[open]:not(.bd-group):not([data-auto])')
+    const isMidway = () => !!main.querySelector('details[open]:not(.bd-group):not([data-auto]):not(.uh-line):not(.uh-who), .uh-away-add[open]')
         || isTyping() || Array.from(main.querySelectorAll('[data-auto] input')).some((el) => (el.type === 'radio' ? el.checked !== el.defaultChecked : el.value !== el.defaultValue));
 
     /** Home screen parts: the newest announcement and the live board; also counts the bell. */
@@ -1507,14 +1798,14 @@
         for (const e of shared.events) if (!allEvents.has(e.id)) allEvents.set(e.id, e);
         const feed = await memberFeed(info, { duties, events: allEvents, requests, answers, news: shared.news, known: shared.known });
         bellCount = inboxStore().unread(feed);
-        return { news: B.newsCard(c, shared.news), board: homeCard(info, shared.events, shared.boards, requests), known: shared.known || null };
+        return { news: B.newsCard(c, shared.news), board: homeCard(info, shared.events, shared.boards, requests), known: shared.known || null, shared, feed };
     }
 
     /* web-1.19: the AI helper. Shown only when the relay has it turned on. */
     const helper = window.AskCore ? window.AskCore.create({
         T, esc, lang, leader: () => false, relayUrl: relayAddress,
         idToken: async () => { const user = ensureFirebase().auth.currentUser; return user ? user.getIdToken() : ''; },
-        sendLabel: () => T('Ask', 'Itanong'),
+        sendLabel: () => (onPhone() ? HV.icon('next') : T('Ask', 'Itanong')),
         facts: () => { const info = load(); return info && B ? window.AskCore.memberFacts(ensureFirebase().db, info.memberId, todayIso(), nowLocal().slice(11, 16)) : null; },
     }) : null;
     let helperOn = false;
@@ -1523,12 +1814,13 @@
     }
     async function askScreen(info) {
         stopLive();
-        const head = subHead(T('AI helper', 'AI helper'));
-        render(head + '<p class="loading">…</p>');
+        const phone = onPhone();
+        const head = phone ? '<h1 class="title sr-only">AI helper</h1>' : subHead(T('AI helper', 'AI helper'));
+        render(phone ? HV.skeleton(T('Opening the AI helper…', 'Binubuksan ang AI helper…')) : head + '<p class="loading">…</p>');
         try {
             await withTimeout(ensureFirebase().ready, NET_MS);
         } catch (error) {
-            if (screen === 'ask') render(head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
+            if (screen === 'ask') render(phone ? `<div class="uh-home">${HV.failed(plain(error), T('Can’t open the AI helper', 'Hindi mabuksan ang AI helper'))}</div>` : head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
             return;
         }
         if (screen !== 'ask') return;
@@ -1558,8 +1850,64 @@
         if (screen === 'schedule') render(subHead(T('Schedule', 'Schedule')) + body);
     }
 
+    /** What Home last loaded on this phone, for this member. */
+    const homeLoaded = (info) => (phoneDrawn && phoneDrawn.uid === info.uid && phoneDrawn.x && phoneDrawn.x.top.shared ? phoneDrawn.x : null);
+
+    /**
+     * web-1.25: announcements and notifications on a phone, with loading, error, offline and nothing yet.
+     * load → { html ('' = nothing yet), cached }; now = the same from what Home loaded, shown until then.
+     */
+    async function phoneSub(name, words, now, load) {
+        const page = (html) => {
+            /* web-1.26: "New message" stays open, with the name being typed, when the list is drawn again. */
+            const open = main.querySelector('.chat-new[open]');
+            const was = open && open.querySelector('#chat-search');
+            const typing = !!was && was === document.activeElement;
+            render(`<h1 class="title sr-only">${words.title}</h1><div class="uh-home" data-uh-page="${name}">${html}</div>`);
+            const again = open && main.querySelector('.chat-new');
+            if (!again) return;
+            again.open = true;
+            const box = again.querySelector('#chat-search');
+            if (!was || !box) return;
+            box.value = was.value;
+            if (typing) box.focus({ preventScroll: true });
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        const here = main.querySelector(`[data-uh-page="${name}"]`);
+        if (now) page(now); else render(HV.skeleton(words.wait));
+        if (!here || !now) window.scrollTo(0, 0);
+        let body;
+        try {
+            await withTimeout(ensureFirebase().ready, NET_MS, words.fail);
+            const { html, cached } = await load();
+            /* Offline with no saved copy is not the same as nothing new. */
+            if (!html && cached) throw new Error(T('You are offline, and nothing is saved on this phone yet.', 'Offline ka, at wala pang naka-save sa phone na ito.'));
+            body = (cached ? HV.updated(true, name, words.old) : '') + (html || HV.nothing(words.icon, words.none, words.hint)) + (cached ? '' : HV.updated(false, name));
+        } catch (error) {
+            console.warn(error);
+            body = HV.failed(plain(error), words.failTitle);
+        }
+        if (screen === name) page(body);
+    }
+
     async function newsScreen(info) {
         stopLive();
+        if (onPhone()) {
+            const home = homeLoaded(info);
+            const fail = T('The announcements could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga anunsyo. Tingnan ang internet connection.');
+            return phoneSub('news', {
+                title: T('Announcements', 'Mga anunsyo'), icon: 'megaphone', fail,
+                wait: T('Getting the announcements…', 'Kinukuha ang mga anunsyo…'),
+                failTitle: T('Can’t load the announcements', 'Hindi ma-load ang mga anunsyo'),
+                old: T('These are the announcements from the last time you were online.', 'Ito ang mga anunsyo noong huli kang naka-internet.'),
+                none: T('No announcements yet', 'Wala pang anunsyo'),
+                hint: T('What your leaders announce shows here.', 'Lalabas dito ang mga anunsyo ng mga leader mo.'),
+            }, home ? HV.news(bctx(info), home.top.shared.news, inboxStore()) : '', async () => {
+                const shared = await loadShared();
+                if (shared.newsCached === null) throw new Error(fail);
+                return { html: HV.news(bctx(info), shared.news, inboxStore()), cached: shared.newsCached };
+            });
+        }
         render(subHead(T('Announcements', 'Mga anunsyo')) + '<p class="loading">…</p>');
         let body;
         try {
@@ -1574,6 +1922,37 @@
 
     async function inboxScreen(info) {
         stopLive();
+        if (onPhone()) {
+            /* The own posts that still wait for an answer: the same word as on Home and Schedule. */
+            const waiting = (x) => {
+                const { standing } = dutyWords(x);
+                return new Set(x.replies ? x.duties.filter((d) => d.status === 'Assigned' && standing(d).none).map((d) => `duty:${d.id}:${d.date}:${d.role}`) : []);
+            };
+            const home = homeLoaded(info);
+            return phoneSub('inbox', {
+                title: T('Notifications', 'Mga abiso'), icon: 'bell',
+                wait: T('Getting your notifications…', 'Kinukuha ang mga abiso mo…'),
+                fail: T('Your notifications could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga abiso mo. Tingnan ang internet connection.'),
+                failTitle: T('Can’t load your notifications', 'Hindi ma-load ang mga abiso'),
+                old: T('These are the notifications from the last time you were online.', 'Ito ang mga abiso noong huli kang naka-internet.'),
+                none: T('Nothing new', 'Wala pang bago'),
+                hint: T('Announcements, duties, replacement requests and messages show here.', 'Dito lalabas ang mga anunsyo, duty, paghahanap ng kapalit at message.'),
+            }, home && home.top.feed ? HV.inbox(bctx(info), home.top.feed, inboxStore(), waiting(home)) : '', async () => {
+                const [mine, shared, answers, requests, replies] = await Promise.all([loadDuties(info), loadShared(),
+                    loadAnswers(info).catch(() => new Map()), loadProxies(), replier ? replier.load() : null]);
+                const events = new Map(mine.events);
+                for (const e of shared.events) if (!events.has(e.id)) events.set(e.id, e);
+                const feed = await memberFeed(info, { duties: mine.duties, events, requests, answers, news: shared.news, known: shared.known });
+                const st = inboxStore();
+                const html = HV.inbox(bctx(info), feed, st, waiting({ duties: mine.duties, events, replies, answers, requests }));
+                if (screen === 'inbox') {
+                    st.markAll(feed.map((i) => i.key));
+                    bellCount = 0;
+                }
+                /* While Home still listens to the duties they never count as a copy; nothing listens to the announcements. */
+                return { html, cached: mine.fromCache || shared.newsCached === true };
+            });
+        }
         render(subHead(T('Notifications', 'Mga abiso')) + '<p class="loading">…</p>');
         let body;
         try {
@@ -1599,15 +1978,15 @@
      */
     function installBox() {
         if (isStandalone() || isIos() || !installPrompt) return '';
-        return `<div class="notice notice-info install-box"><p><strong>Install on this computer or phone.</strong> You get an Ushering icon that opens straight to your duties and updates by itself.</p>
-            <button type="button" class="button button-block" data-act="install">Install the app</button></div>`;
+        return `<div class="notice notice-info install-box"><p>${T('<strong>Install on this computer or phone.</strong> You get an Ushering icon that opens straight to your duties and updates by itself.', '<strong>I-install sa computer o phone na ito.</strong> Magkakaroon ka ng Ushering icon na diretso sa mga duty mo at kusang nag-a-update.')}</p>
+            <button type="button" class="button button-block" data-act="install">${T('Install the app', 'I-install ang app')}</button></div>`;
     }
 
     /** Once per new version: say it was updated (the sign-in and duties stay). */
     function versionNotice() {
         let last = null;
         try { last = localStorage.getItem(VERSION_KEY); localStorage.setItem(VERSION_KEY, APP_VERSION); } catch (_) { /* private mode */ }
-        if (last !== APP_VERSION && (last || load()) && !flash) flash = { kind: 'ok', text: 'The app was updated to version ' + APP_VERSION.replace('web-', '') + '. You are still joined.' };
+        if (last !== APP_VERSION && (last || load()) && !flash) flash = { kind: 'ok', text: T('The app was updated to version ' + APP_VERSION.replace('web-', '') + '. You are still joined.', 'Na-update ang app sa version ' + APP_VERSION.replace('web-', '') + '. Kasali ka pa rin.') };
     }
 
     /* ---------------------------------------------------------------- screens */
@@ -1629,6 +2008,7 @@
     }
 
     function installScreen() {
+        if (onPhone()) return render(HV.install(langSwitch(), pendingCode ? showCode(pendingCode) : ''));
         render(`
             <h1 class="title">Add to Home Screen first</h1>
             <p>So you can get notifications on your iPhone, open this app from your Home Screen. It takes 3 taps:</p>
@@ -1645,6 +2025,7 @@
 
     function joinScreen(problem, code) {
         const value = code || pendingCode;
+        if (onPhone()) return render(HV.join(langSwitch() + flashHtml(), value ? showCode(value) : '', problem));
         render(`
             <h1 class="title">${T('Join as an usher', 'Sumali bilang usher')}</h1>
             ${langSwitch()}
@@ -1659,6 +2040,21 @@
             <p class="help">${T('Joining needs the internet. After that your duties also show offline.', 'Kailangan ng internet para sumali. Pagkatapos, makikita mo ang mga duty mo kahit offline.')}</p>`);
     }
 
+    /** What the member can do with a duty: { proxy, conflict }, html or '' each. */
+    function dutyActions(a, ev, cancelled, answers, leaderKey, requests, people, replies) {
+        const answer = answers && answers.get(Number(a.eventId));
+        /* web-1.14: on the service day the member finds their own replacement, right here. */
+        const inEvent = new Set((ev && Array.isArray(ev.roster) ? ev.roster : []).map((x) => Number(x.memberId)));
+        /* web-1.21: before that day they accept or decline it (reply.js). */
+        const reply = replier && !cancelled && requests !== undefined ? replier.dutyBox(a, replies, answers,
+            people.filter((p) => p.kind !== 'leader' && Number(p.key.slice(1)) !== Number(a.memberId) && !inEvent.has(Number(p.key.slice(1))))) : '';
+        const proxy = reply || (!cancelled && requests !== undefined ? proxyBoxHtml(a, requests, { people, leaderKey, inEvent }) : '');
+        /* 1.11 (review N1): assigned, but the usher said they can't come. */
+        const conflict = !proxy && !cancelled && a.status === 'Assigned' && answer && answer.status === 'Unavailable' ? `<div class="conflict" role="note"><p>⚠ ${T('You said you can’t serve on this day. Your leader still needs to find someone to take your place.', 'Sinabi mong hindi ka makakapag-serve sa araw na ito. Kailangan ka pang palitan ng leader mo.')}</p>
+                    <a class="button-secondary button-block" href="${leaderKey ? '#chat=' + esc(leaderKey) : '#chats'}">${T('Message my leader', 'I-message ang leader ko')}</a></div>` : '';
+        return { proxy, conflict };
+    }
+
     function dutyCard(a, events, today, answers, leaderKey, requests, people, coming, replies) {
         const ev = events.get(a.eventId);
         const cancelled = a.eventStatus === 'Cancelled' || (ev && ev.status === 'Cancelled');
@@ -1668,15 +2064,8 @@
                 : a.status === 'Did Not Serve' ? `<span class="pill pill-danger">${T('Did not serve', 'Hindi nakapag-serve')}</span>`
                     : a.status === 'Replaced' ? `<span class="pill pill-muted">${T('Replaced', 'May pumalit na')}</span>` : '';
         const when = [shortDate(a.date), timeText(a.start), a.venue].filter(Boolean).join(' · ');
-        /* 1.11 (review N1): assigned, but the usher said they can't come. */
         const answer = answers && answers.get(Number(a.eventId));
-        /* web-1.14: on the service day the member finds their own replacement, right here. */
-        const inEvent = new Set((ev && Array.isArray(ev.roster) ? ev.roster : []).map((x) => Number(x.memberId)));
-        /* web-1.21: before that day they accept or decline it (reply.js). */
-        const reply = replier && !cancelled && requests !== undefined ? replier.dutyBox(a, replies, answers,
-            people.filter((p) => p.kind !== 'leader' && Number(p.key.slice(1)) !== Number(a.memberId) && !inEvent.has(Number(p.key.slice(1))))) : '';
-        const proxy = reply || (!cancelled && requests !== undefined ? proxyBoxHtml(a, requests, { people, leaderKey, inEvent }) : '');
-        const conflict = !proxy && !cancelled && a.status === 'Assigned' && answer && answer.status === 'Unavailable';
+        const { proxy, conflict } = dutyActions(a, ev, cancelled, answers, leaderKey, requests, people, replies);
         return `
             <li class="card duty${cancelled ? ' is-cancelled' : ''}${a.date === today ? ' is-today' : ''}${conflict ? ' has-conflict' : ''}">
                 <p class="duty-date">${esc(dayText(a.date))}</p>
@@ -1686,8 +2075,7 @@
                 ${coming && !cancelled && !conflict && !proxy && a.status === 'Assigned' ? `<p class="wide-only duty-answer">${answer && answer.status === 'Available'
         ? `<span class="answer is-yes">✓ ${T('Your answer: I can serve', 'Sagot mo: Makakapag-serve ako')}</span>` : ''}
                     <a class="button-secondary" href="#availability">${answer ? T('Change my answer', 'Palitan ang sagot ko') : T('Answer: can you serve?', 'Sagutin: puwede ka ba?')}</a></p>` : ''}
-                ${conflict ? `<div class="conflict" role="note"><p>⚠ ${T('You said you can’t serve on this day. Your leader still needs to find someone to take your place.', 'Sinabi mong hindi ka makakapag-serve sa araw na ito. Kailangan ka pang palitan ng leader mo.')}</p>
-                    <a class="button-secondary button-block" href="${leaderKey ? '#chat=' + esc(leaderKey) : '#chats'}">${T('Message my leader', 'I-message ang leader ko')}</a></div>` : ''}
+                ${conflict}
                 ${proxy}
             </li>`;
     }
@@ -1711,11 +2099,65 @@
         return B.boardCard(c, v.ev, v.board, { action });
     }
 
+    /** One service with its board and today's replacements in it: view(eventId) → { ev, board }. */
+    const viewOf = (events, boards, requests) => (eventId) => {
+        const ev = events.find((e) => Number(e.id) === Number(eventId)) || null;
+        return B.withProxies(ev, ev ? boards.get(Number(ev.id)) : null, requests);
+    };
+    /** How the duties of this member stand: { cancelled(d), standing(d, off) }, the same on Home and Schedule. */
+    function dutyWords(x) {
+        const evOf = (d) => x.events.get(d.eventId);
+        const cancelled = (d) => d.eventStatus === 'Cancelled' || !!(evOf(d) && evOf(d).status === 'Cancelled');
+        const replyOf = (d) => (x.replies ? x.replies.replies.get(String(d.id)) : null);
+        const standing = (d, off) => HV.standing(d, replyOf(d), x.answers.get(Number(d.eventId)), d.date === todayIso() && x.requests ? x.requests.get(String(d.id)) : null, off === undefined ? cancelled(d) : off);
+        return { evOf, cancelled, replyOf, standing };
+    }
+
+    /** web-1.24: the Schedule tab on a phone, from what Home loaded. */
+    function schedulePage(info, x) {
+        const shared = x.top.shared;
+        if (!shared || !shared.known) return HV.failed(T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
+        if (x.fromCache && !shared.events.length && !x.upcoming.length) return HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.'));
+        const today = todayIso();
+        const until = addDays(today, B.SCHEDULE_DAYS);
+        const key = (e) => e.date + (e.start || '');
+        const { cancelled, standing } = dutyWords(x);
+        return HV.schedule({
+            c: bctx(info), view: viewOf(shared.events, shared.boards, x.requests), cancelled, standing, askable: addDays(today, DAYS_AHEAD),
+            /* A duty later than these 4 weeks has no line-up here yet, only its own facts; one of a deleted service is left out. */
+            duties: x.upcoming.filter((d) => d.status !== 'Replaced' && (x.fromCache || d.date > until || shared.known.has(Number(d.eventId)))),
+            events: shared.events.filter((e) => e.status !== 'Completed').sort((a, b) => key(a).localeCompare(key(b))),
+        }) + (x.fromCache ? '' : HV.updated(false));
+    }
+
+    function lineupHtml(info, events, view) {
+        const next = B.nextEvent(events, todayIso());
+        const v = next ? view(next.id) : {};
+        return HV.lineup(bctx(info), v.ev, v.board);
+    }
+
     /** The open home page heard a change: only the board is drawn again, from what it heard. */
     function redrawBoard(info) {
+        if (!B || !watch.events || !watch.boards) return;
+        const boards = new Map(watch.boards.map((b) => [Number(b.id), b]));
+        if (main.querySelector('.uh-page[data-view="schedule"]')) {
+            const x = phoneDrawn && phoneDrawn.uid === info.uid && phoneDrawn.x;
+            if (!x) return;
+            x.top.shared = Object.assign({}, x.top.shared, { events: watch.events, boards, known: new Set(watch.events.map((e) => Number(e.id))) });
+            if (watch.requests) x.requests = new Map(watch.requests.map((r) => [r.id, r]));
+            const html = schedulePage(info, x);
+            /* "Last updated" alone is not a change. */
+            const same = (t) => t.replace(/<p class="uh-updated">.*?<\/p>/, '');
+            if (same(html) !== same(phoneDrawn.schedule)) { phoneDrawn.schedule = html; renderPhone(info, phoneDrawn, true); }
+            return;
+        }
+        if (main.querySelector('.uh-home')) {
+            const view = viewOf(watch.events, boards, watch.requests);
+            HV.redraw(main, lineupHtml(info, watch.events, view), view);
+            return;
+        }
         const el = main.querySelector('.bd-card');
-        if (!B || !el || !watch.events || !watch.boards) return;
-        B.swapCard(el, homeCard(info, watch.events, new Map(watch.boards.map((b) => [Number(b.id), b])), watch.requests));
+        if (el) B.swapCard(el, homeCard(info, watch.events, boards, watch.requests));
     }
     let homeSeq = 0;
     let homeJob = null;
@@ -1790,7 +2232,8 @@
         const y = window.scrollY;
         await homeScreen(load());
         if (screen !== 'home') return;
-        titles().forEach((d) => { if (open.includes(d.querySelector('summary').textContent)) d.open = true; });
+        /* renderPhone() has opened its own lines again: two services can have the same words. */
+        titles().filter((d) => !d.matches('.uh-line, .uh-who')).forEach((d) => { if (open.includes(d.querySelector('summary').textContent)) d.open = true; });
         window.scrollTo(0, y);
     }
 
@@ -1838,11 +2281,18 @@
     async function drawHome(info, seq) {
         stopLive();
         placeRail();
-        if (!main.querySelector('.home')) render('<p class="loading">Loading your duties…</p>');
+        if (onPhone() && main.querySelector('.uh-page') && main.querySelector('.uh-page').dataset.view !== viewNow()) {
+            /* The other tab, from the same load: shown at once, then loaded again. */
+            asked = new Set();
+            if (phoneDrawn && phoneDrawn.uid === info.uid) renderPhone(info, phoneDrawn, true);
+            else render(HV.skeleton());
+        }
+        if (!main.querySelector('.home')) render(onPhone() ? HV.skeleton() : '<p class="loading">Loading your duties…</p>');
         let messagesHtml = '';
         let availHtml = '';
         let shown = '';
         let body;
+        let phone = null;
         try {
             const { auth, ready } = ensureFirebase();
             await withTimeout(ready, NET_MS, T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
@@ -1870,6 +2320,10 @@
             const key = (d) => d.date + (d.start || '');
             const upcoming = duties.filter((d) => d.date >= today).sort((a, b) => key(a).localeCompare(key(b)));
             const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
+            if (onPhone()) {
+                const x = { duties, upcoming, past, events, answers, leaderKey: lead ? lead.key : '', requests, people, replies, top, fromCache };
+                phone = Object.assign(phoneHome(info, x), { answers: answerPage(x), schedule: schedulePage(info, x), x });
+            }
             body = `
                 ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
                 <div class="home-news">${top.news}</div>
@@ -1895,12 +2349,17 @@
                 return joinScreen();
             }
             body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
+            if (onPhone()) phone = { top: HV.failed(plain(error)), home: '', answers: '', schedule: '' };
         }
         if (seq !== homeSeq) return homeJob;
         if (screen !== 'home') return;
         watch.shown = shown;
         const name = String(info.name || '').split(',').reverse().join(' ').trim();
-        render(`
+        /* phone was drawn for the width at that moment: a window that became wide meanwhile gets the wide page. */
+        if (phone && onPhone()) {
+            phoneDrawn = Object.assign({ uid: info.uid }, phone);
+            renderPhone(info, phoneDrawn);
+        } else render(`
             <div class="home">
             <div class="home-head">
             <h1 class="title">Hi${name ? ', ' + esc(name) : ''}!</h1>
@@ -1915,14 +2374,95 @@
                 <button type="button" class="button-secondary button-block" data-act="refresh">${T('Refresh', 'I-refresh')}</button>
                 ${installBox()}
                 <button type="button" class="button-ghost button-block" data-act="leave">${T('Leave the schedule', 'Umalis sa schedule')}</button>
-                <p class="help version">Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}</p>
+                <p class="help version">${versionLine()}</p>
             </div>
             </div>`);
         openWide();
         const wanted = wantedProxy && ['proxy-', 'call-', 'reply-'].map((k) => document.getElementById(k + wantedProxy)).find(Boolean);
-        if (wanted) wanted.scrollIntoView({ block: 'center' });
+        if (wanted) (HV ? HV.reveal(wanted) : wanted).scrollIntoView({ block: 'center' });
         /* Opened once: the next refresh shows the page from the top. */
         if (wantedProxy) { wantedProxy = ''; if (/^#proxy=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
+    }
+
+    /* web-1.23: Home, Sagot and Schedule as they were last loaded, so the tab changes at once. */
+    let phoneDrawn = null;
+    /** Draws the tab that is open. Only one of them is in the page: both have the buttons of the same duty. */
+    function renderPhone(info, drawn, again) {
+        const view = viewNow();
+        const old = main.querySelector('.uh-page');
+        const same = old && old.dataset.view === view;
+        const folds = () => Array.from(main.querySelectorAll('.uh-line, .uh-who, .past'));
+        /* The words of a line-up change with it, so there the service names it. */
+        const title = (d) => d.id || (d.closest('.uh-page[data-view="schedule"]') ? d.parentElement.closest('details, li').id + d.className : d.className + d.querySelector('summary').textContent);
+        const open = same ? folds().filter((d) => d.open && !d.matches('.uh-away-add')).map(title) : [];
+        const name = niceName(info.name);
+        /* "Offline, this is the last schedule" is wrong when none was saved: the page says so itself. */
+        const html = { availability: drawn.answers, schedule: drawn.schedule }[view];
+        const nothingSaved = !!html && html.startsWith('<section class="uh-card uh-state" role="alert"');
+        render(`
+            <div class="home uh-page" data-view="${view}">
+            <h1 class="title sr-only">${view === 'schedule' ? 'Schedule' : view === 'availability' ? T('Answer', 'Sagot') : `Hi${name ? ', ' + esc(name) : ''}!`}</h1>
+            ${flashHtml()}
+            ${nothingSaved ? '' : drawn.top}
+            <div class="uh-home">${view === 'home' ? drawn.home + installBox() : html}</div>
+            </div>`);
+        /* The result of an earlier tap is not said again. */
+        if (again) main.querySelectorAll('.card-note').forEach((el) => el.remove());
+        folds().forEach((d) => { if (open.includes(title(d))) d.open = true; });
+    }
+
+    /**
+     * web-1.22: Home on a phone answers three things without scrolling: when and where, which post and with
+     * whom, and what is still to be answered. From the same data and with the same buttons as the wide page.
+     * → { top: what every view shows, home: the Home tab }
+     */
+    function phoneHome(info, x) {
+        const { duties, upcoming, past, events, answers, leaderKey, requests, people, replies, top, fromCache } = x;
+        const today = todayIso();
+        const shared = top.shared || { events: [], boards: new Map(), news: [] };
+        const view = viewOf(shared.events, shared.boards, requests);
+        const { evOf, cancelled, replyOf, standing } = dutyWords(x);
+
+        /* The dark card: the next duty that is still this member's. */
+        const next = upcoming.find((d) => (d.status === 'Assigned' || d.status === 'Served') && !cancelled(d));
+        let hero = HV.noDuty();
+        if (next) {
+            const st = standing(next);
+            const word = replyOf(next) || answers.get(Number(next.eventId));
+            const v = view(next.eventId);
+            const act = dutyActions(next, evOf(next), false, answers, leaderKey, requests, people, replies);
+            hero = HV.hero({
+                d: next, st, ev: v.ev || evOf(next), board: v.board, box: act.proxy + act.conflict,
+                sent: next.date > today && !st.none && word && (word.status === 'accepted' || word.status === 'declined' || word.by === 'member') ? !!word.at : null,
+            });
+        }
+
+        /* What else needs this member: posts that others declined, and their own other duties without an answer. */
+        const others = upcoming.filter((d) => d !== next).map((d) => {
+            const st = standing(d);
+            const none = !!(st.none && replies);
+            return { none, html: HV.line(none ? 'clock' : 'calendar', none ? T('Another duty to answer', 'May isa ka pang duty na sasagutin') : esc(d.role),
+                `${none ? esc(d.role) + ' · ' : ''}${esc(HV.day(d.date))}${none ? '' : ` · ${st.text}`}`,
+                `<ul class="duties">${dutyCard(d, events, '', answers, leaderKey, requests, people, true, replies)}</ul>`, String(d.id) === wantedProxy || d.date === today) };
+        });
+        const calls = replier && replies ? Array.from(replies.calls.values()).sort((a, b) => a.date.localeCompare(b.date)).map((c) => {
+            const card = replier.callList({ replies: replies.replies, calls: new Map([[c.id, c]]) }, duties, wantedProxy, top.known);
+            const offered = c.willing && c.willing['m' + Number(info.memberId)];
+            return card ? HV.line('members', offered ? T('You offered to take a post', 'Sinabi mong puwede kang pumalit') : T('Can you take someone’s place?', 'Puwede ka bang pumalit?'),
+                `${esc(c.role)} · ${esc(HV.day(c.date))} · ${T('for', 'para kay')} ${esc(niceName(c.memberName))}`, card, c.id === wantedProxy) : '';
+        }).filter(Boolean) : [];
+        return {
+            top: fromCache ? HV.updated(true) : '',
+            home: `${hero}
+                ${fromCache ? '' : HV.updated(false)}
+                ${proxyListHtml(info, requests ? B.liveRequests(requests, top.known) : requests, duties, people, replies)}
+                ${notifyBox()}
+                ${HV.section(T('You are needed here too', 'Kailangan ka rin dito'), calls.concat(others.filter((o) => o.none).map((o) => o.html)))}
+                ${HV.section(T('Your other duties', 'Iba mo pang duty'), others.filter((o) => !o.none).map((o) => o.html))}
+                ${HV.newsRow(shared.news)}
+                ${lineupHtml(info, shared.events, view)}
+                ${past.length ? `<details class="past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="duties">${past.map((d) => dutyCard(d, events)).join('')}</ul></details>` : ''}`,
+        };
     }
 
     async function leave(info) {
@@ -1948,6 +2488,7 @@
     function screenFromHash() {
         const h = location.hash || '';
         if (h === '#chats') return 'chats';
+        if (h === '#schedule' && B && onPhone()) return 'home';
         if (h === '#schedule' || h === '#news' || h === '#inbox' || (h === '#ask' && helper)) return h.slice(1);
         const c = /^#chat=([ml][A-Za-z0-9]{1,40})$/.exec(h);
         return c ? 'chat:' + c[1] : 'home';
@@ -2093,7 +2634,9 @@
         }
     });
 
-    main.addEventListener('click', async (e) => {
+    /* The menu opens on every tab: the screen that is open is loaded again. */
+    const again = (info) => (screen === 'home' ? homeScreen(info) : show());
+    async function onAct(e) {
         const el = e.target.closest('[data-act]');
         if (!el || busy) return;
         const act = el.getAttribute('data-act');
@@ -2114,21 +2657,23 @@
         if (/^cal-/.test(act)) return calClick(act, el.getAttribute('data-day'));
         if (act === 'lang') {
             try { localStorage.setItem(LANG_KEY, el.getAttribute('data-lang') === 'en' ? 'en' : 'tl'); } catch (_) { /* private mode */ }
-            return show();
+            /* web-1.27: a code already typed stays. */
+            const typed = onPhone() && !info && main.querySelector('#code');
+            return typed ? joinScreen('', normalizeCode(typed.value)) : show();
         }
         if (act === 'skip-install') {
             try { sessionStorage.setItem('usher-skip-install', '1'); } catch (_) { /* ignore */ }
             return joinScreen();
         }
         if (act === 'copy') {
-            try { await navigator.clipboard.writeText(showCode(pendingCode)); el.textContent = 'Copied'; } catch (_) { el.textContent = showCode(pendingCode); }
+            try { await navigator.clipboard.writeText(showCode(pendingCode)); el.textContent = onPhone() ? T('Copied', 'Nakopya na') : 'Copied'; } catch (_) { el.textContent = showCode(pendingCode); }
             return;
         }
         if (!info) return show();
         if (act === 'refresh') {
             el.disabled = true;
             el.textContent = T('Refreshing…', 'Nire-refresh…');
-            return homeScreen(info);
+            return again(info);
         }
         if (act === 'leave') return leave(info);
         if (act === 'install') {
@@ -2140,7 +2685,7 @@
                 const choice = await prompt.userChoice;
                 if (choice && choice.outcome === 'accepted') flash = { kind: 'ok', text: 'Installed. Open “Ushering” from your desktop or Start menu next time.' };
             } catch (e) { console.warn(e); }
-            return homeScreen(info);
+            return again(info);
         }
         if (/^proxy-(all|link|open|cancel)$/.test(act)) {
             const id = el.getAttribute('data-id');
@@ -2157,6 +2702,7 @@
             if (ask && !window.confirm(ask)) return;
             return proxyThenChat(el, job, info, id, who);
         }
+        if (act === 'av-why') return openReasons(Number(el.getAttribute('data-event')));
         if (act === 'can-serve') return availAction(el, T('Sending…', 'Ipinapadala…'), (i) => saveAnswer(i, Number(el.getAttribute('data-event')), 'Available', null), 'av-' + el.getAttribute('data-event'));
         if (act === 'away-remove') {
             if (!window.confirm(T('Remove these days? Your leaders will see you as not answered again for those days.', 'Alisin ang mga araw na ito? Makikita ka ulit ng mga leader na walang sagot sa mga araw na iyon.'))) return;
@@ -2174,9 +2720,10 @@
             } finally {
                 busy = false;
             }
-            return homeScreen(info);
+            return again(info);
         }
-    });
+    }
+    main.addEventListener('click', onAct);
 
     /* Chat box: Enter sends on a computer (Shift+Enter = new line); the box grows with the text. */
     main.addEventListener('keydown', (e) => {
@@ -2197,16 +2744,21 @@
             document.getElementById(box.getAttribute('data-filter')).querySelectorAll('li').forEach((li) => { li.hidden = !!q && !li.getAttribute('data-name').includes(q); });
         } else if (box.id === 'chat-search') {
             const q = box.value.trim().toLowerCase();
-            main.querySelectorAll('#chat-people > li').forEach((li) => {
+            main.querySelectorAll('#chat-people > li:not(#chat-none)').forEach((li) => {
                 const a = li.querySelector('[data-name]');
                 li.hidden = !!q && !(a && a.getAttribute('data-name').includes(q));
             });
+            const none = main.querySelector('#chat-none');
+            if (none) none.hidden = !!main.querySelector('#chat-people > li:not(#chat-none):not([hidden])');
         }
     });
 
     window.addEventListener('hashchange', () => {
         if (/code=/.test(location.hash || '')) return;
+        const was = screen;
         show();
+        /* web-1.22: a tab starts at its top (the browser itself would go to the part named #availability). */
+        if (onPhone() && (was === 'home' || screen === 'home') && !/^#proxy=/.test(location.hash)) window.scrollTo(0, 0);
     });
 
     document.addEventListener('visibilitychange', () => {
