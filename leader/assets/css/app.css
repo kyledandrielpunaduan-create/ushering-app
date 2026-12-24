@@ -1,0 +1,1425 @@
+/*
+ * Shared components for every page (spec section E): page spacing, pills,
+ * chips, segmented toggles, steppers, list rows, empty states, the KPI strip,
+ * notices, stacked tables and utilities; plus the app-only pieces (logo,
+ * avatars, photo field, account forms). All colours are theme tokens
+ * (theme.css), so everything follows html[data-theme="dark"].
+ *
+ * Hover styles only exist under (hover: hover) so they never stick after a
+ * tap (B8); pressed (:active) states are in the brand colours.
+ */
+
+/* ------------------------------------------------------------ spacing (D4) */
+
+/* One rule spaces the sections of a page; a heading stays close to what it introduces. */
+.app-content > * {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.app-content > * + * {
+    margin-top: var(--section-gap);
+}
+
+.app-content > :is(h2, h3, .section-heading) {
+    margin-top: var(--space-8);
+}
+
+.app-content > :first-child {
+    margin-top: 0;
+}
+
+.app-content > :is(h2, h3, .section-heading) + * {
+    margin-top: var(--space-3);
+}
+
+/* A stray <br> between sections adds no gap of its own. */
+.app-content > br {
+    display: none;
+}
+
+/* On phones the Back bar is hidden (the top bar has Up), so it takes no space. */
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    .app-content > .back-link:first-child + * {
+        margin-top: 0;
+    }
+}
+
+/* Content inside a card flows with even gaps. */
+:is(.card, .form-box, .event-info) > * + * {
+    margin-top: var(--space-4);
+}
+
+:is(.card, .form-box, .event-info) > :is(h2, h3, .card-heading, .section-heading):first-child {
+    margin-top: 0;
+}
+
+/* Surfaces inside a surface are flattened: no card in a card (D4). */
+:is(.card, .form-box, .event-info, .login-card, .empty-state) :is(.card, .form-box, .event-info, .filter-bar, .profile-photo, .unassigned-section) {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+:is(.card, .form-box, .event-info) :is(table, .table-scroll) {
+    box-shadow: none;
+}
+
+:is(.card, .form-box, .event-info) > .table-scroll > table,
+:is(.card, .form-box, .event-info) > table {
+    border-radius: var(--radius-sm);
+}
+
+/* ------------------------------------------------- logo, splash, avatars */
+
+/* Usher logo: full logo on the login card, heart in the sidebar and while loading. */
+.login-logo {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-bottom: var(--space-5);
+    border-radius: var(--radius-md);
+}
+
+.brand-logo {
+    background: var(--color-brand-pink);
+}
+
+.brand-logo img {
+    display: block;
+    width: 26px;
+    height: auto;
+}
+
+.boot-splash {
+    display: grid;
+    min-height: 100vh;
+    place-content: center;
+    justify-items: center;
+    gap: var(--space-3);
+    color: var(--color-text-muted);
+}
+
+.boot-splash img {
+    width: 80px;
+    height: auto;
+}
+
+/* Member profile pictures (initials when there is no photo). */
+.avatar {
+    display: inline-grid;
+    flex: 0 0 auto;
+    /* 40 px at normal text size; in em so large text never spills out (B11). */
+    width: 2.875em;
+    height: 2.875em;
+    place-items: center;
+    overflow: hidden;
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-radius: 50%;
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1;
+    object-fit: cover;
+    object-position: center 30%;
+}
+
+.avatar-small {
+    width: 2.572em;
+    height: 2.572em;
+}
+
+.avatar-large {
+    width: 112px;
+    height: 112px;
+    font-size: 36px;
+    box-shadow: 0 0 0 4px var(--color-surface), 0 0 0 5px var(--color-border);
+}
+
+.member-cell {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+    gap: var(--space-3);
+    color: inherit;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.member-cell:active span {
+    text-decoration: underline;
+}
+
+/* ------------------------------------------------ app-specific forms */
+
+.form-row {
+    margin: 0 0 var(--space-4);
+}
+
+.field-label {
+    display: block;
+    margin-bottom: var(--space-2);
+    font-weight: 700;
+}
+
+.photo-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.photo-controls {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.photo-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.photo-buttons .button,
+.photo-buttons .button-secondary,
+.photo-buttons button {
+    min-height: var(--tap);
+    margin: 0;
+    padding: 10px 16px;
+}
+
+.photo-button {
+    position: relative;
+    cursor: pointer;
+}
+
+.photo-button input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+}
+
+.photo-button:focus-within {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+.photo-controls .form-help {
+    display: block;
+    margin-top: var(--space-2);
+}
+
+.photo-error {
+    color: var(--color-danger);
+    font-weight: 600;
+}
+
+.profile-photo {
+    margin: var(--space-4) 0 var(--space-5);
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+/* My account and account recovery */
+.form-group {
+    min-width: 0;
+    margin: 0 0 var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+
+.form-group legend {
+    padding: 0 var(--space-2);
+    font-weight: 700;
+}
+
+.form-box + .form-box {
+    margin-top: var(--space-4);
+}
+
+.form-box h2 {
+    margin-top: 0;
+}
+
+.login-help {
+    margin: var(--space-4) 0 0;
+    text-align: center;
+}
+
+/* "Forgot username or password?" is a 48 px target (D2). */
+.login-help a {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+    padding: 0 var(--space-2);
+}
+
+.inline-form {
+    margin: 0;
+}
+
+/* A button that reads like a link; still a 48 px target. */
+.link-button {
+    display: inline-flex;
+    min-height: var(--tap);
+    align-items: center;
+    padding: 0 var(--space-1);
+    color: var(--color-link);
+    background: none;
+    border: 0;
+    box-shadow: none;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.link-button:active {
+    color: var(--color-link);
+    background: var(--color-primary-soft);
+    box-shadow: none;
+    transform: none;
+}
+
+/* theme.css stretches every button in a form box on phones; these stay their natural size. */
+.form-box .password-toggle {
+    width: 48px;
+}
+
+.form-box .photo-buttons button,
+.form-box .link-button {
+    width: auto;
+}
+
+.login-card button[type="submit"]:not(.link-button) {
+    width: 100%;
+}
+
+/* ----------------------------------------------------- pills (D6) */
+
+/*
+ * <span class="pill pill-ok"><span class="pill-glyph" aria-hidden="true">✓</span>Available</span>
+ * Tones: ok ✓, warn !, danger ✕, muted –, info •, brand ♥. A tint, a border
+ * and a symbol, so the colour is never the only cue.
+ */
+.pill {
+    display: inline-flex;
+    min-height: 28px;
+    max-width: 100%;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 10px 2px 8px;
+    color: var(--color-text-muted);
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1.25;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.pill-glyph {
+    display: inline-grid;
+    width: 1.15em;
+    flex: 0 0 auto;
+    place-items: center;
+    font-size: 1em;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.pill-ok {
+    color: var(--color-success);
+    background: var(--color-success-soft);
+    border-color: var(--color-success-border);
+}
+
+.pill-warn {
+    color: var(--color-warning);
+    background: var(--color-warning-soft);
+    border-color: var(--color-warning-border);
+}
+
+.pill-danger {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+    border-color: var(--color-danger-border);
+}
+
+.pill-muted {
+    color: var(--color-text-muted);
+    background: var(--color-surface-2);
+    border-color: var(--color-border);
+}
+
+.pill-info {
+    color: var(--color-info);
+    background: var(--color-info-soft);
+    border-color: var(--color-info-border);
+}
+
+.pill-brand {
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-color: var(--color-primary-soft-strong);
+}
+
+/* The heart is a small non-text accent: the logo red. */
+.pill-brand .pill-glyph {
+    color: var(--color-accent);
+}
+
+/* ---------------------------------------------------- chips (C8) */
+
+/*
+ * <div class="chip-row" role="group" aria-label="Status">
+ *   <button type="button" class="chip" aria-pressed="true">Active <span class="chip-count">24</span></button>
+ * </div>
+ * Status chips add data-tone="ok|warn|danger|muted" and fill with it when pressed.
+ */
+.chip-row {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    max-width: 100%;
+    margin: 0;
+    padding: 2px 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* A chip row placed straight in the page keeps the section gap that margin: 0 above would cancel. */
+.app-content > * + .chip-row {
+    margin-top: var(--section-gap);
+}
+
+.chip-row::-webkit-scrollbar {
+    display: none;
+}
+
+.chip-row > form {
+    display: contents;
+}
+
+.chip {
+    display: inline-flex;
+    min-height: var(--tap);
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 6px 16px;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    box-shadow: none;
+    font-size: var(--text-base);
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.chip:active {
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-color: var(--color-primary);
+    box-shadow: none;
+    transform: scale(.97);
+}
+
+.chip[aria-pressed="true"],
+.chip[aria-current="true"],
+.chip[aria-current="page"] {
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+.chip[data-tone]::before {
+    width: .625em;
+    height: .625em;
+    flex: 0 0 auto;
+    content: '';
+    background: var(--chip-tone, var(--color-text-muted));
+    border-radius: 50%;
+}
+
+.chip[data-tone="ok"] { --chip-tone: var(--color-success); }
+.chip[data-tone="warn"] { --chip-tone: var(--color-warning); }
+.chip[data-tone="danger"] { --chip-tone: var(--color-danger); }
+.chip[data-tone="muted"] { --chip-tone: var(--color-text-muted); }
+.chip[data-tone="info"] { --chip-tone: var(--color-info); }
+
+.chip[data-tone][aria-pressed="true"] {
+    color: var(--color-on-status);
+    background: var(--chip-tone);
+    border-color: var(--chip-tone);
+}
+
+/* Red stays the deep danger red, never close to the pink primary (D1). */
+.chip[data-tone="danger"][aria-pressed="true"] {
+    color: var(--color-on-danger);
+    background: var(--color-danger-fill);
+    border-color: var(--color-danger-fill);
+}
+
+.chip[data-tone][aria-pressed="true"]::before {
+    background: currentColor;
+}
+
+.chip-count {
+    display: inline-grid;
+    min-width: 1.75em;
+    min-height: 1.5em;
+    place-items: center;
+    padding: 0 6px;
+    color: var(--color-text);
+    background: var(--color-surface-2);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1;
+}
+
+.chip[aria-pressed="true"] .chip-count,
+.chip[aria-current="true"] .chip-count,
+.chip[aria-current="page"] .chip-count {
+    color: inherit;
+    background: var(--color-count-on-fill);
+}
+
+/* ------------------------------------------ segmented toggle */
+
+/*
+ * <div class="segmented" role="group"><button class="segment" aria-pressed="true">Available</button>
+ * <button class="segment" aria-pressed="false">Can't</button></div>
+ * Also works with type=submit buttons in a form; data-tone colours a pressed segment.
+ * A segment never gets narrower than its label: when they don't all fit (large
+ * text, a narrow phone) the toggle wraps onto a second line instead of letting a
+ * label spill over its neighbour (B11).
+ */
+.segmented {
+    display: inline-flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    align-items: stretch;
+    overflow: hidden;
+    vertical-align: middle;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+}
+
+.segmented > form {
+    display: contents;
+}
+
+.segment {
+    display: inline-flex;
+    min-width: min-content;
+    min-height: var(--tap);
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    padding: 6px 16px;
+    color: var(--color-text);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: var(--text-base);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/*
+ * Hairlines between segments (also across per-segment forms). The -1px margin
+ * tucks the line of a segment that starts a wrapped line under the frame, and
+ * the top shadow draws the line between wrapped lines (hidden on the first).
+ */
+.segmented > .segment + .segment,
+.segmented > form + form > .segment,
+.segmented > .segment + form > .segment,
+.segmented > form + .segment {
+    margin-left: -1px;
+    border-left: 1px solid var(--color-border-strong);
+}
+
+.segmented > .segment,
+.segmented > form > .segment {
+    box-shadow: 0 -1px 0 var(--color-border-strong);
+}
+
+.segment:active {
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    box-shadow: none;
+    transform: none;
+}
+
+.segment[aria-pressed="true"],
+.segment[aria-checked="true"],
+.segment[aria-current="true"] {
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+}
+
+.segment[data-tone="ok"] { --segment-tone: var(--color-success); }
+.segment[data-tone="warn"] { --segment-tone: var(--color-warning); }
+.segment[data-tone="danger"] { --segment-tone: var(--color-danger); }
+.segment[data-tone="muted"] { --segment-tone: var(--color-text-muted); }
+
+.segment[data-tone][aria-pressed="true"],
+.segment[data-tone][aria-checked="true"] {
+    color: var(--color-on-status);
+    background: var(--segment-tone);
+}
+
+.segment[data-tone="danger"][aria-pressed="true"],
+.segment[data-tone="danger"][aria-checked="true"] {
+    color: var(--color-on-danger);
+    background: var(--color-danger-fill);
+}
+
+.segmented-block {
+    display: flex;
+    width: 100%;
+}
+
+/* ---------------------------------------------------- stepper */
+
+/*
+ * <div class="stepper"><button type="submit" name="delta" value="-1" class="button-icon"
+ * aria-label="One fewer">−</button><output>2</output><button … value="1" aria-label="One more">+</button></div>
+ */
+.stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    vertical-align: middle;
+}
+
+.stepper > form {
+    display: contents;
+}
+
+.stepper output,
+.stepper .stepper-value {
+    min-width: 2.5ch;
+    color: var(--color-text);
+    font-size: var(--text-lg);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.stepper .button-icon {
+    font-size: var(--text-xl);
+    font-weight: 700;
+}
+
+/* ------------------------------------------- list rows (C8, C9, D5) */
+
+/*
+ * <ul class="list"><li data-search="…"><a class="list-row" href="…">
+ *   <span class="list-row-lead">…</span>
+ *   <span class="list-row-main"><span class="list-row-title">…</span><span class="list-row-meta">…</span></span>
+ *   <span class="list-row-trail">…</span><span class="list-row-chevron">…</span>
+ * </a></li></ul>
+ * Rows are at least 56 px, separated by hairlines, inside a card.
+ */
+.list {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    list-style: none;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+}
+
+/*
+ * The reset above would also cancel the section gap (.app-content > * + *) for a
+ * list placed straight in the page; give it back, keeping a heading close to its
+ * list. Page rules with their own gap still win.
+ */
+.app-content > * + .list {
+    margin-top: var(--section-gap);
+}
+
+.app-content > :is(h2, h3, .section-heading) + .list {
+    margin-top: var(--space-3);
+}
+
+.list > li {
+    margin: 0;
+    padding: 0;
+}
+
+.list > li:not([hidden]) ~ li:not([hidden]) {
+    border-top: 1px solid var(--color-border);
+}
+
+/* A list inside a card reaches the card's edges. */
+:is(.card, .form-box, .event-info) > .list {
+    margin-right: calc(-1 * var(--card-pad));
+    margin-left: calc(-1 * var(--card-pad));
+    background: transparent;
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
+    box-shadow: none;
+}
+
+:is(.card, .form-box, .event-info) > .list:last-child {
+    margin-bottom: calc(-1 * var(--card-pad));
+    border-bottom: 0;
+}
+
+.list-row {
+    display: flex;
+    min-height: 56px;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    color: var(--color-text);
+    font-weight: 400;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+a.list-row,
+button.list-row,
+label.list-row {
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer;
+}
+
+button.list-row {
+    width: 100%;
+    margin: 0;
+    color: var(--color-text);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-weight: 400;
+    text-align: left;
+}
+
+a.list-row:active,
+button.list-row:active,
+label.list-row:active {
+    color: var(--color-text);
+    background: var(--color-primary-soft);
+    transform: none;
+    box-shadow: none;
+}
+
+.list-row-lead {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    min-width: 40px;
+    color: var(--color-text-muted);
+}
+
+.list-row-lead > .icon {
+    width: 1.5em;
+    height: 1.5em;
+}
+
+.list-row-main {
+    display: grid;
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 2px;
+}
+
+.list-row-title {
+    min-width: 0;
+    color: var(--color-text);
+    font-size: var(--text-base);
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.list-row-meta {
+    min-width: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.list-row-trail {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    max-width: 60%;
+}
+
+.list-row-trail > form {
+    margin: 0;
+}
+
+.list-row-chevron {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    margin-right: calc(-1 * var(--space-1));
+    color: var(--color-text-muted);
+}
+
+.list-row-chevron .icon {
+    width: 1.25em;
+    height: 1.25em;
+}
+
+/* A sub-heading inside a list (e.g. "Upcoming", "Past"). */
+.list-heading {
+    padding: var(--space-3) var(--space-4) var(--space-1);
+    color: var(--color-text-muted);
+    background: var(--color-surface-2);
+    font-size: var(--text-sm);
+    font-weight: 700;
+}
+
+/* ----------------------------------------------- empty states (D4) */
+
+/*
+ * <div class="empty-state"><span class="empty-state-icon">svg</span>
+ * <p class="empty-state-title">No members yet</p><p class="empty-state-text">…</p>
+ * <a class="button" href="#/…">Add member</a></div>
+ */
+.empty-state {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    padding: var(--space-8) var(--space-5);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-md);
+    text-align: center;
+}
+
+:is(.card, .form-box, .event-info, .list, .sheet-body) .empty-state,
+.list > li > .empty-state {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+}
+
+.empty-state-icon {
+    display: grid;
+    width: 3.5em;
+    height: 3.5em;
+    place-items: center;
+    margin-bottom: var(--space-1);
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-radius: 50%;
+}
+
+.empty-state-icon .icon {
+    width: 1.75em;
+    height: 1.75em;
+}
+
+.empty-state-title {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.empty-state-text {
+    max-width: 40ch;
+    margin: 0;
+    color: var(--color-text-muted);
+}
+
+.empty-state > :is(.button, .button-secondary, .button-ghost, button, form) {
+    margin-top: var(--space-2);
+}
+
+.empty-state > :is(.button, .button-secondary) + :is(.button, .button-secondary) {
+    margin-top: 0;
+}
+
+/* -------------------------------------------- KPI strip (C2) */
+
+/*
+ * <div class="stat-strip"><div class="stat"><span class="stat-value">26</span>
+ * <span class="stat-label">Members</span></div>…</div> — one row, scrolls sideways if needed.
+ */
+.stat-strip {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    max-width: 100%;
+    padding: 2px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.stat-strip::-webkit-scrollbar {
+    display: none;
+}
+
+.stat {
+    display: grid;
+    min-width: 96px;
+    flex: 1 0 auto;
+    align-content: center;
+    gap: 2px;
+    padding: var(--space-3) var(--space-4);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    scroll-snap-align: start;
+    text-decoration: none;
+}
+
+a.stat {
+    min-height: 56px;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+a.stat:active {
+    background: var(--color-primary-soft);
+    border-color: var(--color-brand-pink);
+}
+
+.stat-value {
+    color: var(--color-text);
+    font-size: var(--text-xl);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+.stat-label {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.stat[data-tone="ok"] .stat-value { color: var(--color-success); }
+.stat[data-tone="warn"] .stat-value { color: var(--color-warning); }
+.stat[data-tone="danger"] .stat-value { color: var(--color-danger); }
+.stat[data-tone="info"] .stat-value { color: var(--color-info); }
+
+/* ------------------------------------------------- notices and banners */
+
+/* .notice (info), .notice-warn, .notice-danger; each may hold a .notice-actions row. */
+.notice,
+.notice-warn,
+.notice-danger,
+.notice-success {
+    display: block;
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    color: var(--color-text);
+    background: var(--color-info-soft);
+    border: 1px solid var(--color-info-border);
+    border-left: 4px solid var(--color-info);
+    border-radius: var(--radius-sm);
+    font-weight: 400;
+}
+
+.notice-warn {
+    background: var(--color-warning-soft);
+    border-color: var(--color-warning-border);
+    border-left-color: var(--color-warning);
+}
+
+.notice-danger {
+    background: var(--color-danger-soft);
+    border-color: var(--color-danger-border);
+    border-left-color: var(--color-danger);
+}
+
+.notice-success {
+    background: var(--color-success-soft);
+    border-color: var(--color-success-border);
+    border-left-color: var(--color-success);
+}
+
+:is(.notice, .notice-warn, .notice-danger, .notice-success) > :first-child {
+    margin-top: 0;
+}
+
+:is(.notice, .notice-warn, .notice-danger, .notice-success) > :last-child {
+    margin-bottom: 0;
+}
+
+:is(.notice, .notice-warn, .notice-danger, .notice-success) p {
+    margin: 0;
+}
+
+:is(.notice, .notice-warn, .notice-danger, .notice-success) p + p {
+    margin-top: var(--space-2);
+}
+
+:is(.notice, .notice-warn, .notice-danger, .notice-success) .notice-title {
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-base);
+    font-weight: 700;
+}
+
+.notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-3);
+}
+
+.notice-actions > form {
+    margin: 0;
+}
+
+/* Notices sit in the page flow, also when the old markup puts them next to other content. */
+* + :is(.notice, .notice-warn, .notice-danger, .notice-success) {
+    margin-top: var(--space-4);
+}
+
+.app-content > * + :is(.notice, .notice-warn, .notice-danger, .notice-success) {
+    margin-top: var(--section-gap);
+}
+
+/* ------------------------------------------- stacked tables (C6) */
+
+/*
+ * <div class="table-scroll"><table class="stack-mobile"> with data-label on
+ * every <td>. On phone screens each row becomes a labelled block; printing
+ * keeps the real table. td.stack-head (or data-label="") spans the block
+ * without a label, for the row's title.
+ */
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    table.stack-mobile {
+        display: block;
+        min-width: 0;
+        margin-top: 0;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    table.stack-mobile > caption {
+        display: block;
+        margin-bottom: var(--space-2);
+        text-align: left;
+    }
+
+    table.stack-mobile > thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    table.stack-mobile > tbody,
+    table.stack-mobile > tfoot {
+        display: grid;
+        gap: var(--space-3);
+    }
+
+    table.stack-mobile > tbody > tr,
+    table.stack-mobile > tfoot > tr {
+        display: block;
+        padding: var(--space-1) var(--space-4);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-sm);
+    }
+
+    table.stack-mobile > tbody > tr > td,
+    table.stack-mobile > tbody > tr > th,
+    table.stack-mobile > tfoot > tr > td {
+        display: grid;
+        grid-template-columns: minmax(6.5em, 38%) minmax(0, 1fr);
+        align-items: baseline;
+        gap: var(--space-3);
+        min-width: 0;
+        padding: var(--space-2) 0;
+        text-align: left;
+        border-bottom: 1px solid var(--color-border);
+        overflow-wrap: anywhere;
+    }
+
+    table.stack-mobile > tbody > tr > :last-child,
+    table.stack-mobile > tfoot > tr > :last-child {
+        border-bottom: 0;
+    }
+
+    table.stack-mobile td[data-label]::before,
+    table.stack-mobile th[data-label]::before {
+        color: var(--color-text-muted);
+        content: attr(data-label);
+        font-size: var(--text-sm);
+        font-weight: 700;
+        line-height: 1.5;
+        overflow-wrap: break-word;
+    }
+
+    /* Cells without a label (or td.stack-head) use the full width. */
+    table.stack-mobile td:not([data-label]),
+    table.stack-mobile td[data-label=""],
+    table.stack-mobile .stack-head {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    table.stack-mobile td[data-label=""]::before,
+    table.stack-mobile .stack-head::before {
+        display: none;
+    }
+
+    table.stack-mobile .stack-head {
+        font-size: var(--text-lg);
+        font-weight: 700;
+    }
+
+    /* Forms and buttons in a stacked cell line up on the value side. */
+    table.stack-mobile td > form,
+    table.stack-mobile td > .action-row {
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+
+    table.stack-mobile td > form > :is(select, input, button) {
+        width: auto;
+        flex: 1 1 140px;
+    }
+
+    .table-scroll > table.stack-mobile {
+        min-width: 0;
+    }
+
+    .table-scroll:has(> table.stack-mobile) {
+        overflow: visible;
+    }
+
+    :is(.card, .form-box, .event-info) table.stack-mobile > tbody > tr {
+        box-shadow: none;
+    }
+}
+
+/* ------------------------------------------------------ utilities */
+
+.sr-only {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip: rect(0 0 0 0) !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+.muted {
+    color: var(--color-text-muted);
+}
+
+.nowrap {
+    white-space: nowrap;
+}
+
+/* Things you tap aren't selected like page text on a long press (B8). */
+nav,
+.chip,
+.segment,
+.list-row,
+.stat,
+.button,
+.button-secondary,
+.button-ghost,
+.button-danger,
+.button-icon,
+summary {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* ------------------------------- hover (mouse and trackpad only, B8) */
+
+@media (hover: hover) {
+    /* Zero specificity for bare buttons: components with their own button styles keep them. */
+    :where(button:hover, input[type="submit"]:hover, input[type="button"]:hover),
+    .button:hover,
+    :where(.page-actions, .action-row, .event-actions) a:hover {
+        color: var(--color-on-primary);
+        background: var(--color-primary-hover);
+        border-color: var(--color-primary-hover);
+    }
+
+    .button-secondary:hover,
+    :where(.event-actions) a:where(:not(:first-child)):hover,
+    .page-actions a.button-secondary:hover,
+    .action-row a.button-secondary:hover,
+    .event-actions a.button-secondary:hover,
+    :where(form p) > input[type="submit"] ~ a:hover {
+        color: var(--color-text);
+        background: var(--color-surface-2);
+        border-color: var(--color-text);
+    }
+
+    .button-ghost:hover {
+        color: var(--color-link);
+        background: var(--color-surface-2);
+        border-color: transparent;
+    }
+
+    .button-danger:hover,
+    .danger-action button:hover,
+    .page-actions a.button-danger:hover,
+    .action-row a.button-danger:hover {
+        color: var(--color-on-danger);
+        background: var(--color-danger-pressed);
+        border-color: var(--color-danger-pressed);
+    }
+
+    .button-secondary.button-danger:hover,
+    .button-ghost.button-danger:hover {
+        color: var(--color-danger);
+        background: var(--color-danger-soft);
+        border-color: var(--color-danger);
+    }
+
+    .button-icon:hover {
+        color: var(--color-text);
+        background: var(--color-surface-2);
+        border-color: var(--color-text);
+    }
+
+    .button.button-icon:hover {
+        color: var(--color-on-primary);
+        background: var(--color-primary-hover);
+    }
+
+    .password-toggle:hover {
+        color: var(--color-text);
+        background: var(--color-surface-2);
+        border-color: var(--color-border);
+    }
+
+    .link-button:hover {
+        color: var(--color-link);
+        background: none;
+        text-decoration-thickness: 2px;
+    }
+
+    .chip:hover {
+        background: var(--color-surface-2);
+    }
+
+    .chip[aria-pressed="true"]:hover {
+        color: var(--color-on-primary);
+        background: var(--color-primary-hover);
+    }
+
+    .chip[data-tone][aria-pressed="true"]:hover {
+        filter: brightness(1.08);
+    }
+
+    .segment:hover {
+        color: var(--color-text);
+        background: var(--color-surface);
+    }
+
+    .segment[aria-pressed="true"]:hover {
+        color: var(--color-on-primary);
+        background: var(--color-primary-hover);
+    }
+
+    .segment[data-tone][aria-pressed="true"]:hover {
+        filter: brightness(1.08);
+    }
+
+    a.list-row:hover,
+    button.list-row:hover,
+    label.list-row:hover {
+        color: var(--color-text);
+        background: var(--color-surface-2);
+    }
+
+    a.stat:hover,
+    .module:hover,
+    .report-card:hover {
+        color: var(--color-text);
+        border-color: var(--color-brand-pink);
+        box-shadow: var(--shadow-md);
+    }
+
+    .member-cell:hover span {
+        text-decoration: underline;
+    }
+
+    .unassigned-section summary:hover {
+        color: var(--color-text);
+    }
+
+    tbody tr:hover {
+        background: var(--color-surface-2);
+    }
+
+    .sidebar-toggle:hover {
+        color: var(--color-text);
+        background: var(--color-surface-2);
+    }
+
+    .app-sidebar a:hover {
+        color: var(--color-text);
+        background: var(--color-surface-2);
+    }
+
+    .app-sidebar a.active:hover {
+        background: var(--color-primary-soft);
+    }
+}
+
+/* Mouse users get a tighter chip row and segments. */
+@media (hover: hover) and (pointer: fine) {
+    .chip {
+        min-height: 40px;
+    }
+
+    .segment {
+        min-height: 40px;
+    }
+
+    .segmented > .segment,
+    .segmented > form > .segment {
+        min-height: 40px;
+    }
+}
+
+/* ------------------------------------------------------------- print */
+
+@media print {
+    /* Actions and helper text don't belong on paper. */
+    button,
+    input[type="submit"],
+    input[type="button"],
+    .button,
+    .button-secondary,
+    .button-ghost,
+    .button-danger,
+    .button-icon,
+    .form-actions,
+    .notice-actions,
+    .chip-row,
+    .stepper button,
+    .list-row-chevron,
+    .empty-state-icon,
+    .page-desc,
+    .field-error::before {
+        display: none !important;
+    }
+
+    /* A list row that is a button is content (a name, a post), not an action. */
+    button.list-row {
+        display: flex !important;
+    }
+
+    .pill,
+    .status-badge {
+        color: #000;
+        background: #fff;
+        border: 1px solid #000;
+    }
+
+    .list,
+    .stat,
+    .notice,
+    .notice-warn,
+    .notice-danger,
+    .empty-state {
+        background: #fff;
+        border-color: #000;
+        box-shadow: none;
+        break-inside: avoid;
+    }
+
+    .stat-strip {
+        flex-wrap: wrap;
+        overflow: visible;
+    }
+
+    .list > li {
+        break-inside: avoid;
+    }
+
+    /* A segmented choice prints as the chosen word. */
+    .segmented {
+        border: 0;
+        background: none;
+    }
+
+    .segment[aria-pressed="false"],
+    .segment[aria-checked="false"] {
+        display: none !important;
+    }
+
+    .segment[aria-pressed="true"],
+    .segment[aria-checked="true"] {
+        display: inline !important;
+        min-height: 0;
+        padding: 0;
+        color: #000;
+        background: none;
+        border: 0;
+    }
+}

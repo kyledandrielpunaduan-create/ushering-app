@@ -1,0 +1,727 @@
+/*
+ * Toasts, sheets, the sticky event bar and the next-step button (ui.js).
+ * Colours come from the theme tokens (with fallbacks) and follow
+ * html[data-theme="dark"]. Pills, chips, list rows and empty states are
+ * shared primitives styled in theme.css/app.css.
+ */
+
+:root {
+    --ui-toast-bg: #292929;
+    --ui-toast-fg: #ffffff;
+    --ui-toast-action: #f89bad;
+    --ui-toast-success: #7fdba5;
+    --ui-toast-info: #a9c7ff;
+    --ui-toast-error-bg: #b42318;
+    --ui-toast-error-fg: #ffffff;
+    --ui-press: rgba(127, 127, 127, 0.24);
+    --ui-hover: rgba(127, 127, 127, 0.14);
+    --ui-backdrop: rgba(17, 12, 20, 0.48);
+    --ui-sheet-shadow: 0 -8px 32px rgba(17, 12, 20, 0.18);
+    --ui-panel-shadow: 0 24px 64px rgba(17, 12, 20, 0.28);
+}
+
+/* Dark: the toast is the inverse surface (light on a dark page). */
+:root[data-theme="dark"] {
+    --ui-toast-bg: #ece7ea;
+    --ui-toast-fg: #1d1b1e;
+    --ui-toast-action: #9c1c43;
+    --ui-toast-success: #0b6b3d;
+    --ui-toast-info: #24539a;
+    --ui-toast-error-bg: #ffb4ab;
+    --ui-toast-error-fg: #410002;
+    --ui-backdrop: rgba(0, 0, 0, 0.62);
+    --ui-sheet-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
+    --ui-panel-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+
+/* Live filter: rows that don't match are hidden even when a row sets display. */
+[data-search][hidden],
+[data-filter-empty][hidden],
+[data-filter-group][hidden] {
+    display: none !important;
+}
+
+/* Fallback for the shared utility (theme.css owns it). */
+:where(.sr-only) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ------------------------------------------------------------- toast */
+
+.toast-host {
+    position: fixed;
+    z-index: 1100;
+    right: 0;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2, 8px);
+    padding: 0 var(--space-4, 16px);
+    pointer-events: none;
+}
+
+.toast-host .toast {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3, 12px);
+    width: 100%;
+    max-width: 560px;
+    min-height: 48px;
+    margin: 0;
+    padding: 4px 4px 4px var(--space-4, 16px);
+    color: var(--ui-toast-fg);
+    background: var(--ui-toast-bg);
+    border-radius: var(--radius-md, 12px);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.24);
+    font-size: var(--text-base, 16px);
+    line-height: 1.4;
+    pointer-events: auto;
+    animation: ui-toast-in 0.2s ease-out;
+}
+
+.toast-host .toast-error {
+    color: var(--ui-toast-error-fg);
+    background: var(--ui-toast-error-bg);
+}
+
+.toast-host .toast-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+}
+
+.toast-host .toast-icon .icon {
+    width: 22px;
+    height: 22px;
+}
+
+.toast-host .toast-success .toast-icon {
+    color: var(--ui-toast-success);
+}
+
+.toast-host .toast-info .toast-icon {
+    color: var(--ui-toast-info);
+}
+
+.toast-host .toast-message {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    padding: 10px 0;
+    color: inherit;
+    font-size: inherit;
+    overflow-wrap: anywhere;
+}
+
+.toast-host .toast-action,
+.toast-host .toast-close {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    min-width: 48px;
+    min-height: 48px;
+    margin: 0;
+    padding: 0 var(--space-3, 12px);
+    color: var(--ui-toast-action);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm, 8px);
+    box-shadow: none;
+    font: inherit;
+    font-weight: 700;
+    text-transform: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+}
+
+.toast-host .toast-close,
+.toast-host .toast-error .toast-action {
+    color: inherit;
+}
+
+.toast-host .toast-close {
+    padding: 0;
+}
+
+.toast-host .toast-close .icon {
+    width: 20px;
+    height: 20px;
+}
+
+.toast-host .toast-action:active,
+.toast-host .toast-close:active {
+    background: var(--ui-press);
+}
+
+@media (hover: hover) {
+    .toast-host .toast-action:hover,
+    .toast-host .toast-close:hover {
+        background: var(--ui-hover);
+    }
+}
+
+.toast-host .toast-action:focus-visible,
+.toast-host .toast-close:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+}
+
+.toast-host .toast.is-leaving {
+    pointer-events: none;
+    animation: ui-toast-out 0.18s ease-in forwards;
+}
+
+/* A toast that stays (errors) leaves room below the page so the last
+   buttons can still be scrolled out from under it. */
+html.toast-persistent .app-content::after {
+    content: "";
+    display: block;
+    height: calc(var(--toast-h, 0px) + 16px);
+}
+
+/* Phones: 16px above the bottom tabs. --tabs-h (set by core) already
+   includes the gesture-bar inset the tabs pad themselves with, so the inset
+   only counts on its own when the page has no tabs. */
+@media (max-width: 720px), (max-height: 500px) {
+    .toast-host {
+        bottom: calc(max(var(--tabs-h, 0px), env(safe-area-inset-bottom, 0px)) + 16px);
+        padding: 0 max(var(--space-3, 12px), env(safe-area-inset-right, 0px)) 0 max(var(--space-3, 12px), env(safe-area-inset-left, 0px));
+    }
+
+    /* Clear of the round main-action button (56px + its 16px gap). */
+    body.has-fab .toast-host {
+        bottom: calc(max(var(--tabs-h, 0px), env(safe-area-inset-bottom, 0px)) + 16px + 56px + 12px);
+    }
+
+    /* The keyboard is open: tabs and the round button are hidden. */
+    html.keyboard-open .toast-host,
+    html.keyboard-open body.has-fab .toast-host {
+        bottom: 16px;
+    }
+}
+
+@keyframes ui-toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+@keyframes ui-toast-out {
+    to {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+/* ------------------------------------------------------------- sheet */
+
+html.sheet-open,
+html.sheet-open body {
+    overflow: hidden;
+}
+
+.sheet-root {
+    position: fixed;
+    z-index: 1000;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-6, 24px);
+}
+
+.sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--ui-backdrop);
+    animation: ui-fade-in 0.2s ease-out;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.sheet-root .sheet {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(560px, 100%);
+    max-height: min(80vh, 720px);
+    overflow: hidden;
+    color: var(--color-text, #201a2e);
+    background: var(--color-surface, #ffffff);
+    border-radius: var(--radius-lg, 16px);
+    box-shadow: var(--ui-panel-shadow);
+    outline: none;
+    animation: ui-sheet-pop 0.2s ease-out;
+}
+
+.sheet-grab {
+    flex: 0 0 auto;
+}
+
+.sheet-handle {
+    display: none;
+}
+
+.sheet-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2, 8px);
+    min-height: 56px;
+    padding: 4px 4px 4px var(--space-5, 20px);
+    border-bottom: 1px solid var(--color-border, #e5e1ef);
+}
+
+.sheet-root .sheet-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    color: inherit;
+    font-size: var(--text-lg, 18px);
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.sheet-root .sheet-close {
+    display: inline-grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+    margin: 0;
+    padding: 0;
+    color: var(--color-text-muted, #675f73);
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    box-shadow: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.sheet-root .sheet-close .icon {
+    width: 22px;
+    height: 22px;
+}
+
+.sheet-root .sheet-close:active {
+    background: var(--ui-press);
+}
+
+@media (hover: hover) {
+    .sheet-root .sheet-close:hover {
+        color: var(--color-text, #201a2e);
+        background: var(--ui-hover);
+    }
+}
+
+.sheet-root .sheet-close:focus-visible {
+    outline: 2px solid var(--color-focus, var(--color-primary, #292929));
+    outline-offset: -2px;
+}
+
+.sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-3, 12px) var(--space-5, 20px) var(--space-5, 20px);
+}
+
+.sheet-body > :first-child {
+    margin-top: 0;
+}
+
+.sheet-body > :last-child {
+    margin-bottom: 0;
+}
+
+.sheet-root.is-closing {
+    pointer-events: none;
+}
+
+.sheet-root.is-closing .sheet-backdrop {
+    animation: ui-fade-out 0.2s ease-in forwards;
+}
+
+.sheet-root.is-closing .sheet {
+    animation: ui-sheet-unpop 0.18s ease-in forwards;
+}
+
+/* Phones: a bottom sheet with a drag handle. */
+@media (max-width: 720px), (max-height: 500px) {
+    .sheet-root {
+        align-items: flex-end;
+        padding: var(--space-6, 24px) 0 0;
+    }
+
+    .sheet-root .sheet {
+        width: 100%;
+        max-width: 640px;
+        max-height: 88vh;
+        max-height: 88dvh;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        border-radius: var(--radius-lg, 16px) var(--radius-lg, 16px) 0 0;
+        box-shadow: var(--ui-sheet-shadow);
+        transition: transform 0.2s ease-out;
+        animation: ui-sheet-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .sheet-root .sheet.is-dragging {
+        transition: none;
+    }
+
+    .sheet-grab {
+        touch-action: none;
+        cursor: grab;
+    }
+
+    .sheet-handle {
+        display: block;
+        width: 36px;
+        height: 4px;
+        margin: 8px auto 0;
+        background: var(--color-border-strong, #b9b3c4);
+        border-radius: 2px;
+    }
+
+    .sheet-header {
+        min-height: 52px;
+        padding-left: var(--space-4, 16px);
+    }
+
+    .sheet-body {
+        padding: var(--space-2, 8px) var(--space-4, 16px) var(--space-4, 16px);
+    }
+
+    .sheet-root.is-closing .sheet {
+        animation: ui-sheet-down 0.2s ease-in forwards;
+    }
+}
+
+@keyframes ui-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes ui-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes ui-sheet-pop {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+}
+
+@keyframes ui-sheet-unpop {
+    to {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+}
+
+@keyframes ui-sheet-up {
+    from {
+        transform: translateY(100%);
+    }
+}
+
+@keyframes ui-sheet-down {
+    from {
+        transform: translateY(var(--sheet-drag, 0px));
+    }
+
+    to {
+        transform: translateY(100%);
+    }
+}
+
+/* Event switcher (inside a sheet). The list rows are the shared .list-row;
+   these zero-specificity rules only fill in until theme.css styles them. */
+.sheet-section-title {
+    margin: var(--space-4, 16px) 0 var(--space-1, 4px);
+    color: var(--color-text-muted, #675f73);
+    font-size: var(--text-sm, 14px);
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.sheet-body > .sheet-section-title:first-child {
+    margin-top: var(--space-1, 4px);
+}
+
+:where(.event-switch-list) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+:where(.event-switch-list > li + li) {
+    border-top: 1px solid var(--color-border, #e5e1ef);
+}
+
+:where(.event-switch-item) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3, 12px);
+    min-height: 56px;
+    padding: var(--space-2, 8px) var(--space-1, 4px);
+    color: inherit;
+    text-decoration: none;
+}
+
+:where(.event-switch-item .list-row-lead) {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--color-text-muted, #675f73);
+}
+
+:where(.event-switch-item .list-row-main) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+
+:where(.event-switch-item .list-row-title) {
+    font-weight: 600;
+}
+
+:where(.event-switch-item .list-row-meta) {
+    color: var(--color-text-muted, #675f73);
+    font-size: var(--text-sm, 14px);
+}
+
+:where(.event-switch-item .list-row-trail) {
+    flex: 0 0 auto;
+}
+
+/* Rows read as text, not as underlined links (whatever the global link colour). */
+.sheet .event-switch-item {
+    color: var(--color-text, #201a2e);
+    text-decoration: none;
+    border-radius: var(--radius-sm, 8px);
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+}
+
+.sheet .event-switch-item .list-row-meta {
+    color: var(--color-text-muted, #675f73);
+}
+
+.sheet .event-switch-item:active {
+    background: var(--ui-press);
+}
+
+@media (hover: hover) {
+    .sheet .event-switch-item:hover {
+        background: var(--ui-hover);
+    }
+}
+
+.sheet .event-switch-item:focus-visible {
+    outline: 2px solid var(--color-focus, var(--color-primary, #292929));
+    outline-offset: -2px;
+}
+
+.event-switch-item[aria-current="true"] .list-row-lead {
+    color: var(--color-primary, #292929);
+}
+
+:root[data-theme="dark"] .event-switch-item[aria-current="true"] .list-row-lead {
+    color: var(--color-brand-pink, #f89bad);
+}
+
+.event-switch-item[aria-current="true"] .list-row-title {
+    font-weight: 700;
+}
+
+.sheet-actions {
+    margin: var(--space-4, 16px) 0 0;
+}
+
+/* ---------------------------------------------------------- event bar */
+
+/* Sticks under the top bar; the page colour bleeds into the side gutters so
+   rows scrolling underneath don't show at the edges. */
+.event-bar {
+    --ui-bleed: var(--space-8, 32px);
+    position: sticky;
+    z-index: 30;
+    top: var(--topbar-h, 56px);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2, 8px);
+    padding: var(--space-2, 8px) 0;
+    background: var(--color-bg, #f7f7fb);
+    box-shadow: 0 0 0 var(--ui-bleed) var(--color-bg, #f7f7fb);
+    clip-path: inset(0 calc(-1 * var(--ui-bleed)));
+}
+
+/* Huge text: a bar taller than about 96 px scrolls with the page instead of covering it (core.js fitEventBar). */
+.event-bar.event-bar-static {
+    position: relative;
+    top: auto;
+}
+
+.event-bar .event-bar-button {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 10px;
+    width: auto;
+    min-width: 0;
+    min-height: 48px;
+    margin: 0;
+    padding: 6px var(--space-3, 12px) 6px 14px;
+    color: var(--color-text, #201a2e);
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border-strong, var(--color-border, #b9b3c4));
+    border-radius: var(--radius-md, 12px);
+    box-shadow: var(--shadow-sm, none);
+    font: inherit;
+    font-size: var(--text-base, 16px);
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: left;
+    text-transform: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+}
+
+.event-bar .event-bar-button > .icon {
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    color: var(--color-text-muted, #675f73);
+}
+
+.event-bar .event-bar-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.event-bar .event-bar-when {
+    font-weight: 600;
+}
+
+.event-bar .event-bar-part {
+    white-space: nowrap;
+}
+
+.event-bar .event-bar-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px var(--space-2, 8px);
+    color: var(--color-text-muted, #675f73);
+    font-size: var(--text-sm, 14px);
+    font-weight: 500;
+}
+
+.event-bar .event-bar-status {
+    display: inline-flex;
+}
+
+.event-bar .event-bar-caret {
+    flex: 0 0 auto;
+    color: var(--color-text-muted, #675f73);
+    font-size: 0.9em;
+}
+
+.event-bar .event-bar-button:active {
+    background: var(--color-primary-soft, #fde8ec);
+    border-color: var(--color-primary, #292929);
+}
+
+@media (hover: hover) {
+    .event-bar .event-bar-button:hover {
+        border-color: var(--color-primary, #292929);
+    }
+}
+
+.event-bar .event-bar-button:focus-visible {
+    outline: 2px solid var(--color-focus, var(--color-primary, #292929));
+    outline-offset: 2px;
+}
+
+@media (max-width: 720px), (max-height: 500px) {
+    .event-bar {
+        --ui-bleed: var(--space-4, 16px);
+    }
+
+    .event-bar .event-bar-button {
+        gap: var(--space-2, 8px);
+        padding-left: var(--space-3, 12px);
+    }
+}
+
+/* -------------------------------------------------------- next step */
+
+.next-step {
+    margin-top: var(--space-6, 24px);
+}
+
+.next-step .next-step-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2, 8px);
+    width: 100%;
+    min-height: 52px;
+    text-align: center;
+    text-decoration: none;
+}
+
+.next-step .next-step-button .icon {
+    flex: 0 0 auto;
+    width: 1.25em;
+    height: 1.25em;
+}
+
+/* --------------------------------------------------------- motion/print */
+
+@media (prefers-reduced-motion: reduce) {
+    .toast-host .toast,
+    .toast-host .toast.is-leaving,
+    .sheet-backdrop,
+    .sheet-root .sheet,
+    .sheet-root.is-closing .sheet,
+    .sheet-root.is-closing .sheet-backdrop {
+        animation: none;
+        transition: none;
+    }
+}
+
+@media print {
+    .toast-host,
+    .sheet-root,
+    .event-bar,
+    .next-step,
+    html.toast-persistent .app-content::after {
+        display: none !important;
+    }
+}

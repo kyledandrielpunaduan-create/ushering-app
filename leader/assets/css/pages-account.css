@@ -1,0 +1,1009 @@
+/*
+ * pages-account styles for version 1.3: the signed-out recovery screens
+ * (forgot, reset with the screen lock, enter the code, restore a backup),
+ * My account (settings switches, theme choice, sign-in details), Backup &
+ * restore (status line, share/save, restore preview, undo, automatic copy,
+ * SQL import) and the reports (list rows, compact filters, stacked tables,
+ * two-by-two numbers on phones). Colours are theme tokens only, so dark mode
+ * follows html[data-theme="dark"]. Hover styles live under (hover: hover) (B8).
+ */
+
+/* ------------------------------------------------ signed-out screens */
+
+body.recovery-page {
+    background: var(--color-bg);
+}
+
+.recovery-screen {
+    display: flex;
+    min-height: 100vh;
+    min-height: 100dvh;
+    flex-direction: column;
+    overflow-x: hidden;
+    background: var(--color-bg);
+}
+
+@supports (overflow-x: clip) {
+    .recovery-screen {
+        overflow-x: clip;
+    }
+}
+
+/* The sign-in page's pink band, slimmer, with a Back arrow. */
+.recovery-band {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 64px;
+    padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px)) var(--space-2) max(var(--space-1), env(safe-area-inset-left, 0px));
+    color: var(--color-on-brand-pink);
+    background: var(--color-brand-pink);
+}
+
+.recovery-up {
+    display: inline-grid;
+    width: var(--tap);
+    height: var(--tap);
+    flex: 0 0 auto;
+    place-items: center;
+    color: inherit;
+    border-radius: 50%;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.recovery-up .icon {
+    width: 1.5em;
+    height: 1.5em;
+}
+
+.recovery-up:active {
+    background: rgba(0, 0, 0, .12);
+}
+
+.recovery-heart {
+    display: block;
+    width: 32px;
+    height: auto;
+    flex: 0 0 auto;
+}
+
+.recovery-brand {
+    min-width: 0;
+    margin: 0;
+    color: inherit;
+    font-size: var(--text-lg);
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+:root[data-theme="dark"] .recovery-band {
+    color: var(--color-text);
+    background: var(--color-primary-soft);
+    border-bottom: 3px solid var(--color-brand-pink);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .recovery-band {
+        color: var(--color-text);
+        background: var(--color-primary-soft);
+        border-bottom: 3px solid var(--color-brand-pink);
+    }
+}
+
+:root[data-theme="dark"] .recovery-up:active {
+    background: var(--color-pressed);
+}
+
+.recovery-main {
+    width: min(100%, 520px);
+    margin: 0 auto;
+    padding: var(--space-5) max(var(--space-4), env(safe-area-inset-right, 0px)) calc(var(--space-6) + env(safe-area-inset-bottom, 0px)) max(var(--space-4), env(safe-area-inset-left, 0px));
+}
+
+.recovery-main > * + * {
+    margin-top: var(--space-4);
+}
+
+.recovery-main > .recovery-title {
+    margin: 0;
+    font-size: var(--text-2xl);
+    line-height: 1.2;
+}
+
+.recovery-title:focus {
+    outline: none;
+}
+
+.recovery-main > .recovery-lead {
+    margin-top: var(--space-2);
+    color: var(--color-text-muted);
+}
+
+.recovery-main form {
+    margin: 0;
+}
+
+.recovery-main .field > input,
+.recovery-main .password-field input {
+    width: 100%;
+}
+
+.recovery-main .form-actions {
+    margin-top: var(--space-5);
+}
+
+.recovery-main .form-actions > .button,
+.recovery-main .form-actions > button {
+    flex: 1 1 100%;
+}
+
+.recovery-options .list-row {
+    min-height: 72px;
+    padding-top: var(--space-3);
+    padding-bottom: var(--space-3);
+}
+
+.recovery-options .list-row-lead {
+    color: var(--color-on-primary-soft);
+}
+
+.recovery-options .list-row-lead .icon {
+    width: 1.5em;
+    height: 1.5em;
+}
+
+button.list-row:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
+button.list-row:disabled .list-row-chevron {
+    visibility: hidden;
+}
+
+.list-form {
+    margin: 0;
+}
+
+/* Theme rules size every submit button in the old login card; list rows keep theirs. */
+.list-form > button.list-row {
+    width: 100%;
+    min-height: 56px;
+}
+
+.recovery-foot {
+    margin: var(--space-6) 0 0;
+}
+
+.recovery-main > .recovery-foot {
+    margin-top: var(--space-6);
+}
+
+.recovery-foot + .recovery-foot {
+    margin-top: var(--space-2);
+}
+
+/* "Enter the code": the resend line and its countdown. */
+.resend-form {
+    display: grid;
+    gap: var(--space-2);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+}
+
+.resend-line {
+    margin: 0;
+    color: var(--color-text-muted);
+}
+
+.resend-wait,
+[data-countdown-until] {
+    font-variant-numeric: tabular-nums;
+}
+
+.resend-form .button-secondary {
+    width: 100%;
+}
+
+.recovery-main .inline-form .login-help {
+    margin: 0;
+    text-align: center;
+}
+
+/* E5: "Sending the text… 1:58" with Stop waiting. */
+.sms-wait .notice-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.sms-wait-left {
+    color: var(--color-text-muted);
+    font-size: var(--text-lg);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.sms-wait::before {
+    display: block;
+    height: 3px;
+    margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) var(--space-3);
+    content: '';
+    background: linear-gradient(90deg, transparent 0%, var(--color-info) 50%, transparent 100%) 0 0 / 40% 100% no-repeat;
+    animation: sms-wait-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes sms-wait-slide {
+    from { background-position: -40% 0; }
+    to { background-position: 140% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sms-wait::before {
+        animation: none;
+        background: var(--color-info);
+    }
+}
+
+/* ----------------------------------------------------------- My account */
+
+.settings .section-heading {
+    margin-top: 0;
+}
+
+.settings-list > li {
+    position: relative;
+}
+
+/* The whole row toggles its switch: one big target. */
+label.list-row.setting-switch {
+    min-height: 64px;
+    font-weight: 400;
+}
+
+.setting-switch .list-row-trail {
+    max-width: none;
+}
+
+.setting-switch.is-disabled {
+    cursor: default;
+}
+
+.setting-switch.is-disabled .list-row-title {
+    color: var(--color-text-muted);
+}
+
+label.list-row.setting-switch.is-disabled:active {
+    background: transparent;
+}
+
+/* <input type="checkbox" role="switch" class="switch">: an Android-style switch. */
+input.switch {
+    position: relative;
+    display: inline-block;
+    width: 52px;
+    min-width: 52px;
+    height: 32px;
+    min-height: 32px;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+    vertical-align: middle;
+    background: var(--color-surface-2);
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    box-shadow: none;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+input.switch::before {
+    position: absolute;
+    top: 50%;
+    left: 6px;
+    width: 16px;
+    height: 16px;
+    content: '';
+    background: var(--color-text-muted);
+    border-radius: 50%;
+    transform: translateY(-50%);
+    transition: left .15s ease, width .15s ease, height .15s ease, background-color .15s ease;
+}
+
+input.switch:checked {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+input.switch:checked::before {
+    left: 24px;
+    width: 22px;
+    height: 22px;
+    background: var(--color-on-primary);
+}
+
+input.switch:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+input.switch:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    input.switch,
+    input.switch::before {
+        transition: none;
+    }
+}
+
+/* Theme: System / Light / Dark under its row. */
+.setting-theme > .list-row {
+    padding-bottom: var(--space-1);
+}
+
+.theme-choice {
+    width: auto;
+    margin: 0 var(--space-4) var(--space-4) calc(var(--space-4) + 40px + var(--space-3));
+}
+
+/* Equal thirds; slim side padding so "System" still fits its third with large text. */
+.theme-choice .segment {
+    min-height: var(--tap);
+    padding-right: var(--space-1);
+    padding-left: var(--space-1);
+}
+
+.setting-note {
+    margin: 0 var(--space-4) var(--space-4);
+}
+
+.setting-note[hidden] {
+    display: none;
+}
+
+.app-version {
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* 1.35: the rows of the Sign-in card (.online-fold); the first two share one form. */
+.account-signin {
+    margin-top: var(--section-gap);
+}
+
+.account-form + .online-fold {
+    border-top: 1px solid var(--color-border);
+}
+
+.account-form .online-fold-body {
+    gap: var(--space-4);
+    padding-top: var(--space-2);
+}
+
+.account-form .form-actions {
+    margin-top: var(--space-4);
+}
+
+.account-form .field > input,
+.account-form .password-field input {
+    width: 100%;
+}
+
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    /* The theme choice goes full width under its row on a narrow phone. */
+    .theme-choice {
+        margin-left: var(--space-4);
+    }
+
+    .account-form .form-actions > .button,
+    .account-form .form-actions > button,
+    .test-number .button-secondary {
+        width: 100%;
+    }
+}
+
+/* ------------------------------------------------------ Backup & restore */
+
+/* "Last backup: 9 days ago · 34 changes since" */
+.backup-status {
+    margin: 0 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-success-soft);
+    border: 1px solid var(--color-success-border);
+    border-left: 4px solid var(--color-success);
+    border-radius: var(--radius-sm);
+}
+
+.backup-status[data-tone="warn"] {
+    background: var(--color-warning-soft);
+    border-color: var(--color-warning-border);
+    border-left-color: var(--color-warning);
+}
+
+.backup-status-text {
+    min-width: 0;
+}
+
+.backup-status-text p {
+    margin: 0;
+}
+
+.backup-status-line {
+    color: var(--color-text);
+    font-size: var(--text-base);
+    line-height: 1.4;
+}
+
+.backup-status-detail {
+    margin-top: 2px;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+}
+
+.backup-actions {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.backup-card .form-help {
+    margin: var(--space-3) 0 0;
+}
+
+@media screen and (min-width: 721px) and (min-height: 501px) {
+    .backup-actions {
+        grid-template-columns: repeat(2, minmax(0, max-content));
+    }
+}
+
+/* A file chooser that looks like a row or a button; the real input stays reachable. */
+.file-pick {
+    position: relative;
+}
+
+.file-pick input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+    opacity: 0;
+    white-space: nowrap;
+}
+
+.file-pick:focus-within {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+}
+
+label.button.file-pick,
+label.button-secondary.file-pick {
+    cursor: pointer;
+}
+
+/* 1.36: Restore is one card of rows; the SQL import is folded in the last one. */
+.restore-section {
+    margin-top: var(--section-gap);
+}
+
+.restore-section > .notice-danger {
+    margin: 0 0 var(--space-3);
+}
+
+.restore-options .list-form > .dash-row {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    font: inherit;
+    text-align: left;
+    white-space: normal;
+    cursor: pointer;
+}
+
+.restore-options .list-form > .dash-row:active {
+    background: var(--color-primary-soft);
+}
+
+/* "Check before you restore" */
+.restore-preview {
+    border-left: 4px solid var(--color-danger);
+    scroll-margin-top: calc(var(--topbar-h, 56px) + var(--space-3));
+}
+
+.restore-preview > * + * {
+    margin-top: var(--space-3);
+}
+
+.restore-preview > .card-heading {
+    margin-bottom: 0;
+}
+
+.restore-preview:focus,
+.restore-preview .card-heading:focus {
+    outline: none;
+}
+
+.restore-source {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+}
+
+.restore-source .icon {
+    width: 1.25em;
+    height: 1.25em;
+    flex: 0 0 auto;
+}
+
+.restore-summary,
+.restore-note {
+    margin-bottom: 0;
+}
+
+.restore-preview .form-actions {
+    margin-top: var(--space-4);
+}
+
+.recovery-main .restore-preview {
+    padding: var(--space-4);
+}
+
+.undo-restore .notice-actions .button-secondary {
+    background: var(--color-surface);
+}
+
+/* One column that never grows past the card; the button labels wrap with large text. */
+.import-card form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    margin: 0;
+}
+
+.import-card .form-actions {
+    margin-top: 0;
+}
+
+.import-card .file-pick,
+.import-card .form-actions > button {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+}
+
+/* The label shows the chosen file's name, which may be one long word. */
+.import-card .file-pick .button-label {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.restore-pick {
+    margin: 0;
+}
+
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    .restore-preview .form-actions,
+    .import-card .form-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-3);
+    }
+
+    .restore-preview .form-actions > form > button,
+    .import-card .form-actions > button {
+        width: 100%;
+    }
+}
+
+/* ------------------------------------------------------------- reports */
+
+.report-icon {
+    color: var(--color-on-primary-soft);
+}
+
+.report-list .list-row-lead {
+    width: 40px;
+    height: 40px;
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+    border-radius: 50%;
+}
+
+.report-list .list-row-lead > .icon {
+    width: 1.375em;
+    height: 1.375em;
+}
+
+/* Four numbers on one row on wide screens, two by two on a phone. */
+.report-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: visible;
+}
+
+.report-stats .stat {
+    min-width: 0;
+}
+
+.report-stats .stat-label {
+    white-space: normal;
+}
+
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    /* Two by two; one per row when large text would push a label out of its tile (B11). */
+    .report-stats {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8em, 40%)), 1fr));
+    }
+}
+
+@media screen and (max-height: 500px) and (min-width: 600px) {
+    .report-stats {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+/*
+ * A compact event picker: label above one select. It keeps the page's
+ * section gap below the header (no margin reset here), and sits close
+ * under a heading that introduces it.
+ */
+.report-filter {
+    display: grid;
+    gap: var(--space-1);
+    max-width: 560px;
+}
+
+.app-content > :is(h2, h3, .section-heading) + .report-filter {
+    margin-top: var(--space-3);
+}
+
+.report-filter label {
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--color-text-muted);
+}
+
+.report-filter select {
+    width: 100%;
+    min-width: 0;
+}
+
+.report-event {
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-left: 4px solid var(--color-brand-pink);
+    border-radius: var(--radius-md);
+}
+
+.report-event p {
+    margin: 0;
+}
+
+.report-event-when {
+    font-weight: 700;
+}
+
+.report-event-meta {
+    color: var(--color-text-muted);
+}
+
+.report-event-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-2) !important;
+}
+
+/* "Choose an event…": keeps the section gap under the header, close to its list. */
+.report-hint {
+    color: var(--color-text-muted);
+}
+
+.report-hint + .list {
+    margin-top: var(--space-3);
+}
+
+.app-content > .report-hint + .list {
+    margin-top: var(--space-3);
+}
+
+.report-open {
+    max-width: 560px;
+}
+
+.report-code {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.report-table td {
+    vertical-align: middle;
+}
+
+.report-search {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.report-search input[type="search"] {
+    width: 100%;
+}
+
+.report-count {
+    margin: 0;
+    font-size: var(--text-sm);
+}
+
+.app-content > .report-search + .table-scroll {
+    margin-top: var(--space-4);
+}
+
+/* Member history: the line under the name is for phones; the table has its own columns. */
+.history-status,
+.history-meta,
+.history-go {
+    display: none;
+}
+
+/*
+ * Phones: each report row is a compact card, two values side by side with
+ * the label above, the title line on top. Empty cells ("—") are left out;
+ * print keeps the real table.
+ *
+ * The row is a wrapping flex line rather than a grid, so the status or fill
+ * pill sits at the right end of the title line while there is room and
+ * moves under the name with large text, instead of squeezing the name until
+ * it breaks inside words. The row's ::after is a full-width hairline that
+ * starts the values on a new line.
+ */
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    table.stack-mobile.report-table > tbody {
+        gap: var(--space-2);
+    }
+
+    table.stack-mobile.report-table > tbody > tr {
+        --report-cols: 2;
+        --report-gap: var(--space-4);
+        --report-min: 7em;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        column-gap: var(--report-gap);
+        padding: var(--space-2) var(--space-4) var(--space-3);
+    }
+
+    table.stack-mobile.report-table > tbody > tr::after {
+        flex: 0 0 100%;
+        order: 2;
+        height: 0;
+        content: '';
+        border-top: 1px solid var(--color-border);
+    }
+
+    /*
+     * Values in equal columns. With large text a column would get too narrow
+     * for words like "Attendance", so a value keeps a minimum width (in em,
+     * so it grows with the text) and the values wrap to fewer per line.
+     */
+    table.stack-mobile.report-table > tbody > tr > td {
+        display: flex;
+        min-width: 0;
+        min-width: min(100%, var(--report-min));
+        flex: 1 0 calc((100% - (var(--report-cols) - 1) * var(--report-gap)) / var(--report-cols));
+        flex-direction: column;
+        align-items: flex-start;
+        order: 3;
+        gap: 2px;
+        padding: var(--space-2) 0 0;
+        border-bottom: 0;
+    }
+
+    table.stack-mobile.report-table > tbody > tr > td::before {
+        font-size: var(--text-sm);
+        line-height: 1.4;
+    }
+
+    table.stack-mobile.report-table > tbody > tr > td.stack-head {
+        min-width: 0;
+        /* At least about 11 characters of name next to the pill, else the pill wraps under it. */
+        min-width: min(100%, 11em);
+        flex: 1 1 0;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        order: 0;
+        gap: 0 var(--space-2);
+        padding: 0 0 var(--space-1);
+        font-size: var(--text-base);
+    }
+
+    table.stack-mobile.report-table > tbody > tr > td.stack-head > a {
+        display: inline-flex;
+        min-height: var(--tap);
+        align-items: center;
+    }
+
+    table.stack-mobile.report-table > tbody > tr > td.stack-head:not(:has(a)) {
+        min-height: var(--tap);
+    }
+
+    table.stack-mobile.report-table > tbody > tr > td.stack-wide {
+        flex-basis: 100%;
+    }
+
+    /* The row's status or fill pill: at the right end of the title line. */
+    table.stack-mobile.report-table > tbody > tr > td.stack-trail {
+        flex: 0 1 auto;
+        align-self: center;
+        align-items: flex-end;
+        order: 1;
+        margin-left: auto;
+        padding: 0 0 var(--space-1);
+    }
+
+    table.stack-mobile.report-table > tbody > tr > td.stack-trail::before {
+        display: none;
+    }
+
+    /* A row with nothing but its title and pill is one line. */
+    table.stack-mobile.report-table > tbody > tr:not(:has(> td:not(.stack-head):not(.stack-trail):not(.stack-empty))) {
+        padding-bottom: var(--space-1);
+    }
+
+    table.stack-mobile.report-table > tbody > tr:not(:has(> td:not(.stack-head):not(.stack-trail):not(.stack-empty)))::after {
+        display: none;
+    }
+
+    table.stack-mobile.report-table > tbody > tr > td.stack-empty {
+        display: none;
+    }
+}
+
+/* ---------------------------------------------------------------- print */
+
+@media print {
+    .report-filter,
+    .report-search,
+    .report-open,
+    .backup-actions,
+    .undo-restore,
+    .file-pick {
+        display: none !important;
+    }
+
+    .report-stats {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .report-event {
+        border-color: #000;
+    }
+}
+
+/* 1.34 Member history on phones: one card, one row per member, the number of services at the right. */
+@media screen and (max-width: 720px), screen and (max-height: 500px) {
+    table.stack-mobile.report-table.history-table > tbody {
+        gap: 0;
+        overflow: hidden;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-lg);
+        background: var(--color-surface);
+    }
+
+    table.stack-mobile.report-table.history-table > tbody > tr {
+        position: relative;
+        min-height: 64px;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-2) var(--space-4);
+        border: 0;
+        border-radius: 0;
+        background: none;
+        /* A line under each row; the one under the last shown row is cut off by the card. */
+        box-shadow: 0 1px 0 var(--color-border);
+    }
+
+    table.stack-mobile.report-table.history-table > tbody > tr:active {
+        background: var(--color-primary-soft);
+    }
+
+    table.stack-mobile.report-table.history-table > tbody > tr::after,
+    table.stack-mobile.report-table.history-table > tbody > tr > td:not(.stack-head, .history-count),
+    table.stack-mobile.report-table.history-table > tbody > tr > td::before,
+    .history-table .report-code {
+        display: none;
+    }
+
+    table.stack-mobile.report-table.history-table > tbody > tr > td.stack-head {
+        display: block;
+        min-width: 0;
+        flex: 1 1 0;
+        padding: 0;
+        line-height: 1.35;
+    }
+
+    table.stack-mobile.report-table.history-table > tbody > tr > td.history-count {
+        min-width: 0;
+        flex: none;
+        flex-direction: row;
+        align-items: center;
+        gap: var(--space-3);
+        padding: 0;
+        font-size: var(--text-lg);
+        font-weight: 700;
+    }
+
+    /* The whole row opens the member. */
+    table.stack-mobile.report-table.history-table > tbody > tr > td.stack-head > a {
+        display: inline;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        color: var(--color-text);
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    .history-table .stack-head > a::after {
+        position: absolute;
+        inset: 0;
+        content: '';
+    }
+
+    .history-table .stack-head > a:focus-visible {
+        outline: none;
+    }
+
+    .history-table .stack-head > a:focus-visible::after {
+        outline: 2px solid var(--color-focus);
+        outline-offset: -3px;
+    }
+
+    .history-status {
+        display: inline;
+        color: var(--color-text-muted);
+        font-size: var(--text-sm);
+        font-weight: 500;
+    }
+
+    .history-meta {
+        display: block;
+        color: var(--color-text-muted);
+        font-size: var(--text-sm);
+        font-weight: 500;
+        line-height: 1.4;
+    }
+
+    .history-go {
+        display: inline-flex;
+        color: var(--color-text-muted);
+    }
+
+    .history-go .icon {
+        width: 20px;
+        height: 20px;
+    }
+}
