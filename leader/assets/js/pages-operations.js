@@ -673,7 +673,7 @@
         const open = Math.max(0, post.required_count - post.filled_count);
         return `<section class="card ops-post" id="post-${post.id}" aria-labelledby="post-${post.id}-title">
             <h2 class="ops-post-title" id="post-${post.id}-title"><span class="ops-post-name">${esc(post.role_name)}</span><span class="ops-post-sep" aria-hidden="true"> · </span>${open
-                ? App.pill(`Needs ${open}`, 'warn') : `<span class="ops-post-full">${post.filled_count} of ${post.required_count}</span>`}</h2>
+                ? App.pill(`Needs ${open}`, 'warn') : `<span class="ops-post-full">${post.filled_count} of ${post.required_count}${post.filled_count > post.required_count ? ` · ${post.filled_count - post.required_count} extra` : ''}</span>`}</h2>
             ${post.pair_group ? `<p class="ops-post-meta">Pair group ${esc(post.pair_group)}</p>` : ''}
             ${people.length || open ? `<ul class="ops-people">
                 ${people.map((x) => personRow(x, words)).join('')}
