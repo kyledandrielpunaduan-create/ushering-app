@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.25-test';
+    const APP_VERSION = 'web-1.26-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -47,6 +47,9 @@
     /* web-1.18: the wide layout. #availability is the home screen that shows only the questions there. */
     const wide = window.matchMedia('(min-width: 1024px)');
     let chatCount = 0;
+    /* web-1.26, phone: the chats as last loaded { uid, key, chats, people }, and who the open chat is with { key, name }. */
+    let chatsKept = null;
+    let chatWith = null;
     let unanswered = 0;
     let sideHtml = '';
 
@@ -1012,6 +1015,7 @@
         const chats = [];
         snap.forEach((d) => chats.push(Object.assign({ id: d.id }, d.data())));
         chats.sort((a, b) => millis(b.last && b.last.at) - millis(a.last && a.last.at));
+        chats.fromCache = !!(snap.metadata && snap.metadata.fromCache);
         return chats;
     }
     const unreadOf = (c, key) => !!(c.last && c.last.from && c.last.from !== key && millis(c.last.at) > millis(c.read && c.read[key]));
@@ -1035,6 +1039,7 @@
 
     async function chatsScreen(info) {
         stopLive();
+        if (onPhone()) return phoneChats(info);
         render(`<p class="loading">${T('Loading messages…', 'Nilo-load ang mga mensahe…')}</p>`);
         const key = myKey(info);
         let chats = [];
@@ -1055,6 +1060,34 @@
             return;
         }
         render(`<a class="back-link" href="#">‹ ${T('Your duties', 'Mga duty mo')}</a>` + chatListHtml(chats, people, key, problem, ''));
+    }
+
+    /** web-1.26: the chats on a phone, as on Android (1.41). */
+    function phoneChats(info) {
+        const key = myKey(info);
+        const html = (v) => HV.chats({
+            chats: v.chats.map((c) => {
+                const other = c.members.find((k) => k !== key);
+                const p = v.people.find((x) => x.key === other);
+                return { other, name: niceName((p && p.name) || (c.names && c.names[other]) || T('Someone', 'Isang tao')), unread: unreadOf(c, key),
+                    text: c.last ? (c.last.from === key ? T('You: ', 'Ikaw: ') : '') + c.last.text : '', time: clockText(millis(c.last && c.last.at)) };
+            }),
+            people: v.people.map((p) => ({ key: p.key, name: niceName(p.name), find: `${p.name} ${niceName(p.name)}`.toLowerCase() })),
+        });
+        return phoneSub('chats', {
+            title: T('Messages', 'Mga mensahe'),
+            wait: T('Getting your messages…', 'Kinukuha ang mga mensahe mo…'),
+            fail: T('The messages could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga mensahe. Tingnan ang internet connection.'),
+            failTitle: T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'),
+            old: T('These are the messages saved on this phone.', 'Ito ang mga mensaheng naka-save sa phone na ito.'),
+        }, chatsKept && chatsKept.uid === info.uid ? html(chatsKept) : '', async () => {
+            const [chats, all] = await Promise.all([loadChats(key), loadDirectory()]);
+            const people = all.filter((p) => p.key !== key);
+            if (chats.fromCache && !chats.length && !people.length) return { html: '', cached: true };
+            chatsKept = { uid: info.uid, key, chats, people };
+            chatCount = chats.filter((c) => unreadOf(c, key)).length;
+            return { html: html(chatsKept), cached: chats.fromCache };
+        });
     }
 
     /** The chats and the "New message" list; `open` is the chat shown beside it (wide layout). */
@@ -1136,13 +1169,25 @@
             : T('No duty in the next 4 weeks', 'Walang duty sa susunod na 4 na linggo');
     }
 
+    /** The date between messages; on a phone, today and yesterday in words. */
+    function dayWord(ms) {
+        const d = new Date(ms);
+        if (onPhone()) {
+            const back = new Date();
+            if (d.toDateString() === back.toDateString()) return T('Today', 'Ngayong araw');
+            back.setDate(back.getDate() - 1);
+            if (d.toDateString() === back.toDateString()) return T('Yesterday', 'Kahapon');
+        }
+        return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
     function bubbles(list, key) {
         if (!list.length) return `<li class="chat-empty">${T('Say hello! Your message goes straight to their phone.', 'Mag-hello! Diretso sa phone nila ang mensahe mo.')}</li>`;
         let lastDay = '';
         return list.map((m) => {
             const ms = millis(m.at) || Date.now();
             const day = new Date(ms).toDateString();
-            const sep = day !== lastDay ? `<li class="chat-day">${esc(new Date(ms).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</li>` : '';
+            const sep = day !== lastDay ? `<li class="chat-day">${esc(dayWord(ms))}</li>` : '';
             lastDay = day;
             return `${sep}<li class="chat-msg${m.from === key ? ' is-mine' : ''}${m.pending ? ' is-pending' : ''}">
                 <p class="chat-text">${esc(m.text)}</p>
@@ -1151,6 +1196,8 @@
     }
 
     function markRead(chatId, key) {
+        const seen = chatsKept && chatsKept.key === key && chatsKept.chats.find((c) => c.id === chatId);
+        if (seen && seen.last) seen.read = Object.assign({}, seen.read, { [key]: seen.last.at });
         ensureFirebase().db.doc('chats/' + chatId).set({ read: { [key]: ts() } }, { merge: true }).catch(() => { /* not a chat yet */ });
     }
 
@@ -1233,33 +1280,47 @@
         if (live.chatId === chatId && document.getElementById('chat-log')) return;
         stopLive();
         const loading = `<p class="loading">${T('Loading…', 'Naglo-load…')}</p>`;
-        render(wide.matches && sideHtml ? chatPanes(loading) : loading);
+        const phone = onPhone();
+        if (phone) {
+            const known = chatsKept && chatsKept.uid === info.uid && chatsKept.people.find((x) => x.key === other);
+            chatWith = { key: other, name: known ? niceName(known.name) : '' };
+            window.scrollTo(0, 0);
+        }
+        render(phone ? HV.skeleton(T('Getting your messages…', 'Kinukuha ang mga mensahe mo…')) : wide.matches && sideHtml ? chatPanes(loading) : loading);
         let people = [];
         let chat = null;
+        let offline = false;
         try {
             await withTimeout(ensureFirebase().ready, NET_MS);
             people = await loadDirectory();
             try {
                 const snap = await getQuiet(ensureFirebase().db.doc('chats/' + chatId));
                 chat = snap.exists ? snap.data() : null;
-            } catch (_) { /* no chat yet: reading a missing chat is refused */ }
+                offline = !!(snap.metadata && snap.metadata.fromCache);
+            } catch (error) { /* no chat yet: reading a missing chat is refused */
+                offline = !!error && error.code === 'unavailable';
+            }
         } catch (error) {
+            if (screen !== 'chat:' + other) return;
+            if (phone) return render(`<div class="uh-home">${HV.failed(plain(error), T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'))}</div>`);
             return render(`<a class="back-link" href="#chats">‹ ${T('Messages', 'Mga mensahe')}</a><p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
         }
         if (screen !== 'chat:' + other) return;
         const p = people.find((x) => x.key === other);
         const name = (p && p.name) || (chat && chat.names && chat.names[other]) || '';
         if (!name) { location.hash = '#chats'; return; }
+        if (phone) chatWith = { key: other, name: niceName(name) };
+        /* On a phone the name and the way back are in the band. */
         const box = `
-            <div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
-                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div>
+            ${phone ? `<h1 class="title">${esc(niceName(name))}</h1>${offline ? HV.updated(true, 'chat', T('These are the saved messages. You can send when you have internet again.', 'Ito ang mga naka-save na mensahe. Makakapag-send ka kapag may internet na.')) : ''}` : `<div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
+                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div>`}
             <div class="chat-screen">
                 <div id="chat-request" data-with="${esc(other)}"></div>
                 <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}" aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
                 <form class="chat-form" id="chat-form" data-with="${esc(other)}" data-name="${esc(name)}">
                     <label class="sr-only" for="chat-text">${T('Message to', 'Mensahe kay')} ${esc(niceName(name))}</label>
                     <textarea id="chat-text" name="text" rows="1" maxlength="${TEXT_MAX}" placeholder="${T('Message', 'Mensahe')}" enterkeyhint="send" autocomplete="off"></textarea>
-                    <button type="submit" class="button chat-send">${T('Send', 'Ipadala')}</button>
+                    ${phone ? `<button type="submit" class="button chat-send" aria-label="${T('Send', 'Ipadala')}">${HV.icon('next')}</button>` : `<button type="submit" class="button chat-send">${T('Send', 'Ipadala')}</button>`}
                 </form>
             </div>`;
         if (wide.matches) {
@@ -1548,8 +1609,11 @@
         const on = !!info && !!at && onPhone();
         document.body.classList.toggle('has-tabs', on);
         /* web-1.25: a page opened from another one has its name and the way back in the band. */
-        const sub = !!info && onPhone() && !!B && { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso') }[screen];
+        const chat = !!info && onPhone() && screen.startsWith('chat:') ? screen.slice(5) : '';
+        const sub = chat ? (chatWith && chatWith.key === chat && chatWith.name) || T('Messages', 'Mga mensahe')
+            : !!info && onPhone() && !!B && { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso') }[screen];
         document.body.classList.toggle('has-sub', !!sub);
+        document.body.classList.toggle('has-chat', !!chat);
         if (!nav || !band) return;
         const name = info ? HV && HV.first(info.name) : '';
         const title = sub || !on ? sub || 'Ushering Ministry' : { home: `Hi${name ? ', ' + name : ''}!`, answer: T('Answer', 'Sagot'), schedule: 'Schedule', messages: T('Messages', 'Mga mensahe') }[at];
@@ -1558,9 +1622,18 @@
         const html = on ? HV.tabs(at, { answer: unanswered, messages: chatCount }) : '';
         if (nav.tabsHtml !== html) { nav.innerHTML = html; nav.tabsHtml = html; }
         nav.hidden = !on;
-        const back = band.querySelector('.uh-back');
-        if (sub && !back) band.insertAdjacentHTML('afterbegin', `<a class="uh-back" href="#" aria-label="${T('Back to Home', 'Bumalik sa Home')}">${HV.icon('back')}</a>`);
-        if (!sub && back) back.remove();
+        let back = band.querySelector('.uh-back');
+        if (sub && !back) {
+            band.insertAdjacentHTML('afterbegin', `<a class="uh-back">${HV.icon('back')}</a>`);
+            back = band.querySelector('.uh-back');
+        }
+        if (sub) {
+            back.setAttribute('href', chat ? '#chats' : '#');
+            back.setAttribute('aria-label', chat ? T('Back to messages', 'Bumalik sa mga mensahe') : T('Back to Home', 'Bumalik sa Home'));
+        } else if (back) back.remove();
+        const role = band.querySelector('.chat-role');
+        if (/^l/.test(chat) && !role) brand.insertAdjacentHTML('afterend', '<span class="chat-role">Leader</span>');
+        if (!/^l/.test(chat) && role) role.remove();
         let me = band.querySelector('.uh-me');
         if (on && !me) {
             band.insertAdjacentHTML('beforeend', '<button type="button" class="uh-me" aria-haspopup="dialog"><span aria-hidden="true"></span></button>');
@@ -1769,9 +1842,24 @@
      * load → { html ('' = nothing yet), cached }; now = the same from what Home loaded, shown until then.
      */
     async function phoneSub(name, words, now, load) {
-        const page = (html) => render(`<h1 class="title sr-only">${words.title}</h1><div class="uh-home" data-uh-page="${name}">${html}</div>`);
+        const page = (html) => {
+            /* web-1.26: "New message" stays open, with the name being typed, when the list is drawn again. */
+            const open = main.querySelector('.chat-new[open]');
+            const was = open && open.querySelector('#chat-search');
+            const typing = !!was && was === document.activeElement;
+            render(`<h1 class="title sr-only">${words.title}</h1><div class="uh-home" data-uh-page="${name}">${html}</div>`);
+            const again = open && main.querySelector('.chat-new');
+            if (!again) return;
+            again.open = true;
+            const box = again.querySelector('#chat-search');
+            if (!was || !box) return;
+            box.value = was.value;
+            if (typing) box.focus({ preventScroll: true });
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        const here = main.querySelector(`[data-uh-page="${name}"]`);
         if (now) page(now); else render(HV.skeleton(words.wait));
-        window.scrollTo(0, 0);
+        if (!here || !now) window.scrollTo(0, 0);
         let body;
         try {
             await withTimeout(ensureFirebase().ready, NET_MS, words.fail);
@@ -2636,10 +2724,12 @@
             document.getElementById(box.getAttribute('data-filter')).querySelectorAll('li').forEach((li) => { li.hidden = !!q && !li.getAttribute('data-name').includes(q); });
         } else if (box.id === 'chat-search') {
             const q = box.value.trim().toLowerCase();
-            main.querySelectorAll('#chat-people > li').forEach((li) => {
+            main.querySelectorAll('#chat-people > li:not(#chat-none)').forEach((li) => {
                 const a = li.querySelector('[data-name]');
                 li.hidden = !!q && !(a && a.getAttribute('data-name').includes(q));
             });
+            const none = main.querySelector('#chat-none');
+            if (none) none.hidden = !!main.querySelector('#chat-people > li:not(#chat-none):not([hidden])');
         }
     });
 

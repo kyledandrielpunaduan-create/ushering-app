@@ -45,8 +45,6 @@ body.has-tabs .main > .bd-page-head, body.has-tabs .main > .back-link { display:
 .uh-menu .button-block { min-height: 52px; }
 .uh-menu .lang-btn { min-height: 48px; }
 
-/* This tab still has its earlier look. */
-body.has-tabs .chat-new { margin: 0 0 12px; }
 
 /* ------------------------------------------------------------- home */
 .uh-page > .notice, .uh-page > .uh-card { margin: 0 0 14px; }
@@ -185,6 +183,37 @@ form.uh-line-body > .text-input { min-height: 52px; margin-top: 0; }
 .uh-row-icon[data-tone="ok"] { color: var(--ok); background: var(--ok-soft); }
 .uh-row-icon[data-tone="no"] { color: var(--danger); background: var(--danger-soft); }
 .uh-row-icon[data-tone="wait"] { color: var(--warn); background: var(--warn-soft); }
+
+/* -------------------------------------------------------- messages */
+.uh-home .chat-new { margin: 0; padding: 0; }
+.uh-home .chat-new > summary { display: flex; min-height: 52px; margin: 0; border-radius: 14px; font-size: 17px; }
+.uh-chat-open, .uh-chat-close { display: inline-flex; align-items: center; gap: 8px; }
+/* The names take the place of the chats until it is closed. */
+.chat-new[open] .uh-chat-open, .chat-new:not([open]) .uh-chat-close, .chat-new[open] ~ .uh-chats, .chat-new[open] ~ .uh-updated { display: none; }
+.uh-home .chat-new[open] > summary { color: var(--text); background: var(--surface); border: 1px solid var(--muted); }
+.uh-home .chat-new h2 { margin: 16px 0 12px; font-size: 20px; }
+.uh-home .chat-new .uh-card { margin: 12px 0 0; }
+.uh-home .chat-new .text-input { min-height: 48px; font-size: 17px; }
+#chat-none, .uh-chat-nobody { padding: 16px; }
+.uh-home .chat-avatar { width: 44px; height: 44px; }
+.uh-home .chat-role { margin-left: 4px; font-size: 14px; }
+.uh-home .chat-last { overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.uh-home .chat-row.is-unread .chat-last { color: var(--text); font-weight: 700; }
+.uh-chat-when { display: flex; align-items: center; gap: 8px; }
+
+/* One chat: the name in the band, the messages between it and the message box. */
+body.has-chat .band-brand { flex: 0 1 auto; }
+.band .chat-role { flex: none; margin: 0; color: var(--on-frame); background: rgba(255, 255, 255, .2); font-size: 14px; }
+body.has-chat .main { display: flex; flex-direction: column; height: calc(100vh - 64px - env(safe-area-inset-top)); height: calc(100dvh - 64px - env(safe-area-inset-top)); min-height: 320px; padding-top: 8px; padding-bottom: calc(env(safe-area-inset-bottom) + 8px); }
+body.has-chat .chat-screen { flex: 1; height: auto; min-height: 0; }
+body.has-chat .uh-offline { flex: none; margin: 0 0 8px; }
+.has-chat .chat-log { min-height: 0; font-size: 17px; line-height: 1.4; }
+.has-chat .chat-msg { max-width: 82%; }
+.has-chat .chat-msg.is-mine { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
+.has-chat .chat-msg.is-mine .chat-meta { color: inherit; opacity: .8; }
+.has-chat .chat-form { border-top: 0; }
+.has-chat .chat-form textarea { min-height: 48px; padding: 10px 16px; border: 1px solid var(--muted); border-radius: 24px; font-size: 17px; }
+.has-chat .chat-send { display: grid; flex: none; width: 48px; min-width: 48px; height: 48px; min-height: 48px; margin: 0; padding: 0; place-items: center; border-radius: 50%; }
 
 /* ---------------------------------------------------------- line-up */
 .uh-lineup, .uh-post ul { margin: 0; padding: 0; list-style: none; }
