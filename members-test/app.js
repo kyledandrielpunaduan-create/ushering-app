@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.22-test';
+    const APP_VERSION = 'web-1.23-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -428,6 +428,13 @@
             awaySnap.forEach((d) => { const v = d.data(); if (v.to >= today) aways.push(Object.assign({ id: d.id }, v)); });
             aways.sort((a, b) => a.from.localeCompare(b.from));
 
+            /* web-1.23: a phone has its own page for this (answerPage). */
+            if (onPhone()) {
+                phoneAvail = { events, answers, aways, fromCache: !!(evSnap.metadata && evSnap.metadata.fromCache) };
+                unanswered = events.filter((e) => wordOn(e, answers, duties, replies).s === 'none').length;
+                return '';
+            }
+
             /* web-1.21: with a post there, the answer is given once, on the duty card (reply.js). */
             const onDuty = (e) => (replier ? replier.answeredOnDuty((duties || []).find((d) => Number(d.eventId) === e.id && d.status === 'Assigned'), replies) : '');
             const told = (e) => { const d = replies && (duties || []).find((x) => Number(x.eventId) === e.id && x.status === 'Assigned'); return !!d && replies.replies.has(String(d.id)); };
@@ -509,8 +516,128 @@
                 </div>`;
         } catch (error) {
             console.warn(error);
+            phoneAvail = { error };
             return `<h2 class="section">${T('Can you serve?', 'Makakapag-serve ka ba?')}</h2><p class="notice notice-warn" role="status">${esc(plain(error))}</p>`;
         }
+    }
+
+    /* ------------------------------------------- web-1.23: the Sagot page on a phone */
+
+    let phoneAvail = null;
+    /* What was asked on the page: it stays in its place after the tap, until the next visit. */
+    let asked = new Set();
+    /* The services on the page, for the sheet with the reasons. */
+    let shownServices = new Map();
+
+    /**
+     * What the member said for one service: { s: 'none' | 'yes' | 'no', duty, onDuty, a }.
+     * With a post there, before the service day, the answer is the one to the post (onDuty, reply.js).
+     */
+    function wordOn(e, answers, duties, replies) {
+        const a = answers.get(e.id);
+        const duty = (duties || []).find((d) => Number(d.eventId) === e.id && d.status === 'Assigned');
+        if (duty && replies && duty.date > todayIso()) {
+            return { a, duty, onDuty: true, s: window.ReplyCore.dutyState(replies.replies.get(String(duty.id)), a).s };
+        }
+        return { a, duty, onDuty: false, s: a ? (a.status === 'Unavailable' ? 'no' : 'yes') : 'none' };
+    }
+
+    /** x = { duties, events (Map), people, replies, leaderKey }, the same as on Home. */
+    function answerPage(x) {
+        const v = phoneAvail || { events: [], answers: new Map(), aways: [] };
+        if (v.error) return HV.failed(plain(v.error));
+        if (v.fromCache && !v.events.length && !x.duties.length) return HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.'));
+        const list = v.events.map((e) => {
+            const w = wordOn(e, v.answers, x.duties, x.replies);
+            return { e, w, html: answerControls(e, w, v.answers, x) };
+        });
+        const top = list.filter((i) => i.w.s === 'none' || asked.has(i.e.id));
+        const rest = list.filter((i) => !top.includes(i));
+        const open = list.filter((i) => i.w.s === 'none').length;
+        asked = new Set(top.map((i) => i.e.id));
+        shownServices = new Map(list.map((i) => [i.e.id, i]));
+        return `${top.length ? `<section>${HV.head(open ? T('Needs your answer', 'Kailangan ng sagot mo') : T('All answered', 'Nasagot mo na lahat'), open || '')}
+                <ul class="uh-card uh-asks">${top.map(({ e, w, html }) => `<li class="uh-ask" id="av-${e.id}">
+                    <div class="uh-ask-head"><h3>${esc(HV.day(e.date))}</h3>${wordPill(w)}</div>
+                    <p class="uh-ask-meta">${aboutService(e, w)}</p>${html}</li>`).join('')}</ul></section>` : HV.nothingOpen(v.events.length)}
+            ${awayPart(v.aways)}
+            ${HV.section(T('Your answers', 'Mga nasagot mo na'), rest.map(({ e, w, html }) => HV.line('calendar', esc(HV.day(e.date)),
+                `${aboutService(e, w)}<span class="uh-said">${wordPill(w)}</span>`, html, false, 'av-' + e.id)))}
+            ${v.fromCache ? '' : HV.updated(false)}`;
+    }
+
+    /** The answer in words: the same pills as on Home. */
+    function wordPill(w) {
+        if (w.s === 'none') return HV.pill('wait', T('Not answered', 'Wala pang sagot'));
+        if (w.onDuty) return w.s === 'yes' ? HV.pill('ok', T('You accepted', 'Tinanggap mo')) : HV.pill('no', T('You can’t serve', 'Hindi mo kaya'));
+        return w.s === 'yes' ? HV.pill('ok', T('Available', 'Puwede ka')) : HV.pill('no', T('Can’t serve', 'Hindi puwede'));
+    }
+    const aboutService = (e, w) => [w.duty ? `<strong>${T('Your post:', 'May duty ka:')} ${esc(w.duty.role)}</strong>` : esc(e.type || 'Service')]
+        .concat([timeText(e.start), e.venue].filter(Boolean).map(esc)).join(' · ');
+    /* web-1.13 (Kyle's rule): answer before 12:00 AM of the service day; from then until it starts, find your own replacement. */
+    const isLate = (e) => nowLocal() >= e.date + ' 00:00:00';
+
+    /** The buttons of one service. An answer to a post is the box of reply.js; the rest is "Can you serve?". */
+    function answerControls(e, w, answers, x) {
+        if (w.onDuty) {
+            const act = dutyActions(w.duty, x.events.get(w.duty.eventId), false, answers, x.leaderKey, null, x.people, x.replies);
+            return act.proxy + act.conflict;
+        }
+        const { a, s } = w;
+        const reason = a && a.status === 'Unavailable' && a.reason ? `<p class="avail-reason">${T('Reason:', 'Dahilan:')} ${esc(reasonLabel(a.reason))}</p>` : '';
+        if (a && a.by === 'leader') return `${reason}<p class="uh-lock">${HV.icon('lock')}<span>${T('Set by your leader. Talk to your leader if this needs to change.', 'Ang leader mo ang nag-set nito. Kausapin ang leader mo kung kailangang baguhin.')}</span></p>`;
+        const last = esc(shortDate(addDays(e.date, -1)));
+        const deadline = s !== 'no' && !isLate(e) && e.date <= addDays(todayIso(), 6)
+            ? `<p class="uh-lock">${HV.icon('clock')}<span>${T(`Can’t serve? Tell your leaders by ${last}, 11:59 PM. On the service day itself, you find your own replacement.`, `Hindi makakapag-serve? Sabihan ang mga leader hanggang ${last}, 11:59 PM. Sa mismong araw ng service, ikaw na ang maghahanap ng kapalit.`)}</span></p>` : '';
+        const yes = `<button type="button" class="${s === 'none' ? 'button' : 'button-secondary'}" data-act="can-serve" data-event="${e.id}">${s === 'no' ? T('I can after all', 'Puwede na pala ako') : `${HV.icon('check')}${T('I can serve', 'Puwede ako')}`}</button>`;
+        const no = `<button type="button" class="button-secondary" data-act="av-why" data-event="${e.id}" aria-haspopup="dialog">${s === 'no' ? T('Change the reason', 'Palitan ang dahilan') : (s === 'yes' ? T('I can’t after all…', 'Hindi na pala ako puwede…') : `${HV.icon('x')}${T('I can’t', 'Hindi puwede')}`)}</button>`;
+        return `${reason}${deadline}${s === 'no' ? serviceDayPart(e, w) : ''}${noteHtml('av-' + e.id)}<div class="uh-pair">${s === 'yes' ? '' : yes}${no}</div>`;
+    }
+
+    /* web-1.14: the request itself is on the duty on Home; here only the way to it. */
+    const serviceDayPart = (e, w) => (w.duty && isLate(e) && inWindow(e.date, e.start) ? `<div class="notice notice-warn proxy" role="note"><p>${T('It’s already the service day and you have a post. If you back out now, find your own replacement.', 'Araw na ng service at may post ka. Kung magba-back out ka ngayon, ikaw na ang maghahanap ng kapalit.')}</p>
+            <a class="button-secondary button-block" href="#proxy=${esc(w.duty.id)}">${T('Go to Find a replacement', 'Pumunta sa Hanap ng kapalit')}</a></div>` : '');
+
+    /** "I can't": one tap on the reason sends it. The details are optional and go along when filled in. */
+    function openReasons(eventId) {
+        const item = shownServices.get(eventId);
+        if (!item) return;
+        const { e, w } = item;
+        const cur = w.a && w.a.status === 'Unavailable' ? String(w.a.reason || '') : '';
+        const known = REASONS.find((r) => r !== 'Other' && (cur === r || cur.startsWith(r + ': ')));
+        const details = known ? cur.slice(known.length + 2) : (cur === 'Other' ? '' : cur);
+        const picked = known || (cur ? 'Other' : '');
+        openSheet('uh-why', T('Why can’t you serve?', 'Bakit hindi ka puwede?'), `<p class="help">${esc(HV.day(e.date))} · ${T('Only leaders see the reason.', 'Mga leader lang ang makakakita ng dahilan.')}</p>
+            ${serviceDayPart(e, w)}
+            <div><label for="why-note">${T('Details (optional)', 'Detalye (kung gusto mo)')}</label>
+                <input id="why-note" class="text-input" type="text" maxlength="${NOTE_MAX}" value="${esc(details)}" autocomplete="off" placeholder="${T('e.g. night shift', 'hal. night shift')}"></div>
+            <p class="uh-why-lead">${T('Tap the reason to send it:', 'Pindutin ang dahilan para maipadala:')}</p>
+            ${REASONS.map((r) => `<button type="button" class="button-secondary button-block" data-why="${esc(r)}"${picked === r ? ' aria-current="true"' : ''}>${esc(reasonLabel(r))}</button>`).join('')}`, (el) => {
+            const pick = el.getAttribute('data-why');
+            const button = main.querySelector(`[data-act="av-why"][data-event="${eventId}"]`);
+            if (!pick || !button) return;
+            const more = document.getElementById('why-note').value.trim().slice(0, NOTE_MAX);
+            const reason = pick === 'Other' ? more || 'Other' : (more ? pick + ': ' + more : pick);
+            availAction(button, T('Sending…', 'Ipinapadala…'), (i) => saveAnswer(i, eventId, 'Unavailable', reason), 'av-' + eventId);
+        });
+    }
+
+    function awayPart(aways) {
+        const today = todayIso();
+        const row = (w) => `<li><div><strong>${esc(shortDate(w.from))}${w.to !== w.from ? ' – ' + esc(shortDate(w.to)) : ''}</strong><span>${esc(reasonLabel(w.reason || ''))}</span></div>
+            <button type="button" class="button-ghost" data-act="away-remove" data-id="${esc(w.id)}">${T('Remove', 'Alisin')}</button></li>`;
+        return `<section id="away-box">${HV.head(T('Days you’re away', 'Mga araw na wala ka'))}
+            ${noteHtml('away-box')}
+            <div class="uh-card">${aways.length ? `<ul class="uh-aways">${aways.map(row).join('')}</ul>` : ''}
+                <details class="uh-line uh-away-add"${note && note.anchor === 'away-box' && note.open ? ' open' : ''}><summary class="uh-row"><span class="uh-row-icon">${HV.icon('calendar')}</span>
+                    <span class="uh-row-text"><strong>${T('Add days I’m away', 'Ilagay ang mga araw na wala ako')}</strong>
+                        <span>${T('Add them once: every service in them is marked “can’t serve”.', 'Isang lagay lang: lahat ng service sa mga araw na iyon ay mamarkahang “hindi puwede”.')}</span></span>${HV.icon('chevron')}</summary>
+                    <form class="form uh-line-body" data-form="away" novalidate>
+                        <label for="away-from">${T('From', 'Mula')}</label><input id="away-from" class="text-input" type="date" name="from" min="${today}" value="${today}" required>
+                        <label for="away-to">${T('To', 'Hanggang')}</label><input id="away-to" class="text-input" type="date" name="to" min="${today}" value="${today}" required>
+                        ${reasonPicker('away', '')}
+                        <button type="submit" class="button button-block">${T('Send to my leaders', 'Ipadala sa mga leader')}</button>
+                    </form></details></div></section>`;
     }
 
     async function saveAnswer(info, eventId, status, reason) {
@@ -1439,33 +1566,36 @@
         me.setAttribute('aria-label', 'Menu');
     }
 
+    /** A sheet from below. pick(el, event) hears a tapped [data-act], [data-why] or link, after the sheet closed. */
+    function openSheet(id, title, html, pick) {
+        const old = document.getElementById(id);
+        if (old) old.remove();
+        const sheet = document.createElement('dialog');
+        sheet.id = id;
+        sheet.className = 'uh-menu';
+        sheet.setAttribute('aria-labelledby', id + '-name');
+        sheet.innerHTML = `<div class="uh-menu-body"><div class="uh-menu-head"><h2 id="${id}-name">${title}</h2>
+            <button type="button" class="button-ghost" data-close>${T('Close', 'Isara')}</button></div>${html}</div>`;
+        document.body.appendChild(sheet);
+        sheet.addEventListener('click', (e) => {
+            const el = e.target.closest('[data-act], [data-why], a, [data-close]');
+            if (e.target !== sheet && !el) return;
+            sheet.close();
+            if (el) pick(el, e);
+        });
+        sheet.showModal();
+    }
+
     /** The menu behind the initials: language, AI helper, notifications, refresh, leave. */
     function openMenu() {
         const info = load();
         if (!info) return;
-        let sheet = document.getElementById('uh-menu');
-        if (!sheet) {
-            sheet = document.createElement('dialog');
-            sheet.id = 'uh-menu';
-            sheet.className = 'uh-menu';
-            sheet.setAttribute('aria-labelledby', 'uh-menu-name');
-            document.body.appendChild(sheet);
-            sheet.addEventListener('click', (e) => {
-                const el = e.target.closest('[data-act], a, [data-close]');
-                if (e.target !== sheet && !el) return;
-                sheet.close();
-                if (el && el.hasAttribute('data-act')) onAct(e);
-            });
-        }
-        sheet.innerHTML = `<div class="uh-menu-body">
-            <div class="uh-menu-head"><h2 id="uh-menu-name">${esc(niceName(info.name)) || 'Menu'}</h2><button type="button" class="button-ghost" data-close>${T('Close', 'Isara')}</button></div>
-            ${langSwitch()}
+        openSheet('uh-menu', esc(niceName(info.name)) || 'Menu', `${langSwitch()}
             ${askEntry()}
             ${notifyBox() || `<p class="help">${T('Notifications are on.', 'Naka-on ang notifications.')}</p>`}
             <button type="button" class="button-secondary button-block" data-act="refresh">${T('Refresh', 'I-refresh')}</button>
             <button type="button" class="button-ghost button-block" data-act="leave">${T('Leave the schedule', 'Umalis sa schedule')}</button>
-            <p class="help version">${versionLine()}</p></div>`;
-        sheet.showModal();
+            <p class="help version">${versionLine()}</p>`, (el, e) => { if (el.hasAttribute('data-act')) onAct(e); });
     }
     const versionLine = () => `Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}`;
 
@@ -1557,7 +1687,7 @@
         drawCal();
     }
     /** Something is opened or half filled in: the page must not be loaded again over it. */
-    const isMidway = () => !!main.querySelector('details[open]:not(.bd-group):not([data-auto]):not(.uh-line):not(.uh-who)')
+    const isMidway = () => !!main.querySelector('details[open]:not(.bd-group):not([data-auto]):not(.uh-line):not(.uh-who), .uh-away-add[open]')
         || isTyping() || Array.from(main.querySelectorAll('[data-auto] input')).some((el) => (el.type === 'radio' ? el.checked !== el.defaultChecked : el.value !== el.defaultValue));
 
     /** Home screen parts: the newest announcement and the live board; also counts the bell. */
@@ -1896,7 +2026,7 @@
         share: shareText,
         link: (id) => location.origin + location.pathname.replace('members-test/', '') + '#proxy=' + id,
         go: (id) => {
-            if ((wide.matches || onPhone()) && viewNow() === 'availability') { location.hash = '#proxy=' + id; return; }
+            if (wide.matches && viewNow() === 'availability') { location.hash = '#proxy=' + id; return; }
             const box = document.getElementById('reply-' + id);
             if (box) box.scrollIntoView({ block: 'center' });
         },
@@ -1926,6 +2056,12 @@
     async function drawHome(info, seq) {
         stopLive();
         placeRail();
+        if (onPhone() && main.querySelector('.uh-page') && main.querySelector('.uh-page').dataset.view !== viewNow()) {
+            /* The other tab, from the same load: shown at once, then loaded again. */
+            asked = new Set();
+            if (phoneDrawn && phoneDrawn.uid === info.uid) renderPhone(info, phoneDrawn, true);
+            else render(HV.skeleton());
+        }
         if (!main.querySelector('.home')) render(onPhone() ? HV.skeleton() : '<p class="loading">Loading your duties…</p>');
         let messagesHtml = '';
         let availHtml = '';
@@ -1960,7 +2096,8 @@
             const upcoming = duties.filter((d) => d.date >= today).sort((a, b) => key(a).localeCompare(key(b)));
             const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
             if (onPhone()) {
-                phone = phoneHome(info, { duties, upcoming, past, events, answers, leaderKey: lead ? lead.key : '', requests, people, replies, top, fromCache });
+                const x = { duties, upcoming, past, events, answers, leaderKey: lead ? lead.key : '', requests, people, replies, top, fromCache };
+                phone = Object.assign(phoneHome(info, x), { answers: answerPage(x) });
             }
             body = `
                 ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
@@ -1987,7 +2124,7 @@
                 return joinScreen();
             }
             body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
-            if (onPhone()) phone = { top: HV.failed(plain(error)), home: '' };
+            if (onPhone()) phone = { top: HV.failed(plain(error)), home: '', answers: '' };
         }
         if (seq !== homeSeq) return homeJob;
         if (screen !== 'home') return;
@@ -1995,14 +2132,8 @@
         const name = String(info.name || '').split(',').reverse().join(' ').trim();
         /* phone was drawn for the width at that moment: a window that became wide meanwhile gets the wide page. */
         if (phone && onPhone()) {
-            render(`
-            <div class="home uh-page">
-            <h1 class="title sr-only">${viewNow() === 'availability' ? T('Answer', 'Sagot') : `Hi${name ? ', ' + esc(name) : ''}!`}</h1>
-            ${flashHtml()}
-            ${phone.top}
-            <div class="uh-home">${phone.home}${installBox()}</div>
-            <div class="home-avail">${availHtml}</div>
-            </div>`);
+            phoneDrawn = Object.assign({ uid: info.uid }, phone);
+            renderPhone(info, phoneDrawn);
         } else render(`
             <div class="home">
             <div class="home-head">
@@ -2026,6 +2157,31 @@
         if (wanted) (HV ? HV.reveal(wanted) : wanted).scrollIntoView({ block: 'center' });
         /* Opened once: the next refresh shows the page from the top. */
         if (wantedProxy) { wantedProxy = ''; if (/^#proxy=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
+    }
+
+    /* web-1.23: Home and Sagot as they were last loaded, so the tab changes at once. */
+    let phoneDrawn = null;
+    /** Draws the tab that is open. Only one of them is in the page: both have the buttons of the same duty. */
+    function renderPhone(info, drawn, again) {
+        const view = viewNow();
+        const old = main.querySelector('.uh-page');
+        const same = old && old.dataset.view === view;
+        const folds = () => Array.from(main.querySelectorAll('.uh-line, .uh-who, .past'));
+        const title = (d) => (d.id || d.className + d.querySelector('summary').textContent);
+        const open = same ? folds().filter((d) => d.open && !d.matches('.uh-away-add')).map(title) : [];
+        const name = niceName(info.name);
+        /* "Offline, this is the last schedule" is wrong when none was saved: the page says so itself. */
+        const nothingSaved = view === 'availability' && drawn.answers.startsWith('<section class="uh-card uh-state" role="alert"');
+        render(`
+            <div class="home uh-page" data-view="${view}">
+            <h1 class="title sr-only">${view === 'availability' ? T('Answer', 'Sagot') : `Hi${name ? ', ' + esc(name) : ''}!`}</h1>
+            ${flashHtml()}
+            ${nothingSaved ? '' : drawn.top}
+            <div class="uh-home">${view === 'availability' ? drawn.answers : drawn.home + installBox()}</div>
+            </div>`);
+        /* The result of an earlier tap is not said again. */
+        if (again) main.querySelectorAll('.card-note').forEach((el) => el.remove());
+        folds().forEach((d) => { if (open.includes(title(d))) d.open = true; });
     }
 
     /**
@@ -2264,7 +2420,7 @@
             return shareText(el.getAttribute('data-text') || '', el);
         }
         if (act === 'proxy-go') {
-            if ((wide.matches || onPhone()) && viewNow() === 'availability') { location.hash = '#proxy=' + el.getAttribute('data-id'); return; }
+            if (wide.matches && viewNow() === 'availability') { location.hash = '#proxy=' + el.getAttribute('data-id'); return; }
             const box = document.getElementById('proxy-' + el.getAttribute('data-id'));
             if (box) box.scrollIntoView({ block: 'center' });
             return;
@@ -2319,6 +2475,7 @@
             if (ask && !window.confirm(ask)) return;
             return proxyThenChat(el, job, info, id, who);
         }
+        if (act === 'av-why') return openReasons(Number(el.getAttribute('data-event')));
         if (act === 'can-serve') return availAction(el, T('Sending…', 'Ipinapadala…'), (i) => saveAnswer(i, Number(el.getAttribute('data-event')), 'Available', null), 'av-' + el.getAttribute('data-event'));
         if (act === 'away-remove') {
             if (!window.confirm(T('Remove these days? Your leaders will see you as not answered again for those days.', 'Alisin ang mga araw na ito? Makikita ka ulit ng mga leader na walang sagot sa mga araw na iyon.'))) return;

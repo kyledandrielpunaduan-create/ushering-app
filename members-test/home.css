@@ -38,12 +38,10 @@ body.has-tabs .main > .bd-page-head, body.has-tabs .main > .back-link { display:
 .uh-menu .button-block { min-height: 52px; }
 .uh-menu .lang-btn { min-height: 48px; }
 
-/* The two tabs that still have their earlier look. */
-body.has-tabs .avail-main > .section { margin-top: 4px; }
+/* This tab still has its earlier look. */
 body.has-tabs .chat-new { margin: 0 0 12px; }
 
 /* ------------------------------------------------------------- home */
-.view-answers .uh-home, body:not(.view-answers) .home-avail { display: none; }
 .uh-page > .notice, .uh-page > .uh-card { margin: 0 0 14px; }
 .uh-home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .uh-home > *, .uh-home > * > p { margin: 0; }
@@ -83,21 +81,21 @@ body.has-tabs .chat-new { margin: 0 0 12px; }
 .uh-hero > .uh-sub { margin-top: -6px; color: var(--on-frame-muted); font-size: 16px; }
 .uh-job { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 14px; margin: 0; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .18); }
 .uh-job dt { color: var(--on-frame-muted); font-size: 15px; font-weight: 500; }
-.uh-job dd { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; }
+.uh-job dd { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; align-items: center; }
 .uh-mate { display: block; }
 .uh-job small { color: var(--on-frame-muted); font-size: 15px; font-weight: 500; }
 .uh-hero > .uh-note { color: var(--on-frame-muted); font-size: 15px; }
 
 /* The answer: reply.js draws the box; here its two buttons stand side by side. */
-.uh-hero .rp-box[data-state="none"], .uh-hero .rp-box[data-state="yes"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); align-items: start; gap: 8px; margin: 0; padding: 0; color: inherit; background: none; border: 0; }
-.uh-hero .rp-box > * { margin: 0; }
+:is(.uh-hero, .uh-ask) .rp-box[data-state="none"], :is(.uh-hero, .uh-ask) .rp-box[data-state="yes"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); align-items: start; gap: 8px; margin: 0; padding: 0; color: inherit; background: none; border: 0; }
+:is(.uh-hero, .uh-ask) .rp-box > * { margin: 0; }
 /* The question and "You accepted" are in the status above it. */
-.uh-hero .rp-box[data-state="none"] > p:first-child, .uh-hero .rp-box[data-state="yes"] > p:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.uh-hero .rp-box[data-state="none"] > p:nth-child(2) { order: 1; grid-column: 1 / -1; color: var(--on-frame-muted); font-size: 15px; line-height: 1.4; }
-.uh-hero .rp-box > .card-note { order: 2; grid-column: 1 / -1; }
+:is(.uh-hero, .uh-ask) .rp-box[data-state="none"] > p:first-child, :is(.uh-hero, .uh-ask) .rp-box[data-state="yes"] > p:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:is(.uh-hero, .uh-ask) .rp-box[data-state="none"] > p:nth-child(2) { order: 1; grid-column: 1 / -1; color: var(--on-frame-muted); font-size: 15px; line-height: 1.4; }
+:is(.uh-hero, .uh-ask) .rp-box > .card-note { order: 2; grid-column: 1 / -1; }
 /* The form is open: both buttons take the whole width. */
-.uh-hero .rp-box:has(> details[open]) > .button, .uh-hero .rp-box[data-state="yes"] > details, .uh-hero .rp-box > details[open] { grid-column: 1 / -1; }
-.uh-hero .rp-box[data-state="none"] > .button, .uh-hero .rp-box[data-state="none"] > details > summary, .uh-hero .rp-box[data-state="yes"] > details > summary { min-height: 52px; margin: 0; padding: 0 8px; border-radius: 14px; font-size: 17px; font-weight: 700; }
+:is(.uh-hero, .uh-ask) .rp-box:has(> details[open]) > .button, :is(.uh-hero, .uh-ask) .rp-box[data-state="yes"] > details, :is(.uh-hero, .uh-ask) .rp-box > details[open] { grid-column: 1 / -1; }
+:is(.uh-hero, .uh-ask) .rp-box[data-state="none"] > .button, :is(.uh-hero, .uh-ask) .rp-box[data-state="none"] > details > summary, :is(.uh-hero, .uh-ask) .rp-box[data-state="yes"] > details > summary { min-height: 52px; margin: 0; padding: 0 8px; border-radius: 14px; font-size: 17px; font-weight: 700; }
 .uh-hero .rp-box[data-state="none"] > .button { color: #262224; background: var(--pink); }
 .uh-hero .rp-box[data-state="none"] > details > summary, .uh-hero .rp-box[data-state="yes"] > details > summary { color: var(--on-frame); background: transparent; border: 1px solid rgba(255, 255, 255, .55); }
 .uh-hero .rp-form, .uh-hero .rp-box[data-state="no"], .uh-hero .proxy:not(.rp-box), .uh-hero .conflict { margin: 4px 0 0; padding: 16px; color: var(--text); background: var(--surface); border: 0; border-radius: 14px; }
@@ -106,7 +104,7 @@ body.has-tabs .chat-new { margin: 0 0 12px; }
 .uh-hero .button-block { min-height: 52px; }
 .uh-hero summary:focus-visible, .uh-hero .button:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
 
-.uh-home .radio-row { padding: 8px 12px; line-height: 1.35; }
+.uh-home .radio-row { padding: 8px 12px; line-height: 1.35; align-items: center; }
 .uh-home .radio-row input { flex: none; }
 
 /* A line that opens to its card. */
@@ -120,6 +118,39 @@ body.has-tabs .chat-new { margin: 0 0 12px; }
 .uh-line-body .duty { padding: 0; background: none; border: 0; }
 .uh-line-body .duty.has-conflict { color: var(--text); }
 .uh-line-body .duty-title { margin: 0 0 4px; }
+
+/* ------------------------------------------------------------ sagot */
+.uh-asks, .uh-aways { margin: 0; padding: 0; list-style: none; }
+.uh-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px; }
+.uh-ask + .uh-ask, .uh-aways > li + li, .uh-aways + .uh-line { border-top: 1px solid var(--border); }
+.uh-ask p { margin: 0; }
+.uh-ask-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
+.uh-ask-head h3 { font-size: 19px; line-height: 1.25; }
+.uh-ask > .uh-ask-meta { margin-top: -4px; color: var(--muted); font-size: 16px; }
+.uh-ask-meta strong, .uh-row-text > span strong { color: var(--text); }
+.uh-ask .rp-box[data-state="none"] > p:nth-child(2) { color: var(--muted); }
+.uh-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: 8px; }
+.uh-pair .button, .uh-pair .button-secondary { gap: 6px; min-height: 52px; margin: 0; padding: 0 8px; border-radius: 14px; font-size: 17px; line-height: 1.25; }
+.uh-pair .uh-icon { width: 20px; height: 20px; }
+.uh-lock { display: flex; gap: 8px; color: var(--muted); font-size: 15px; line-height: 1.4; }
+.uh-lock .uh-icon { width: 20px; height: 20px; }
+.uh-said { display: block; margin-top: 6px; }
+.uh-said .uh-pill { padding: 2px 10px 2px 6px; font-size: 14px; }
+.uh-line-body > * + * { margin-top: 12px; }
+.uh-line-body > p { margin-bottom: 0; }
+.uh-aways > li { display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 8px 8px 8px 16px; }
+.uh-aways > li > div { display: grid; flex: 1; min-width: 0; }
+.uh-aways span { color: var(--muted); font-size: 15px; }
+#away-box > .card-note { margin: 0 0 12px; }
+form.uh-line-body label { margin-bottom: 6px; }
+form.uh-line-body .radio-row { display: flex; }
+.uh-ask > .proxy { margin: 0; }
+form.uh-line-body > .text-input { min-height: 52px; margin-top: 0; }
+#uh-why label { display: block; margin-bottom: 6px; font-weight: 600; }
+#uh-why .text-input { min-height: 52px; margin: 0; }
+#uh-why .uh-why-lead { margin-top: 4px; font-weight: 600; }
+#uh-why .button-block { justify-content: flex-start; padding: 0 16px; border-radius: 14px; }
+#uh-why .button-block[aria-current] { border-color: var(--text); }
 
 /* The line-up. */
 .uh-lineup, .uh-post ul { margin: 0; padding: 0; list-style: none; }

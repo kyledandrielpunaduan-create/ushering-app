@@ -23,6 +23,7 @@
         chevron: '<path d="m9 18 6-6-6-6"/>',
         alert: '<path d="M10.3 4.2 2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/>',
         megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z"/><path d="M15 8.5a4 4 0 0 1 0 7"/><path d="M18 6a7.5 7.5 0 0 1 0 12"/>',
+        lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
         members: '<path d="M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm-11 9c0-3 3-5 7-5s7 2 7 5"/>',
     };
     const icon = (name) => `<svg class="uh-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
@@ -58,8 +59,8 @@
         const section = (title, list) => (list.length ? `<section>${head(title, list.length)}<div class="uh-card">${list.join('')}</div></section>` : '');
 
         /** A line that opens to the card with its buttons; open already when it has a result to show or was linked to. */
-        function line(mark, title, meta, html, open) {
-            return `<details class="uh-line"${open || html.includes('card-note') ? ' open' : ''}><summary class="uh-row"><span class="uh-row-icon">${icon(mark)}</span>
+        function line(mark, title, meta, html, open, id) {
+            return `<details class="uh-line"${id ? ` id="${id}"` : ''}${open || html.includes('card-note') ? ' open' : ''}><summary class="uh-row"><span class="uh-row-icon">${icon(mark)}</span>
                 <span class="uh-row-text"><strong>${title}</strong><span>${meta}</span></span>${icon('chevron')}</summary><div class="uh-line-body">${html}</div></details>`;
         }
 
@@ -128,6 +129,11 @@
             <h2>${T('You have no upcoming duties', 'Wala ka pang duty')}</h2>
             <p>${T('You’ll be told here when your leader assigns you.', 'Lalabas dito kapag na-assign ka ng leader mo.')}</p>
             <a class="button button-block" href="#availability">${T('Say when you can serve', 'Sabihin kung kailan ka puwede')}</a></section>`;
+
+        /** Sagot with nothing to answer. some = there are services, all answered. */
+        const nothingOpen = (some) => `<section class="uh-card uh-state"><span class="uh-row-icon">${icon(some ? 'check' : 'calendar')}</span>
+            <h2>${some ? T('All answered. Thank you!', 'Nasagot mo na lahat. Salamat!') : T('No upcoming services yet', 'Wala pang darating na service')}</h2>
+            <p>${some ? T('You can still change an answer below.', 'Puwede mo pang palitan ang sagot sa ibaba.') : T('New services show here so you can answer.', 'Lalabas dito ang mga bagong service para masagot mo.')}</p></section>`;
 
         const failed = (text) => `<section class="uh-card uh-state" role="alert"><span class="uh-row-icon">${icon('alert')}</span>
             <h2>${T('The schedule could not be loaded', 'Hindi ma-load ang schedule')}</h2><p>${esc(text)}</p>
@@ -228,7 +234,7 @@
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(70, 20)}${bar(90, 16)}</div></div>`;
         }
 
-        return { tabs, day, first, line, section, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, redraw, skeleton };
+        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, redraw, skeleton };
     }
 
     window.HomeView = { create };
