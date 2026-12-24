@@ -794,6 +794,7 @@
         if (onAlerts()) return { rows: [], items: () => '', move: moveAlerts, stop: () => false };
         if (onNotices()) return { rows: notices.rows, items: noticeItems, move: moveNotices, stop: () => false };
         if (onTalks()) return { rows: talkRows(), items: talkItems, move: moveTalks, stop: stopTalks };
+        if (onJoined()) return { rows: joined.rows, items: joinedItems, move: moveJoined, stop: () => false };
         if (onSlots()) return { rows: slots.rows, items: slotsItems, move: moveSlots, stop: stopSlots };
         return { rows: swaps.rows, items: swapItems, move: moveSwaps, stop: backToSwaps };
     }
@@ -3675,6 +3676,162 @@
         input.dispatchEvent(new Event('change', { bubbles: true }));
     }));
 
+    /* ---------------------------------------------------- Online & notifications */
+
+    /*
+     * The app's list of ushers as a table, with the app's own form (Invite, New code) in each row, beside the app's own
+     * settings. A test notification needs the push key, which only the phone has, so it is not in the menu here.
+     */
+    const joined = { rows: [], q: '', show: 'off', sort: 'name', down: false, page: 0, at: null };
+    const JOINED_PAGE = 10;
+    const JOINED_COLUMNS = [['name', 'Usher'], ['state', 'Status']];
+    const onJoined = () => !!document.querySelector('.dt-online');
+
+    function readJoined(main) {
+        const members = new Map(DB.all(`SELECT m.id, m.full_name, m.gender, p.updated_at AS photo_updated_at FROM members m LEFT JOIN member_photos p ON p.member_id = m.id`).map((m) => [String(m.id), m]));
+        return Array.from(main.querySelectorAll('#online-ushers > .online-usher')).map((li) => {
+            const form = li.querySelector('form');
+            const id = form.elements.member_id.value;
+            const meta = li.querySelector('.online-usher-meta');
+            const code = (/code (\S+)/.exec(meta ? meta.textContent : '') || [])[1] || '';
+            const on = li.dataset.state === 'on';
+            const push = on && !!li.querySelector('[data-usher-push="1"]');
+            return { key: 'm' + id, id, name: li.dataset.search, face: App.memberAvatar(members.get(id), 'small'), form, on, push, code, state: on ? (push ? 3 : 2) : (code ? 1 : 0) };
+        });
+    }
+
+    const JOINED_STATES = [['', 'Not invited yet', ''], ['', 'Invited', 'Has not used the code yet'], ['ok', 'On the app', 'Notifications not turned on yet'], ['ok', 'On the app', 'Notifications on']];
+
+    function shownJoined() {
+        const words = joined.q.toLowerCase().split(/\s+/).filter(Boolean);
+        const way = joined.down ? -1 : 1;
+        return joined.rows.map((x, order) => ({ x, order }))
+            .filter(({ x }) => (joined.show === 'all' || x.on === (joined.show === 'on')) && words.every((w) => x.name.toLowerCase().includes(w)))
+            .sort((a, b) => (joined.sort === 'state' ? (a.x.state - b.x.state) * way : (a.order - b.order) * way) || a.order - b.order).map(({ x }) => x);
+    }
+
+    function drawJoined() {
+        const table = document.querySelector('.dt-online table');
+        if (!table) return;
+        const all = shownJoined();
+        const pages = Math.max(1, Math.ceil(all.length / JOINED_PAGE));
+        joined.page = Math.min(joined.page, pages - 1);
+        const rows = all.slice(joined.page * JOINED_PAGE, (joined.page + 1) * JOINED_PAGE);
+        table.tHead.innerHTML = `<tr>${sortHead(JOINED_COLUMNS, joined.sort, joined.down)}<th scope="col" class="dt-code">Invite code</th><th scope="col"><span class="sr-only">Actions</span></th></tr>`;
+        table.tBodies[0].innerHTML = rows.map((x) => {
+            const [tone, label, about] = JOINED_STATES[x.state];
+            return `<tr data-key="${x.key}"><th scope="row"><a class="dt-usher" href="#/members/view?id=${x.id}" data-dt-main>${x.face}<span>${esc(x.name)}</span></a></th>
+                <td><span class="pill${tone ? ' pill-ok' : ''}">${label}</span>${about ? `<small>${about}</small>` : ''}${x.code ? `<small class="dt-code dt-code-under">${esc(x.code)}</small>` : ''}</td><td class="dt-code">${esc(x.code)}</td>
+                <td class="dt-act"><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
+        }).join('') || `<tr class="dt-none"><td colspan="4"><p>${joined.q ? 'No matching ushers. Try another name.' : joined.show === 'on' ? 'No one is on the app yet. Invite an usher to start.' : 'Everyone is on the app.'}</p><button type="button" class="button-secondary" data-dt-clear>Show everyone</button></td></tr>`;
+        rows.forEach((x) => { if (!x.on) table.querySelector(`tr[data-key="${x.key}"] .dt-act`).prepend(x.form); });
+        document.querySelectorAll('.dt-online [data-dt-show]').forEach((el) => {
+            el.setAttribute('aria-pressed', String(el.dataset.dtShow === joined.show));
+            el.querySelector('b').textContent = joined.rows.filter((x) => el.dataset.dtShow === 'all' || x.on === (el.dataset.dtShow === 'on')).length;
+        });
+        document.querySelector('.dt-online .dt-count').textContent = `${all.length} ${all.length === 1 ? 'usher' : 'ushers'} shown`;
+        drawPager(joined.page, pages, JOINED_PAGE, rows.length, all.length);
+    }
+
+    function drawOnline(again) {
+        const main = document.getElementById('main-content');
+        if (!main) return;
+        main.classList.add('dt-page', 'dt-online-page');
+        const status = main.querySelector('#online-status');
+        const folds = main.querySelector('.online-folds');
+        if (!status || !folds) return; /* signing in, or a step before the schedule is online: the app's own card */
+        const list = main.querySelector('#online-ushers');
+        const section = main.querySelector('.online-section');
+        if (!again) Object.assign(joined, { q: '', show: '', sort: 'name', down: false, page: 0, at: null });
+        joined.rows = list ? readJoined(main) : [];
+        if (!joined.show) joined.show = joined.rows.some((x) => !x.on) ? 'off' : 'on';
+
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-online';
+        const chip = (key, label) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`;
+        const adopt = main.querySelector('form:has(input[value="adopt_shared"])');
+        const problem = section.querySelector('.notice-danger');
+        wrap.innerHTML = `<div class="dt-online-columns"><section class="card dt-table" aria-labelledby="dt-ushers">
+        <h2 id="dt-ushers">Ushers on the app</h2>
+        ${list ? `<div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search ushers</span><input type="search" placeholder="Search by name" autocomplete="off" value="${esc(joined.q)}"></label>
+            <div class="dt-chips" role="group" aria-label="Show">${chip('off', 'Not yet')}${chip('on', 'On the app')}${chip('all', 'All')}</div><span class="sr-only dt-count" role="status"></span></div>
+        <table><thead></thead><tbody></tbody></table>${PAGER}
+        <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> open the member <span>Right-click an usher for more</span></p>` : ''}</section>
+        <aside aria-label="Settings"></aside></div>`;
+        if (problem) wrap.querySelector('h2').after(problem);
+        wrap.prepend(status);
+        if (adopt) wrap.prepend(adopt.closest('.online-card'));
+        const leaders = folds.querySelector('[data-fold="leaders"]');
+        if (!again && leaders) leaders.open = true;
+        wrap.querySelector('aside').append(folds);
+        main.querySelectorAll('.online-section').forEach((el) => el.remove());
+        main.append(wrap);
+        if (list) drawJoined();
+        if (again && !App.isSheetOpen()) focusJoined(joined.at);
+    }
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (!onJoined() || target.matches('h1')) return; /* the app starts a drawn page at its title */
+        const tr = target.closest('.dt-online tbody tr[data-key]');
+        joined.at = tr ? { key: tr.dataset.key } : (target.matches('.dt-online .dt-search input') ? { search: true } : null);
+    });
+    function focusJoined(at) {
+        const el = at && document.querySelector(at.search ? '.dt-online .dt-search input' : `.dt-online tr[data-key="${at.key}"] [data-dt-main]`);
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (at.search) el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    function moveJoined(target, step) {
+        const all = Array.from(document.querySelectorAll('.dt-online tbody [data-dt-main]'));
+        const tr = target.closest('tr');
+        const next = all[tr ? all.findIndex((el) => tr.contains(el)) + step : (step > 0 ? 0 : all.length - 1)];
+        if (next) next.focus();
+        return true;
+    }
+
+    const joinedItems = (x) => (x.on ? menuLink('#/chats/view?with=m' + x.id, 'message', 'Message') : menuButton(`data-dt-invite="${x.key}"`, 'plus', x.code ? 'New code' : 'Invite'))
+        + menuLink('#/members/view?id=' + x.id, 'user', 'Open profile') + (x.on ? menuButton(`data-dt-unlink="${x.key}"`, 'trash', 'Remove from the app', ' is-danger') : '');
+
+    document.addEventListener('input', ({ target }) => {
+        if (!target.matches('.dt-online .dt-search input')) return;
+        Object.assign(joined, { q: target.value, page: 0 });
+        drawJoined();
+    });
+    document.addEventListener('click', ({ target }) => {
+        if (!onJoined()) return;
+        let el;
+        if ((el = target.closest('[data-dt-show]'))) { Object.assign(joined, { show: el.dataset.dtShow, page: 0 }); drawJoined(); }
+        else if ((el = target.closest('[data-dt-sort]'))) {
+            const key = el.dataset.dtSort;
+            Object.assign(joined, { down: joined.sort === key && !joined.down, sort: key, page: 0 });
+            drawJoined();
+            document.querySelector(`.dt-online [data-dt-sort="${key}"]`).focus();
+        } else if ((el = target.closest('[data-dt-page]'))) {
+            joined.page += Number(el.dataset.dtPage);
+            drawJoined();
+            if (el.disabled) document.querySelector('.dt-pager button:not(:disabled)').focus();
+        } else if (target.closest('[data-dt-clear]')) {
+            Object.assign(joined, { q: '', show: 'all', page: 0 });
+            document.querySelector('.dt-online .dt-search input').value = '';
+            drawJoined();
+            focusJoined({ search: true });
+        } else if ((el = target.closest('[data-dt-invite]'))) joined.rows.find((x) => x.key === el.dataset.dtInvite).form.querySelector('button').click();
+        else if ((el = target.closest('[data-dt-unlink]'))) {
+            /* The same form and question as in the app's ⋮ menu. */
+            const x = joined.rows.find((row) => row.key === el.dataset.dtUnlink);
+            document.querySelectorAll('.dt-unlink-form').forEach((old) => old.remove());
+            const form = document.createElement('form');
+            form.className = 'dt-unlink-form';
+            form.method = 'post';
+            form.hidden = true;
+            Object.assign(form.dataset, { action: 'online/index', confirm: `${x.name}’s phone will stop getting the schedule and notifications. You can invite them again later.`, confirmTitle: 'Remove from the app?', confirmOk: 'Remove', confirmDanger: '' });
+            form.innerHTML = `${hidden({ member_id: x.id })}<button type="submit" name="action" value="unlink">Remove</button>`;
+            document.querySelector('.dt-online').append(form);
+            form.querySelector('button').click();
+        } else if ((el = target.closest('.dt-online tbody tr[data-key]')) && !target.closest('a, button') && !String(getSelection())) el.querySelector('[data-dt-main]').click();
+    });
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -3721,6 +3878,7 @@
         if (path === 'ask/index' && wide.matches && !onHelper()) drawHelper(lastPath === path);
         if (path === 'account/index' && wide.matches && !onAccount()) drawAccount();
         if (path === 'backup/index' && wide.matches && !onBackup()) drawBackup();
+        if (path === 'online/index' && wide.matches && !onJoined()) drawOnline(lastPath === path);
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */

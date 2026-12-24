@@ -1154,7 +1154,7 @@
     <div class="online-invite" data-invite-text="${esc(text)}">
         <p class="online-code" aria-label="Code ${esc(code.split('').join(' '))}">${esc(showCode(code))}</p>
         <p>${esc(note)}</p>
-        <button type="button" class="button button-block" data-invite-share>${icon('share')}<span class="button-label">Share invite</span></button>
+        <button type="button" class="button button-block" data-invite-share>${icon('copy')}<span class="button-label">Copy invite</span></button>
         <p class="form-help">Works once. A new code cancels this one.</p>
         <details class="online-invite-message"><summary>See the message${icon('chevron')}</summary><p>${esc(text)}</p></details>
     </div>`;
@@ -1194,7 +1194,7 @@
 
     function inviteText(code, name) {
         const link = (getItem(KEYS.link) || '').trim();
-        const web = (getItem(KEYS.webLink) || '').trim();
+        const web = (getItem(KEYS.webLink) || new URL('../', location.href.split('#')[0]).href).trim();
         const hi = `Hi ${String(name || '').trim()}!`;
         if (!web) return `${hi} Please install the Ushering Ministry app${link ? ' (' + link + ')' : ''}, open it, tap “I'm an usher: join with an invite code” and enter this code: ${showCode(code)}. You'll get a notification on your phone whenever you're assigned.`;
         const webCode = web.replace(/#.*$/, '').replace(/\/?$/, '/') + '#code=' + code;
@@ -1384,7 +1384,7 @@
     ${AV() ? AV().leaderCard() : ''}
     <section class="card online-card" aria-labelledby="online-push-heading">
         <h2 class="card-heading" id="online-push-heading">${icon('bell')}<span>Push key</span></h2>
-        ${sender.unsupported ? '<p>Push messages can only be sent from the Android app.</p>' : (sender.configured
+        ${sender.unsupported ? '<p>The push key is only on your phone. Your phone tells the ushers when you assign them, also when you do it here.</p>' : (sender.configured
             ? `<p>Notifications are sent with <strong>${esc(sender.email)}</strong>.</p>${senderMatches ? '' : `<div class="notice-danger" role="alert"><p>This key belongs to the project “${esc(sender.projectId)}”, not “${esc(config().projectId)}”. Import the key from the right project.</p></div>`}`
             : '<div class="notice-warn" role="status"><p>Import the push key (the push-sender JSON file from the setup guide) so ushers get a notification when you assign them.</p></div>')}
         ${sender.unsupported ? '' : `<form method="post" data-action="online/index">
@@ -1400,9 +1400,9 @@
             <input type="hidden" name="action" value="save_link">
             <div class="field"><label for="online-link">Where ushers download the app (optional)</label>
                 <input id="online-link" type="url" name="download_link" value="${esc(getItem(KEYS.link) || '')}" placeholder="Google Drive link to the APK" autocapitalize="none" spellcheck="false">
-                <p class="form-help">Added to the invite text.</p></div>
+                <p class="form-help">Added to the invite text. Each device keeps its own links: paste the same one as on your phone.</p></div>
             <div class="field"><label for="online-web-link">Web app link for iPhone ushers (optional)</label>
-                <input id="online-web-link" type="url" name="web_link" value="${esc(getItem(KEYS.webLink) || '')}" placeholder="https://yourname.github.io/ushering-app/" autocapitalize="none" spellcheck="false">
+                <input id="online-web-link" type="url" name="web_link" value="${esc(getItem(KEYS.webLink) || new URL('../', location.href.split('#')[0]).href)}" placeholder="https://yourname.github.io/ushering-app/" autocapitalize="none" spellcheck="false">
                 <p class="form-help">iPhone ushers open this link instead of installing the app.</p></div>
             <button type="submit" class="button-secondary">Save</button>
         </form>
@@ -1653,7 +1653,7 @@
         inviteSheetPending = false;
         if (!lastInvite || !/^#\/online\/index/.test(location.hash) || typeof window.App.openSheet !== 'function') return;
         const name = window.BoardCore ? window.BoardCore.niceName(lastInvite.name) : lastInvite.name;
-        window.App.openSheet({ title: `Invite ${name}`, html: inviteBox(lastInvite.code, inviteText(lastInvite.code, lastInvite.name), 'Share this with them. They enter it once in the app.'), className: 'online-invite-sheet' });
+        window.App.openSheet({ title: `Invite ${name}`, html: inviteBox(lastInvite.code, inviteText(lastInvite.code, lastInvite.name), 'Paste it in a message to them. They enter the code once in the app.'), className: 'online-invite-sheet' });
     });
 
     /* "Go to Setup" in the Publishing card opens the setup section and scrolls to it. */
@@ -1727,7 +1727,7 @@
             location.href = 'sms:' + encodeURIComponent(phone) + '?body=' + encodeURIComponent(text);
             return;
         }
-        if (typeof window.App.share === 'function') await window.App.share({ title: 'Ushering Ministry invite', text });
+        await window.App.copy(text, { toast: 'Invite copied. Paste it in a message.' });
     });
 
     /* ============================================================= USHER */
