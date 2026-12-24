@@ -1,5 +1,5 @@
 /*
- * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments and Availability).
+ * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability and Replacements).
  *
  * The app itself is the same code as the Android app; build.py copies it here. This file only adds
  * what a wide screen needs, so the Android app never loads it:
@@ -8,7 +8,8 @@
  *  - whether this computer is up to date, badges in the menu, and a message when it is not connected,
  *  - the Dashboard in two columns, with the next services as a table,
  *  - Assignments as a table with a panel beside it,
- *  - Availability as a table where several members can be marked at once.
+ *  - Availability as a table where several members can be marked at once,
+ *  - Replacements as a list with the chosen post beside it.
  */
 (function () {
     'use strict';
@@ -732,7 +733,7 @@
     function closeMenu() {
         const menu = document.querySelector('.dt-menu');
         if (!menu) return false;
-        const from = menu.contains(document.activeElement) && document.querySelector(`.dt-board tr[data-key="${menu.dataset.key}"] [data-dt-main]`);
+        const from = menu.contains(document.activeElement) && document.querySelector(`.dt-board [data-key="${menu.dataset.key}"] [data-dt-main]`);
         menu.remove();
         if (from) from.focus({ preventScroll: true });
         return true;
@@ -775,16 +776,17 @@
         form.requestSubmit(form.querySelector('button'));
     }
 
-    /* Both tables: ⋮ and right-click. */
+    /* Every list: ⋮ and right-click. */
     function rowMenu(tr, left, top) {
-        const x = (onBoard() ? board : people).rows.find((row) => row.key === tr.dataset.key);
-        if (x) openMenu(x, onBoard() ? assignItems(x) : personItems(x), left, top);
+        const [rows, items] = onBoard() ? [board.rows, assignItems] : (onPeople() ? [people.rows, personItems] : [swaps.rows, swapItems]);
+        const x = rows.find((row) => row.key === tr.dataset.key);
+        if (x) openMenu(x, items(x), left, top);
     }
     document.addEventListener('click', (event) => {
         const button = event.target.closest('[data-dt-menu]');
         if (!button) { closeMenu(); return; }
         const at = button.getBoundingClientRect();
-        rowMenu(button.closest('tr'), at.right - 232, at.bottom + 4);
+        rowMenu(button.closest('[data-key]'), at.right - 232, at.bottom + 4);
     });
 
     document.addEventListener('click', (event) => {
@@ -813,8 +815,8 @@
     });
 
     document.addEventListener('contextmenu', (event) => {
-        const tr = event.target.closest('.dt-board tbody tr[data-key]');
-        if (!tr || event.target.closest('input[type="text"]')) return; /* a text field keeps the browser's own menu */
+        const tr = event.target.closest('.dt-board tbody tr[data-key], .dt-swaps li[data-key]');
+        if (!tr || !tr.querySelector('[data-dt-menu]') || event.target.closest('input[type="text"]')) return; /* a text field keeps the browser's own menu */
         event.preventDefault();
         const box = tr.getBoundingClientRect();
         const byKey = !event.clientX && !event.clientY;
@@ -832,15 +834,15 @@
         const menu = document.querySelector('.dt-menu');
         if (event.key === 'Escape') {
             if (event.target.closest('.dt-more')) return; /* the app closes its own menu */
-            if (closeMenu() || (onBoard() ? closePanel() : stopPeople(event.target))) event.preventDefault();
+            if (closeMenu() || (onBoard() ? closePanel() : (onPeople() ? stopPeople(event.target) : backToSwaps(event.target)))) event.preventDefault();
             return;
         }
         if (menu && event.key === 'Tab') { closeMenu(); return; }
         const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
         if (!step) return;
         const inMenu = menu && menu.contains(event.target);
-        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search')) return;
-        if (!inMenu && !onBoard()) { if (movePeople(event.target, step)) event.preventDefault(); return; }
+        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps')) return;
+        if (!inMenu && !onBoard()) { if ((onPeople() ? movePeople : moveSwaps)(event.target, step)) event.preventDefault(); return; }
         const all = Array.from(inMenu ? menu.querySelectorAll('.overflow-item') : document.querySelectorAll('.dt-assign tbody [data-dt-main]'));
         const row = event.target.closest('tr');
         const at = inMenu ? all.indexOf(event.target) : all.findIndex((el) => row && row.contains(el));
@@ -1164,6 +1166,173 @@
         return redirect(back);
     }, { post: true });
 
+    /* ---------------------------------------------------- Replacements */
+
+    /*
+     * The app draws one card for each post. Here the cards become a list, and the chosen card itself lies beside it,
+     * so every name, reason, form and confirm in it is the app's.
+     */
+    const swaps = { rows: [], chosen: '', at: '', live: false };
+    const onSwaps = () => !!document.querySelector('.dt-swap');
+    const requestsLive = () => !!(App.OnlineReply && App.OnlineReply._state.on);
+
+    /** One line of the list for one of the app's cards. */
+    function swapRow(card, group) {
+        const people = Array.from(card.querySelectorAll('.rep-person'));
+        const title = card.querySelector('.rep-title').textContent;
+        const face = people[0].querySelector('.avatar');
+        const row = { key: card.id, card, group, post: title, name: people[0].querySelector('strong').textContent, tone: people[0].dataset.tone || 'wait', face: face ? face.outerHTML : '', state: '', member: 0, phone: '' };
+        if (card.id.startsWith('silent-')) {
+            const names = people.map((el) => el.querySelector('strong').textContent);
+            return Object.assign(row, { silent: names.length, name: title, post: names.join(', '), face: `<span class="avatar avatar-small" aria-hidden="true">${names.length}</span>` });
+        }
+        const chat = people[0].querySelector('a[href*="with=m"]');
+        row.member = chat ? Number(chat.getAttribute('href').split('with=m')[1]) : 0;
+        row.phone = row.member ? String(DB.value('SELECT phone FROM members WHERE id = :id', { id: row.member }) || '').replace(/[^\d+]/g, '') : '';
+        row.state = people[0].querySelector('.rep-state').textContent.trim();
+        row.mark = people[0].querySelector('.lineup-mark').outerHTML;
+        return row;
+    }
+
+    const swapHtml = (x) => `<li data-key="${esc(x.key)}" data-tone="${x.tone}"><button type="button" class="dt-swap-row" data-dt-main data-dt-swap="${esc(x.key)}">
+            ${x.face}<span class="dt-swap-text"><strong>${esc(x.name)}</strong><span class="dt-swap-post">${esc(x.post)}</span>${x.state ? `<span class="dt-swap-state">${x.mark}<span>${esc(x.state)}</span></span>` : ''}</span></button>
+        ${x.member ? `<button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button>` : ''}</li>`;
+
+    function drawReplacements(again) {
+        const main = document.getElementById('main-content');
+        if (!main || notHereYet(main)) return;
+        const page = main.querySelector('.rep-page');
+        if (!page) return;
+        main.classList.add('dt-page');
+        const before = swaps.rows.findIndex((x) => x.key === swaps.chosen);
+        const at = again ? swaps.at : '';
+        if (!again) Object.assign(swaps, { chosen: '', at: '' });
+
+        const groups = [];
+        const take = (title, text, cards, old) => {
+            const group = { title, text, old };
+            group.rows = cards.map((card) => swapRow(card, group));
+            groups.push(group);
+        };
+        Array.from(page.children).forEach((section) => {
+            const day = section.querySelector('.rep-day');
+            if (day) take(day.querySelector('h2').textContent, day.querySelector('p').textContent, Array.from(section.querySelectorAll('.rep-list > .rep-card')));
+            else if (section.querySelector('[data-fold="past"]')) take(section.querySelector('summary span').textContent.split(' · ')[0], 'Finished', Array.from(section.querySelectorAll('.rep-list > .rep-card')), true);
+            else if (section.querySelector('[data-fold="record"]')) {
+                const [title, count] = section.querySelector('summary span').textContent.split(' · ');
+                section.id = 'swap-record';
+                groups.push({ title: 'Record', text: 'Only leaders see this', old: true, rows: [{ key: section.id, card: section, name: title, post: `${count} ${count === '1' ? 'member' : 'members'} in 6 months`, tone: 'wait', face: `<span class="avatar avatar-small" aria-hidden="true">${icon('clock')}</span>`, state: '', member: 0 }] });
+            }
+        });
+        swaps.rows = groups.flatMap((g) => g.rows);
+        swaps.live = requestsLive();
+        const now = swaps.rows.filter((x) => !x.group || !x.group.old).filter((x) => x.key !== 'swap-record');
+        const confirm = now.filter((x) => x.card.querySelector('[data-action="proxies/confirm"]')).length;
+        const needs = now.filter((x) => !x.silent && x.tone !== 'ok').length - confirm;
+        const silent = now.reduce((n, x) => n + (x.silent || 0), 0);
+        /* A post that was just settled leaves the list: go on with the next one. */
+        if (!swaps.rows.some((x) => x.key === swaps.chosen)) swaps.chosen = ((before >= 0 && now[Math.min(before, now.length - 1)]) || now[0] || { key: '' }).key;
+
+        const signedOut = main.querySelector('.notice-warn');
+        const loading = !signedOut && !swaps.live && navigator.onLine;
+        const title = loading ? 'Checking for requests…' : [confirm ? `${confirm} to confirm` : '', needs ? `${needs} ${needs === 1 ? 'post needs' : 'posts need'} a replacement` : '', silent ? `${silent} ${silent === 1 ? 'has' : 'have'} not answered` : ''].filter(Boolean).join(' · ') || (signedOut ? '' : 'Nobody needs a replacement now');
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-swap';
+        wrap.innerHTML = `
+    <div class="dt-tools"><strong class="dt-swap-title" role="status">${esc(title)}</strong><div class="dt-tools-end"><a class="button-secondary" href="#/assignments/index">Open Assignments</a></div></div>
+    <div class="dt-swap-columns"${swaps.rows.length ? '' : ' hidden'}>
+        <nav class="card dt-swaps" aria-label="Posts that need a replacement">${groups.filter((g) => g.rows.length).map((g) => `<section${g.old ? ' class="is-old"' : ''}><h2>${esc(g.title)}</h2><p>${esc(g.text)}</p><ul>${g.rows.map(swapHtml).join('')}</ul></section>`).join('')}
+            <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> open <span>Right-click for more</span></p></nav>
+        <ul class="rep-list dt-swap-detail" aria-label="The chosen post"></ul>
+    </div>
+    ${now.length || signedOut ? '' : `<section class="card dt-swap-none">${loading ? `<h2>Checking for requests</h2><p>Who declined and who has not answered shows here in a moment.</p>${bone('is-title')}${bone('is-short')}`
+        : '<h2>Everyone is still serving</h2><p>When a member declines a post, it shows here with who can take their place.</p>'}</section>`}`;
+        const detail = wrap.querySelector('.dt-swap-detail');
+        swaps.rows.forEach((x) => {
+            if (x.group && !x.group.old) {
+                const when = document.createElement('p');
+                when.className = 'dt-swap-when';
+                when.textContent = `${x.group.title} · ${x.group.text}`;
+                x.card.querySelector('.rep-title').after(when);
+            }
+            /* On a wide screen the other names and the reasons are simply there. */
+            x.card.querySelectorAll('details[data-fold^="names-"], details[data-fold="record"]').forEach((fold) => {
+                fold.open = true;
+                fold.classList.add('dt-open');
+                fold.querySelector('summary').tabIndex = -1;
+            });
+            if (x.card.localName === 'li') detail.append(x.card);
+            else {
+                const li = document.createElement('li');
+                li.className = 'card rep-card';
+                li.id = x.card.id;
+                li.append(...x.card.childNodes);
+                x.card = li;
+                detail.append(li);
+            }
+        });
+        page.remove();
+        main.querySelector('.page-header').after(...(signedOut ? [signedOut, wrap] : [wrap]));
+        showSwap();
+        if (at) {
+            const el = at === 'row' && document.querySelector('.dt-swap-row[aria-current]');
+            if (el) el.focus({ preventScroll: true });
+        }
+    }
+
+    function showSwap() {
+        document.querySelectorAll('.dt-swap-row').forEach((el) => {
+            if (el.dataset.dtSwap === swaps.chosen) el.setAttribute('aria-current', 'true');
+            else el.removeAttribute('aria-current');
+        });
+        swaps.rows.forEach((x) => { x.card.hidden = x.key !== swaps.chosen; });
+        const detail = document.querySelector('.dt-swap-detail');
+        detail.scrollTop = 0;
+        detail.hidden = !swaps.chosen;
+    }
+
+    function chooseSwap(key) {
+        swaps.chosen = key;
+        showSwap();
+    }
+
+    /** ↑ ↓ choose the post above or below. */
+    function moveSwaps(target, step) {
+        const all = Array.from(document.querySelectorAll('.dt-swap-row'));
+        const row = target.closest('[data-key]');
+        const next = all[(row ? all.findIndex((el) => row.contains(el)) : -1) + step];
+        if (next) { next.focus(); chooseSwap(next.dataset.dtSwap); }
+        return true;
+    }
+
+    /** Esc: from the post back to the list. */
+    function backToSwaps(target) {
+        const row = target.closest('.dt-swap-detail') && document.querySelector('.dt-swap-row[aria-current]');
+        if (row) row.focus();
+        return !!row;
+    }
+
+    const bestPick = (x) => x.card.querySelector('.rep-best form[data-action="replies/pick"] button');
+    const swapItems = (x) => (bestPick(x) ? menuButton(`data-dt-pick="${esc(x.key)}"`, 'check', esc(bestPick(x).textContent.trim())) : '')
+        + (x.card.querySelector('a[href*="assignments/index"]') ? menuLink(x.card.querySelector('a[href*="assignments/index"]').getAttribute('href'), 'swap', 'Choose someone else') : '') + contactItems(x);
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        swaps.at = target.closest('.dt-swaps, .dt-swap-detail') ? 'row' : '';
+    });
+
+    document.addEventListener('click', (event) => {
+        if (!onSwaps()) return;
+        let el;
+        if ((el = event.target.closest('[data-dt-pick]'))) bestPick(swaps.rows.find((x) => x.key === el.dataset.dtPick)).click();
+        else if ((el = event.target.closest('[data-dt-swap]'))) {
+            chooseSwap(el.dataset.dtSwap);
+            /* Enter goes into the post; a mouse click only shows it. */
+            const first = !event.detail && Array.from(document.querySelectorAll('.dt-swap-detail > li:not([hidden]) :is(a, button, select, summary:not([tabindex]))')).find((x) => x.offsetParent && !x.matches('a[aria-label^="Message"]'));
+            if (first) first.focus();
+        }
+    });
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -1193,6 +1362,7 @@
             if (onPeople()) redrawPeople();
             else drawAvailability(lastPath === path);
         }
+        if (path === 'proxies/index' && wide.matches && !onSwaps()) drawReplacements(lastPath === path);
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */
@@ -1207,7 +1377,9 @@
         drawBadges();
         /* The "getting the schedule" picture goes away by itself, also when the shared schedule is empty. */
         const now = !!syncState().filling;
-        if (filling && !now && ['index', 'assignments/index', 'availability/index'].includes(App.currentRoute().path)) App.rerender();
+        if (filling && !now && ['index', 'assignments/index', 'availability/index', 'proxies/index'].includes(App.currentRoute().path)) App.rerender();
+        /* The first answers came in without anything to tell: "Checking" is over. */
+        else if (onSwaps() && swaps.live !== requestsLive() && !(App.isDirty && App.isDirty())) App.rerender();
         filling = now;
     }
     setInterval(tick, 2000);
