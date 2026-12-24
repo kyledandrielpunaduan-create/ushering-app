@@ -912,6 +912,71 @@
         settle(id, { ok: ok === true || ok === 'true', detail: detail === null || detail === undefined ? '' : String(detail) });
     }
 
+    /* -------------------------------------------- show my password (1.44) */
+
+    /** True when this phone can keep a password behind its fingerprint or screen lock (the Android app only). */
+    const passwordKeepable = () => !!bridge('revealPassword');
+
+    /** True when this account's password is saved and can be shown. */
+    function passwordSaved(userId) {
+        const b = bridge('passwordSaved');
+        try { return !!b && !!b.passwordSaved(String(userId)); } catch (_) { return false; }
+    }
+
+    function savePassword(userId, password) {
+        const b = bridge('savePassword');
+        try { return !!b && !!b.savePassword(String(userId), password); } catch (_) { return false; }
+    }
+
+    function forgetPassword(userId) {
+        const b = bridge('forgetPassword');
+        try { if (b) b.forgetPassword(String(userId)); } catch (error) { console.error(error); }
+    }
+
+    /* Remembers "Turn off" per account, so the next sign-in doesn't save the password again. */
+    const passwordOffKey = (userId) => `ushering-password-off-${userId}`;
+
+    function passwordKeepOff(userId) {
+        try { return localStorage.getItem(passwordOffKey(userId)) === '1'; } catch (_) { return false; }
+    }
+
+    function setPasswordKeepOff(userId, off) {
+        try {
+            if (off) localStorage.setItem(passwordOffKey(userId), '1');
+            else localStorage.removeItem(passwordOffKey(userId));
+        } catch (error) { console.error(error); }
+    }
+
+    /** 1.45: every password that just signed in, or was just set, is kept by itself unless the leader turned it off. */
+    function keepUsedPassword(userId, password) {
+        if (!passwordKeepOff(userId)) savePassword(userId, password);
+    }
+
+    /** Fingerprint or screen lock, then → Promise<{ok, detail, password}>. */
+    function revealPassword(userId) {
+        const b = bridge('revealPassword');
+        if (!b) return Promise.resolve({ ok: false, detail: 'unavailable', password: '' });
+        const { id, promise } = waitFor('password');
+        try {
+            b.revealPassword(id, String(userId), 'Show my password', "Confirm it's you with your fingerprint or screen lock");
+        } catch (error) {
+            console.error(error);
+            settle(id, { ok: false, detail: 'error', password: '' });
+        }
+        return promise;
+    }
+
+    /** Native answer to revealPassword. */
+    function passwordResult(id, ok, detail, password) {
+        settle(id, { ok: ok === true, detail: String(detail || ''), password: ok === true ? String(password) : '' });
+    }
+
+    /** The password is off the screen: screenshots are allowed again. */
+    function passwordHidden() {
+        const b = bridge('passwordHidden');
+        try { if (b) b.passwordHidden(); } catch (_) { /* ignore */ }
+    }
+
     /* ------------------------------------------------------ notifications */
 
     const NOTIFY_STATES = ['granted', 'denied', 'blocked'];
@@ -1986,6 +2051,16 @@
         dialogResult,
         shareResult,
         deviceUnlockResult,
+        passwordKeepable,
+        passwordSaved,
+        savePassword,
+        forgetPassword,
+        passwordKeepOff,
+        setPasswordKeepOff,
+        keepUsedPassword,
+        revealPassword,
+        passwordResult,
+        passwordHidden,
         permissionResult,
         systemThemeChanged,
         themePref,

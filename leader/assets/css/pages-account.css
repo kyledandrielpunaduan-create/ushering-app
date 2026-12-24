@@ -388,6 +388,46 @@ input.switch:focus-visible {
     padding-top: var(--space-2);
 }
 
+.keep-password .password-field input {
+    width: 100%;
+}
+
+/* 1.44: the password after the fingerprint, hidden again after 30 seconds. */
+.password-shown {
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+
+.password-shown[hidden] {
+    display: none;
+}
+
+.recovery-main .password-shown {
+    margin-bottom: var(--space-4);
+}
+
+.password-shown p {
+    margin: 0;
+}
+
+.password-shown .password-shown-label {
+    color: var(--color-text-muted);
+}
+
+/* Letters that look alike (l, 1, I, O, 0) must be told apart. */
+.password-shown .password-shown-value {
+    margin-bottom: var(--space-3);
+    font: 600 1.375rem/1.4 ui-monospace, "Roboto Mono", monospace;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.password-shown .button-secondary {
+    margin-top: var(--space-3);
+}
+
 .account-form .form-actions {
     margin-top: var(--space-4);
 }

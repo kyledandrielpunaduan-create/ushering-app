@@ -2,7 +2,7 @@
  * Keeps the leader app's own files, so it opens on this computer without internet.
  * Network first, so an update shows at once. Only touches its own cache, never the usher app's.
  */
-const CACHE = 'ushering-leader-1.18-5e0f7951';
+const CACHE = 'ushering-leader-1.19-72197f89';
 const FILES = [
     "./",
     "assets/css/app.css",
@@ -27,6 +27,7 @@ const FILES = [
     "assets/js/board-core.js",
     "assets/js/core.js",
     "assets/js/db.js",
+    "assets/js/leader-signin.js",
     "assets/js/online-ask.js",
     "assets/js/online-avail.js",
     "assets/js/online-board.js",
