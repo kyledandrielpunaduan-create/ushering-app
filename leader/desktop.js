@@ -1,5 +1,5 @@
 /*
- * The leader app on a computer (so far: setup, sidebar, Dashboard and Assignments).
+ * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments and Availability).
  *
  * The app itself is the same code as the Android app; build.py copies it here. This file only adds
  * what a wide screen needs, so the Android app never loads it:
@@ -7,7 +7,8 @@
  *  - the first screen on a new computer: a sign-in for this computer (the site ships without data),
  *  - whether this computer is up to date, badges in the menu, and a message when it is not connected,
  *  - the Dashboard in two columns, with the next services as a table,
- *  - Assignments as a table with a panel beside it.
+ *  - Assignments as a table with a panel beside it,
+ *  - Availability as a table where several members can be marked at once.
  */
 (function () {
     'use strict';
@@ -478,10 +479,7 @@
         const table = document.querySelector('.dt-assign table');
         if (!table) return;
         const rows = shownRows();
-        table.tHead.innerHTML = `<tr>${COLUMNS.map(([key, label]) => {
-            const on = (board.sort || 'post') === key;
-            return `<th scope="col" class="dt-${key}" aria-sort="${on ? (board.down ? 'descending' : 'ascending') : 'none'}"><button type="button" data-dt-sort="${key}">${label}<span aria-hidden="true">${on ? (board.down ? '↓' : '↑') : '↕'}</span></button></th>`;
-        }).join('')}<th scope="col"><span class="sr-only">Actions</span></th></tr>`;
+        table.tHead.innerHTML = `<tr>${sortHead(COLUMNS, board.sort || 'post', board.down)}<th scope="col"><span class="sr-only">Actions</span></th></tr>`;
         table.tBodies[0].innerHTML = rows.map(rowHtml).join('')
             || '<tr class="dt-none"><td colspan="5"><p>No one matches this search.</p><button type="button" class="button-secondary" data-dt-clear>Show everyone</button></td></tr>';
         document.querySelectorAll('[data-dt-show]').forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.dtShow === board.show)));
@@ -497,26 +495,45 @@
         document.querySelectorAll('.dt-assign tbody tr').forEach((tr) => tr.classList.toggle('is-picked', tr.dataset.key === key));
     }
 
-    function servicesHtml() {
+    /** The other coming services, on very wide screens. */
+    function servicesHtml(path, event) {
         const rows = DB.all(`SELECT id FROM events WHERE status <> 'Cancelled' AND event_date >= :today ORDER BY event_date, start_time, id LIMIT ${SERVICES_MAX}`, { today: DB.today() });
-        if (!rows.some((x) => Number(x.id) === board.event)) rows.unshift({ id: board.event });
+        if (!rows.some((x) => Number(x.id) === event)) rows.unshift({ id: event });
         return `<nav class="card dt-services" aria-labelledby="dt-services-heading"><h2 id="dt-services-heading">Services</h2>
-            <ul>${rows.map((x) => App.eventProgress(x.id)).filter(Boolean).map((p) => `<li><a href="${esc(link('assignments/index', { event_id: p.event.id }))}" data-replace${Number(p.event.id) === board.event ? ' aria-current="true"' : ''}>
+            <ul>${rows.map((x) => App.eventProgress(x.id)).filter(Boolean).map((p) => `<li><a href="${esc(link(path, { event_id: p.event.id }))}" data-replace${Number(p.event.id) === event ? ' aria-current="true"' : ''}>
                 <strong>${esc(App.formatDate(p.event.event_date, 'short'))} · ${esc(App.formatDate(p.event.start_time, 'time'))}</strong><span>${esc([p.event.event_type, p.event.venue].filter(Boolean).join(' · '))}</span>${App.pill(p.stepLabel, p.stepTone)}</a></li>`).join('')}</ul>
-            <button type="button" class="button-ghost" data-event-switch="assignments/index" data-event-id="${board.event}" aria-haspopup="dialog">Other services</button></nav>`;
+            <button type="button" class="button-ghost" data-event-switch="${path}" data-event-id="${event}" aria-haspopup="dialog">Other services</button></nav>`;
     }
 
-    const boardFillingHtml = () => `<div class="card dt-board-filling" role="status"><span class="sr-only">Getting the schedule…</span>${bone('is-title')}${bone('is-tall').repeat(7)}</div>`;
+    const boardFillingHtml = () => `<div class="card dt-filling dt-board-filling" role="status"><span class="sr-only">Getting the schedule…</span>${bone('is-title')}${bone('is-tall').repeat(7)}</div>`;
+
+    /** Before the schedule is on this computer: how to get it, or that it is coming. */
+    function notHereYet(main) {
+        const state = syncState();
+        if (hasMembers() || !(state.filling || state.setup)) return false;
+        main.classList.add('dt-dash', 'is-empty');
+        main.insertAdjacentHTML('beforeend', state.setup ? setupHtml() : boardFillingHtml());
+        return true;
+    }
+
+    /** The page's ⋮ menu stands beside the main button. */
+    function moveMenu(end) {
+        const more = document.querySelector('.topbar-more');
+        if (!more) return;
+        const box = document.createElement('div');
+        box.className = 'dt-more';
+        box.append(more, document.getElementById('overflow-menu'));
+        end.append(box);
+    }
+
+    const sortHead = (columns, sort, down) => columns.map(([key, label]) => {
+        const on = sort === key;
+        return `<th scope="col" class="dt-${key}" aria-sort="${on ? (down ? 'descending' : 'ascending') : 'none'}"><button type="button" data-dt-sort="${key}">${label}<span aria-hidden="true">${on ? (down ? '↓' : '↑') : '↕'}</span></button></th>`;
+    }).join('');
 
     function drawAssignments() {
         const main = document.getElementById('main-content');
-        if (!main) return;
-        const state = syncState();
-        if (!hasMembers() && (state.filling || state.setup)) {
-            main.classList.add('dt-dash', 'is-empty');
-            main.insertAdjacentHTML('beforeend', state.setup ? setupHtml() : boardFillingHtml().replace('card ', 'card dt-filling '));
-            return;
-        }
+        if (!main || notHereYet(main)) return;
         main.classList.add('dt-page');
         const bar = main.querySelector('.event-bar[data-event-bar]');
         const event = bar ? Number(bar.dataset.eventBar) : 0;
@@ -531,12 +548,12 @@
         const collect = main.querySelector('.ops-summary-actions a');
 
         const wrap = document.createElement('div');
-        wrap.className = 'dt-assign';
+        wrap.className = 'dt-board dt-assign';
         wrap.innerHTML = `
     <div class="dt-tools"><div class="dt-progress"><strong>${open ? `${filled} of ${board.rows.length} places filled` : `All ${filled} places are filled`}</strong>
         <span class="ops-progress" aria-hidden="true">${'<i class="is-filled"></i>'.repeat(filled)}${'<i></i>'.repeat(open)}</span></div><div class="dt-tools-end"></div></div>
     ${collect ? `<p class="notice-info dt-help">${esc(help.textContent)}</p>` : ''}
-    <div class="dt-columns">${servicesHtml()}
+    <div class="dt-columns">${servicesHtml('assignments/index', board.event)}
         <section class="card dt-table" aria-label="Posts and ushers">
             <div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search name or post</span><input type="search" placeholder="Search name or post" autocomplete="off" value="${esc(board.q)}"></label>
                 <div class="dt-chips" role="group" aria-label="Show">${Object.entries(FILTERS).map(([key, [label, test]]) => `<button type="button" data-dt-show="${key}">${label} ${board.rows.filter(test).length}</button>`).join('')}</div>
@@ -550,14 +567,7 @@
         const end = wrap.querySelector('.dt-tools-end');
         if (suggest) end.append(suggest);
         else if (collect) end.append(collect);
-        /* The page's ⋮ menu stands beside the main button. */
-        const more = document.querySelector('.topbar-more');
-        if (more) {
-            const box = document.createElement('div');
-            box.className = 'dt-more';
-            box.append(more, document.getElementById('overflow-menu'));
-            end.append(box);
-        }
+        moveMenu(end);
         main.querySelectorAll('.ops-summary, .ops-posts').forEach((el) => el.remove());
         main.querySelector('.page-header').after(wrap);
         drawRows();
@@ -722,29 +732,29 @@
     function closeMenu() {
         const menu = document.querySelector('.dt-menu');
         if (!menu) return false;
-        const from = menu.contains(document.activeElement) && document.querySelector(`.dt-assign tr[data-key="${menu.dataset.key}"] [data-dt-main]`);
+        const from = menu.contains(document.activeElement) && document.querySelector(`.dt-board tr[data-key="${menu.dataset.key}"] [data-dt-main]`);
         menu.remove();
         if (from) from.focus({ preventScroll: true });
         return true;
     }
 
-    function openMenu(x, left, top) {
+    const menuButton = (attrs, mark, label, cls) => `<button type="button" role="menuitem" class="overflow-item${cls || ''}" ${attrs}>${icon(mark)}<span>${label}</span></button>`;
+    const menuLink = (href, mark, label) => `<a role="menuitem" class="overflow-item" href="${esc(href)}">${icon(mark)}<span>${label}</span></a>`;
+    const contactItems = (x) => menuLink('#/chats/view?with=m' + x.member, 'message', 'Message') + (x.phone.length > 2 ? menuLink('tel:' + x.phone, 'phone', 'Call') : '')
+        + menuLink('#/members/view?id=' + x.member, 'user', 'Open profile');
+
+    const assignItems = (x) => (x.open ? menuButton(`data-ops-add="${x.postId}"`, 'plus', 'Add someone')
+        : (x.assigned ? menuButton(`data-ops-replace="${x.id}"`, 'swap', 'Replace') : '') + contactItems(x) + (x.assigned ? menuButton(`data-dt-remove="${x.id}"`, 'x', 'Remove', ' is-danger') : ''));
+
+    function openMenu(x, items, left, top) {
         closeMenu();
-        const button = (attrs, mark, label, cls) => `<button type="button" role="menuitem" class="overflow-item${cls || ''}" ${attrs}>${icon(mark)}<span>${label}</span></button>`;
-        const anchor = (href, mark, label) => `<a role="menuitem" class="overflow-item" href="${esc(href)}">${icon(mark)}<span>${label}</span></a>`;
         const menu = document.createElement('div');
         menu.className = 'overflow-menu dt-menu';
         menu.setAttribute('role', 'menu');
         menu.setAttribute('aria-label', x.open ? x.post : x.name);
         menu.dataset.key = x.key;
-        menu.innerHTML = x.open ? button(`data-ops-add="${x.postId}"`, 'plus', 'Add someone') : [
-            x.assigned ? button(`data-ops-replace="${x.id}"`, 'swap', 'Replace') : '',
-            anchor('#/chats/view?with=m' + x.member, 'message', 'Message'),
-            x.phone.length > 2 ? anchor('tel:' + x.phone, 'phone', 'Call') : '',
-            anchor('#/members/view?id=' + x.member, 'user', 'Open profile'),
-            x.assigned ? button(`data-dt-remove="${x.id}"`, 'x', 'Remove', ' is-danger') : '',
-        ].join('');
-        document.querySelector('.dt-assign').append(menu);
+        menu.innerHTML = items;
+        document.querySelector('.dt-board').append(menu);
         const size = menu.getBoundingClientRect();
         menu.style.left = Math.max(8, Math.min(left, innerWidth - size.width - 8)) + 'px';
         menu.style.top = Math.max(8, Math.min(top, innerHeight - size.height - 8)) + 'px';
@@ -765,16 +775,21 @@
         form.requestSubmit(form.querySelector('button'));
     }
 
+    /* Both tables: ⋮ and right-click. */
+    function rowMenu(tr, left, top) {
+        const x = (onBoard() ? board : people).rows.find((row) => row.key === tr.dataset.key);
+        if (x) openMenu(x, onBoard() ? assignItems(x) : personItems(x), left, top);
+    }
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-dt-menu]');
+        if (!button) { closeMenu(); return; }
+        const at = button.getBoundingClientRect();
+        rowMenu(button.closest('tr'), at.right - 232, at.bottom + 4);
+    });
+
     document.addEventListener('click', (event) => {
         if (!onBoard()) return;
         const t = event.target;
-        const menuButton = t.closest('[data-dt-menu]');
-        if (menuButton) {
-            const at = menuButton.getBoundingClientRect();
-            openMenu(board.rows.find((x) => x.key === menuButton.closest('tr').dataset.key), at.right - 232, at.bottom + 4);
-            return;
-        }
-        closeMenu();
         let el;
         if ((el = t.closest('[data-dt-remove]'))) removePerson(Number(el.dataset.dtRemove));
         else if (t.closest('[data-dt-close]')) closePanel();
@@ -798,33 +813,34 @@
     });
 
     document.addEventListener('contextmenu', (event) => {
-        const tr = event.target.closest('.dt-assign tbody tr[data-key]');
-        if (!tr) return;
+        const tr = event.target.closest('.dt-board tbody tr[data-key]');
+        if (!tr || event.target.closest('input[type="text"]')) return; /* a text field keeps the browser's own menu */
         event.preventDefault();
         const box = tr.getBoundingClientRect();
         const byKey = !event.clientX && !event.clientY;
-        openMenu(board.rows.find((x) => x.key === tr.dataset.key), byKey ? box.left + 200 : event.clientX, byKey ? box.bottom : event.clientY);
+        rowMenu(tr, byKey ? box.left + 200 : event.clientX, byKey ? box.bottom : event.clientY);
     });
 
     document.addEventListener('input', (event) => {
-        if (!event.target.matches('.dt-search input')) return;
+        if (!event.target.matches('.dt-assign .dt-search input')) return;
         board.q = event.target.value;
         drawRows();
     });
 
     document.addEventListener('keydown', (event) => {
-        if (event.defaultPrevented || !onBoard() || App.isSheetOpen()) return;
+        if (event.defaultPrevented || !document.querySelector('.dt-board') || App.isSheetOpen()) return;
         const menu = document.querySelector('.dt-menu');
         if (event.key === 'Escape') {
             if (event.target.closest('.dt-more')) return; /* the app closes its own menu */
-            if (closeMenu() || closePanel()) event.preventDefault();
+            if (closeMenu() || (onBoard() ? closePanel() : stopPeople(event.target))) event.preventDefault();
             return;
         }
         if (menu && event.key === 'Tab') { closeMenu(); return; }
         const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
         if (!step) return;
         const inMenu = menu && menu.contains(event.target);
-        if (!inMenu && !event.target.closest('.dt-assign tbody, .dt-search')) return;
+        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search')) return;
+        if (!inMenu && !onBoard()) { if (movePeople(event.target, step)) event.preventDefault(); return; }
         const all = Array.from(inMenu ? menu.querySelectorAll('.overflow-item') : document.querySelectorAll('.dt-assign tbody [data-dt-main]'));
         const row = event.target.closest('tr');
         const at = inMenu ? all.indexOf(event.target) : all.findIndex((el) => row && row.contains(el));
@@ -836,11 +852,324 @@
     window.addEventListener('blur', closeMenu);
     narrow.addEventListener('change', closeMenu);
 
+    /* ---------------------------------------------------- Availability */
+
+    /*
+     * The app's own list stays on the page, hidden: each tap still saves through it and redraws its row there.
+     * The table is drawn from it, so what is allowed and what it says are the app's.
+     */
+    const people = { event: 0, rows: [], q: '', show: 'all', sort: 'answer', down: false, order: new Map(), ticked: new Set(), last: 0, touched: new Set(), editing: 0, held: false, at: null, link: '' };
+    const ANSWERS = { none: 'No answer yet', unavailable: 'Can’t serve', available: 'Available' };
+    const PEOPLE_COLUMNS = [['name', 'Usher'], ['answer', 'Answer'], ['reason', 'Reason'], ['post', 'Post']];
+    const onPeople = () => !!document.querySelector('.dt-avail');
+    const person = (id) => people.rows.find((x) => x.member === id);
+
+    function readPeople() {
+        const facts = new Map(DB.all(`SELECT m.id, m.phone, av.reason, av.set_by,
+                (SELECT r.role_name FROM assignments a INNER JOIN event_roles er ON er.id = a.event_role_id INNER JOIN roles r ON r.id = er.role_id
+                  WHERE a.event_id = :id AND a.member_id = m.id AND a.status IN ('Assigned', 'Served') ORDER BY a.id LIMIT 1) AS post
+            FROM members m LEFT JOIN availability av ON av.member_id = m.id AND av.event_id = :id`, { id: people.event }).map((x) => [Number(x.id), x]));
+        const rows = Array.from(document.querySelectorAll('#availability-list .ops-av-item')).map((li) => {
+            const member = Number(li.id.replace('av-', ''));
+            const fact = facts.get(member) || {};
+            const form = li.querySelector('.ops-av-reason');
+            const replace = li.querySelector('.ops-av-replace');
+            return {
+                key: 'm' + member, member, name: li.querySelector('.list-row-title').textContent, face: li.querySelector('.list-row-lead').innerHTML,
+                answer: li.dataset.answer, reason: fact.reason || '', leader: fact.set_by === 'leader' && li.dataset.answer !== 'none', post: fact.post || '',
+                phone: String(fact.phone || '').replace(/[^\d+]/g, ''), asksReason: !!form && !form.hidden, error: form && form.querySelector('.field-error') ? form.querySelector('.field-error').textContent : '',
+                conflict: li.querySelector('.ops-av-conflict') ? li.querySelector('.ops-av-conflict').innerHTML : '', replace: replace ? replace.innerHTML : '',
+            };
+        });
+        /* A row stays where it is after a tap, and finds its new place when the page is opened again. */
+        const at = Object.keys(ANSWERS);
+        rows.filter((x) => !people.order.has(x.member)).sort((a, b) => at.indexOf(a.answer) - at.indexOf(b.answer) || a.name.localeCompare(b.name))
+            .forEach((x) => people.order.set(x.member, people.order.size));
+        return rows;
+    }
+
+    function shownPeople() {
+        const words = people.q.toLowerCase().split(/\s+/).filter(Boolean);
+        const rows = people.rows.filter((x) => (people.show === 'all' || x.answer === people.show || people.touched.has(x.member))
+            && words.every((w) => `${x.name} ${x.post}`.toLowerCase().includes(w)));
+        const { sort: key, down } = people;
+        return rows.sort((a, b) => (key === 'answer' ? people.order.get(a.member) - people.order.get(b.member)
+            : Number(!a[key]) * 1e6 - Number(!b[key]) * 1e6 || a[key].localeCompare(b[key], undefined, { numeric: true, sensitivity: 'base' })) * (down && (key === 'answer' || (a[key] && b[key])) ? -1 : 1) || a.name.localeCompare(b.name));
+    }
+
+    const hidden = (fields) => Object.entries(fields).map(([name, value]) => `<input type="hidden" name="${name}" value="${esc(value)}">`).join('');
+
+    function personHtml(x) {
+        const base = { inline: '1', event_id: people.event, member_id: x.member };
+        const answer = (value, key, label, tone) => `<button type="submit" name="status" value="${value}" class="segment" data-tone="${tone}" data-dt-col="${key}" aria-pressed="${x.answer === key}">${label}</button>`;
+        let reason = esc(x.reason);
+        if (x.answer === 'unavailable' && people.editing === x.member) {
+            reason = `<form method="post" data-action="availability/update" class="dt-reason-form" data-guard>${hidden(Object.assign({}, base, { status: 'Unavailable' }))}
+                <input type="text" name="reason" maxlength="255" value="${esc(x.reason)}" placeholder="Reason (optional)" autocomplete="off" data-dt-col="reason" aria-label="Why ${esc(x.name)} can’t serve">
+                <button type="submit" class="button-secondary">Save</button>${x.error ? `<span class="field-error">${esc(x.error)}</span>` : ''}</form>`;
+        } else if (x.answer === 'unavailable') {
+            reason = `<button type="button" class="dt-reason${x.reason ? '' : ' is-empty'}" data-dt-reason="${x.member}" title="${x.reason ? 'Edit reason' : ''}">${x.reason ? esc(x.reason) : 'Add reason'}${icon('edit')}<span class="sr-only"> (${esc(x.name)})</span></button>`;
+        }
+        return `<tr data-key="${x.key}" data-answer="${x.answer}"${people.ticked.has(x.member) ? ' class="is-picked"' : ''}>
+            <td class="dt-tick"><label><input type="checkbox" data-dt-tick="${x.member}" data-dt-col="tick"${people.ticked.has(x.member) ? ' checked' : ''}><span class="sr-only">Select ${esc(x.name)}</span></label></td>
+            <th scope="row"><a class="dt-usher" href="#/members/view?id=${x.member}" data-dt-main data-dt-col="name">${x.face}<span>${esc(x.name)}</span></a></th>
+            <td><form method="post" data-action="availability/update" class="dt-answer-form">${hidden(base)}<div class="segmented" role="group" aria-label="Can ${esc(x.name)} serve?">
+                ${answer('Available', 'available', 'Available', 'ok')}${answer('Unavailable', 'unavailable', 'Can’t', 'danger')}</div></form>${x.leader ? '<small title="The member can’t change it">Set by leader</small>' : ''}</td>
+            <td class="dt-reason-cell">${reason}</td>
+            <td>${x.conflict ? `<div class="dt-conflict">${x.conflict}</div>` : esc(x.post)}${x.replace ? `<div class="dt-replace">${x.replace}</div>` : ''}</td>
+            <td class="dt-act"><a class="button-icon button-ghost dt-quiet" href="#/chats/view?with=m${x.member}" aria-label="Message ${esc(x.name)}" title="Message">${icon('message')}</a><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
+    }
+
+    /* Where the keyboard is on the page, to go back there after the page is drawn again. */
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        const tr = target.closest('.dt-avail tbody tr[data-key]');
+        people.at = tr ? { key: tr.dataset.key, col: target.dataset.dtCol || 'name' } : (target.matches('.dt-avail .dt-search input') ? { search: true } : null);
+    });
+    function focusPerson(at) {
+        if (!at) return;
+        const tr = at.key && document.querySelector(`.dt-avail tr[data-key="${at.key}"]`);
+        const el = at.search ? document.querySelector('.dt-avail .dt-search input')
+            : tr && (tr.querySelector(`[data-dt-col="${at.col}"]`) || tr.querySelector('[data-dt-col="unavailable"]'));
+        if (!el || el === document.activeElement) return;
+        el.focus({ preventScroll: true });
+        if (el.matches('[type="text"], [type="search"]')) el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    function drawPeople(at) {
+        const table = document.querySelector('.dt-avail table');
+        if (!table) return;
+        const typed = table.querySelector('.dt-reason-form [data-dirty], .dt-reason-form[data-dirty] input[name="reason"]');
+        const text = typed && typed.value;
+        const rows = shownPeople();
+        const n = { all: people.rows.length, none: 0, unavailable: 0, available: 0 };
+        people.rows.forEach((x) => { n[x.answer] += 1; });
+        const all = rows.length > 0 && rows.every((x) => people.ticked.has(x.member));
+        table.tHead.innerHTML = `<tr><th scope="col" class="dt-tick"><label><input type="checkbox" data-dt-tick-all${all ? ' checked' : ''}><span class="sr-only">Select everyone shown</span></label></th>${sortHead(PEOPLE_COLUMNS, people.sort, people.down)}<th scope="col"><span class="sr-only">Actions</span></th></tr>`;
+        table.tHead.querySelector('[data-dt-tick-all]').indeterminate = !all && rows.some((x) => people.ticked.has(x.member));
+        table.tBodies[0].innerHTML = rows.map(personHtml).join('')
+            || `<tr class="dt-none"><td colspan="6"><p>${people.q ? 'No one matches this search.' : 'Nobody here.'}</p><button type="button" class="button-secondary" data-dt-clear>Show everyone</button></td></tr>`;
+        document.querySelectorAll('.dt-avail [data-dt-show]').forEach((el) => {
+            el.setAttribute('aria-pressed', String(el.dataset.dtShow === people.show));
+            el.querySelector('b').textContent = n[el.dataset.dtShow];
+        });
+        document.querySelector('.dt-avail .dt-count').textContent = `${rows.length} of ${n.all} shown`;
+        document.querySelector('.dt-avail .dt-progress').innerHTML = `<strong>${n.all - n.none} of ${n.all} answered</strong><span class="dt-bar" aria-hidden="true"><i style="width:${Math.round((n.all - n.none) / n.all * 100)}%"></i></span>`;
+        /* "Mark all Available" and "Copy from …" are for those who have not answered. */
+        const bulk = document.getElementById('av-bulk');
+        document.querySelector('.dt-fill').innerHTML = n.none && bulk ? `<span>${n.none} ${n.none === 1 ? 'has' : 'have'} not answered</span>${bulk.innerHTML}` : '';
+        drawPicked();
+        const input = table.querySelector('.dt-reason-form input[name="reason"]');
+        if (input && text) { input.value = text; input.closest('form').setAttribute('data-dirty', ''); }
+        if (at) focusPerson(at);
+    }
+
+    function drawPicked() {
+        const bar = document.querySelector('.dt-picked');
+        const picked = people.rows.filter((x) => people.ticked.has(x.member));
+        bar.hidden = !picked.length;
+        document.querySelector('.dt-table-tools').classList.toggle('is-under', !!picked.length);
+        if (!picked.length) { bar.innerHTML = ''; return; }
+        const form = (status, key, label, cls) => {
+            const change = picked.filter((x) => x.answer !== 'none' && x.answer !== key).length;
+            const ask = change ? ` data-confirm="${change === 1 ? '1 of them has' : `${change} of them have`} already answered differently. Change ${change === 1 ? 'that answer' : 'those answers'}?" data-confirm-title="Change answers?" data-confirm-ok="Change"` : '';
+            return `<form method="post" data-action="availability/mark_many"${ask}>${hidden({ event_id: people.event, status, members: picked.map((x) => x.member).join(',') })}
+                <button type="submit" class="${cls}" data-busy-label="Saving…">${label}</button></form>`;
+        };
+        bar.innerHTML = `<strong role="status">${picked.length} selected</strong>${form('Available', 'available', 'Mark Available', 'button')}${form('Unavailable', 'unavailable', 'Mark Can’t', 'button-secondary')}
+            <button type="button" class="button-ghost" data-dt-untick>Clear</button>`;
+    }
+
+    function pick(id, on) {
+        people.ticked[on ? 'add' : 'delete'](id);
+        const tr = document.querySelector(`.dt-avail tr[data-key="m${id}"]`);
+        if (!tr) return;
+        tr.classList.toggle('is-picked', on);
+        tr.querySelector('[data-dt-tick]').checked = on;
+    }
+
+    function drawAvailability(again) {
+        const main = document.getElementById('main-content');
+        if (!main || notHereYet(main)) return;
+        main.classList.add('dt-page');
+        const list = document.getElementById('availability-list');
+        const bar = main.querySelector('.event-bar[data-event-bar]');
+        const event = bar ? Number(bar.dataset.eventBar) : 0;
+        if (event !== people.event || !again) Object.assign(people, { event, q: '', show: 'all', sort: 'answer', down: false, order: new Map(), ticked: new Set(), last: 0, touched: new Set(), editing: 0, held: false });
+        if (!again) people.at = null;
+        if (!list) return; /* no service, no members, or cancelled: the app says what to do */
+        const filters = main.querySelector('.ops-filters');
+        /* A link such as "11 have not answered" opens with its own filter. */
+        if (!again || (people.link !== location.hash && /[?&]filter=/.test(location.hash))) {
+            const chip = filters.querySelector('[data-filter-chip][aria-pressed="true"]');
+            people.show = chip ? chip.dataset.filterChip.replace('answer=', '') : 'all';
+        }
+        people.link = location.hash;
+        filters.remove();
+        list.hidden = true;
+        people.rows = readPeople();
+        people.ticked.forEach((id) => { if (!person(id)) people.ticked.delete(id); });
+
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-avail';
+        const chip = (key, label) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`;
+        wrap.innerHTML = `
+    <div class="dt-tools"><div class="dt-progress"></div><div class="dt-tools-end"><div class="dt-fill"></div></div></div>
+    <div class="dt-columns">${servicesHtml('availability/index', event)}
+        <section class="card dt-table" aria-label="Members and their answers">
+            <div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search name or post</span><input type="search" placeholder="Search name or post" autocomplete="off" value="${esc(people.q)}"></label>
+                <div class="dt-chips" role="group" aria-label="Show">${chip('all', 'All')}${chip('none', 'No answer')}${chip('unavailable', 'Can’t')}${chip('available', 'Available')}</div>
+                <span class="sr-only dt-count" role="status"></span><div class="dt-picked" hidden></div></div>
+            <table><thead></thead><tbody></tbody></table>
+            <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Space</kbd> select <kbd>Enter</kbd> press <span>Right-click a row for more</span></p>
+        </section>
+    </div>`;
+        wrap.querySelector('.dt-tools').prepend(bar);
+        moveMenu(wrap.querySelector('.dt-tools-end'));
+        main.querySelector('.page-header').after(wrap);
+        drawPeople(people.at);
+    }
+
+    /** After a tap was saved (or refused) in the app's own list. */
+    function redrawPeople() {
+        const { at, held } = people;
+        people.held = false;
+        people.rows = readPeople();
+        const asks = people.rows.find((x) => x.asksReason);
+        people.editing = asks ? asks.member : 0;
+        drawPeople(at);
+        if (asks) editReason(asks.member);
+        else if (held) App.rerender();
+    }
+
+    function editReason(id) {
+        if (people.editing !== id) { people.editing = id; drawPeople(); }
+        const input = document.querySelector('.dt-reason-form input[name="reason"]');
+        if (input) { input.focus({ preventScroll: true }); input.setSelectionRange(input.value.length, input.value.length); }
+    }
+
+    /** Esc: out of the reason first, then the selection. */
+    function stopPeople(target) {
+        if (target.closest('.dt-search') && people.q) return false; /* clears the search, as in any search field */
+        if (people.editing) {
+            const id = people.editing;
+            const form = document.querySelector('.dt-reason-form');
+            if (form) form.removeAttribute('data-dirty');
+            const own = document.getElementById(`av-${id}-why`);
+            if (own) own.hidden = true;
+            people.editing = 0;
+            people.at = { key: 'm' + id, col: 'unavailable' };
+            App.rerender();
+            return true;
+        }
+        if (!people.ticked.size) return false;
+        people.ticked.clear();
+        drawPeople(people.at);
+        return true;
+    }
+
+    function movePeople(target, step) {
+        const all = Array.from(document.querySelectorAll('.dt-avail tbody tr[data-key]'));
+        const tr = target.closest('tr');
+        if (target.matches('input[type="text"]')) return false;
+        const next = all[tr ? all.indexOf(tr) + step : (step > 0 ? 0 : all.length - 1)];
+        const el = next && (next.querySelector(`[data-dt-col="${target.dataset.dtCol || 'tick'}"]`) || next.querySelector('[data-dt-main]'));
+        if (el) el.focus();
+        return true;
+    }
+
+    const personItems = (x) => (x.answer !== 'available' ? menuButton(`data-dt-mark="Available" data-id="${x.member}"`, 'check', 'Mark Available') : '')
+        + (x.answer !== 'unavailable' ? menuButton(`data-dt-mark="Unavailable" data-id="${x.member}"`, 'x', 'Mark Can’t') : menuButton(`data-dt-reason="${x.member}"`, 'edit', x.reason ? 'Edit reason' : 'Add reason'))
+        + contactItems(x);
+
+    document.addEventListener('click', (event) => {
+        if (!onPeople()) return;
+        const t = event.target;
+        let el;
+        if ((el = t.closest('[data-dt-mark]'))) {
+            const button = document.querySelector(`.dt-avail tr[data-key="m${el.dataset.id}"] button[value="${el.dataset.dtMark}"]`);
+            button.focus({ preventScroll: true });
+            button.click();
+        } else if ((el = t.closest('[data-dt-reason]'))) editReason(Number(el.dataset.dtReason));
+        else if ((el = t.closest('[data-dt-show]'))) { people.show = el.dataset.dtShow; people.touched.clear(); drawPeople(); }
+        else if ((el = t.closest('[data-dt-sort]'))) {
+            const key = el.dataset.dtSort;
+            people.down = people.sort === key ? !people.down : false;
+            people.sort = key;
+            if (key === 'answer') { people.order.clear(); people.rows = readPeople(); }
+            drawPeople();
+            document.querySelector(`.dt-avail [data-dt-sort="${key}"]`).focus();
+        } else if (t.closest('[data-dt-clear]')) {
+            Object.assign(people, { q: '', show: 'all' });
+            const input = document.querySelector('.dt-search input');
+            input.value = '';
+            drawPeople();
+            input.focus();
+        } else if (t.closest('[data-dt-untick]')) { people.ticked.clear(); drawPeople(); }
+        else if ((el = t.closest('[data-dt-tick-all]'))) {
+            shownPeople().forEach((x) => people.ticked[el.checked ? 'add' : 'delete'](x.member));
+            drawPeople();
+            document.querySelector('[data-dt-tick-all]').focus();
+        } else if ((el = t.closest('[data-dt-tick]'))) {
+            const id = Number(el.dataset.dtTick);
+            const ids = shownPeople().map((x) => x.member);
+            const [from, to] = [ids.indexOf(people.last), ids.indexOf(id)].sort((a, b) => a - b);
+            /* Shift takes everyone in between. */
+            (event.shiftKey && from >= 0 ? ids.slice(from, to + 1) : [id]).forEach((x) => pick(x, el.checked));
+            people.last = id;
+            const shown = ids.filter((x) => people.ticked.has(x)).length;
+            Object.assign(document.querySelector('[data-dt-tick-all]'), { checked: shown === ids.length, indeterminate: shown > 0 && shown < ids.length });
+            drawPicked();
+        }
+    });
+
+    document.addEventListener('input', (event) => {
+        if (!event.target.matches('.dt-avail .dt-search input')) return;
+        people.q = event.target.value;
+        people.touched.clear();
+        drawPeople();
+    });
+
+    document.addEventListener('submit', (event) => {
+        const form = event.target.closest('.dt-avail tr form');
+        if (!form) return;
+        people.touched.add(Number(form.closest('tr').dataset.key.slice(1)));
+        /* While a reason is typed, the app holds back what other phones changed: show that after the save. */
+        people.held = form.matches('.dt-reason-form');
+    }, true);
+
+    route('availability/mark_many', ({ post }) => {
+        const eventId = post ? Number(post.event_id) : 0;
+        const back = 'availability/index' + (eventId ? '?event_id=' + eventId : '');
+        const status = post && post.status === 'Available' ? 'Available' : 'Unavailable';
+        const ids = post ? String(post.members).split(',').map(Number).filter(Boolean) : [];
+        if (!ids.length) return redirect(back);
+        App.undoPoint('Mark ' + status);
+        let saved = 0;
+        const refused = [];
+        DB.transaction(() => ids.forEach((id) => {
+            /* The same answer is left alone, so that it stays the member's own. */
+            if (DB.value('SELECT status FROM availability WHERE event_id = :e AND member_id = :m', { e: eventId, m: id }) === status) return;
+            const result = App.saveAvailability({ event_id: eventId, member_id: id, status });
+            if (result.ok) saved += 1;
+            else refused.push(result);
+        }));
+        people.ticked.clear();
+        people.touched.clear();
+        const done = saved ? `Marked ${saved} ${saved === 1 ? 'member' : 'members'} as ${status === 'Available' ? 'Available' : 'Can’t'}.` : 'Nothing was changed.';
+        const kept = refused.filter((x) => x.conflict).map((x) => window.BoardCore.niceName(DB.value('SELECT full_name FROM members WHERE id = :id', { id: x.memberId })));
+        const names = kept.length > 4 ? `${kept.slice(0, 3).join(', ')} and ${kept.length - 3} more` : kept.join(', ');
+        const other = refused.find((x) => !x.conflict);
+        setFlash(saved ? 'success' : (refused.length ? 'error' : 'success'), [done, kept.length ? `Not changed because they have a post: ${names}. Replace them first.` : '', other ? other.message : ''].filter(Boolean).join(' '), { undo: saved > 0 });
+        return redirect(back);
+    }, { post: true });
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
     let filling = false;
     let choosing = false;
+    let lastPath = '';
 
     document.addEventListener('ushering-render', (event) => {
         ready = true;
@@ -860,6 +1189,11 @@
         filling = !!syncState().filling;
         if (path === 'index' && wide.matches) drawDashboard();
         if (path === 'assignments/index' && wide.matches && !onBoard()) drawAssignments();
+        if (path === 'availability/index' && wide.matches) {
+            if (onPeople()) redrawPeople();
+            else drawAvailability(lastPath === path);
+        }
+        lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */
             if (choosing && usesShared()) { choosing = false; App.navigate('index', { replace: true }); return; }
@@ -873,7 +1207,7 @@
         drawBadges();
         /* The "getting the schedule" picture goes away by itself, also when the shared schedule is empty. */
         const now = !!syncState().filling;
-        if (filling && !now && ['index', 'assignments/index'].includes(App.currentRoute().path)) App.rerender();
+        if (filling && !now && ['index', 'assignments/index', 'availability/index'].includes(App.currentRoute().path)) App.rerender();
         filling = now;
     }
     setInterval(tick, 2000);

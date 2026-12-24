@@ -509,6 +509,8 @@
         });
     }
 
+    App.saveAvailability = saveAvailability;
+
     route('availability/update', ({ post }) => {
         if (!post) return redirect('availability/index');
         const result = saveAvailability(post);
