@@ -826,6 +826,8 @@
     });
 
     /* Mark inactive. Soft delete: history, attendance, availability and assignments stay for reports. */
+    App.MemberTools = { upcomingPosts, upcomingSentence, firstName };
+
     route('members/delete', ({ post }) => {
         if (!post) return redirect('members/index');
         const memberId = toInt(post.id);

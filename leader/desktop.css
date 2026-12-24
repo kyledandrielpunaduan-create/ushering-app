@@ -245,9 +245,9 @@
     .dt-keys kbd { display: inline-block; min-width: 22px; padding: 1px 6px; background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: 5px; font: 600 12px/1.4 var(--font-body, inherit); text-align: center; }
     .dt-keys kbd:not(:first-child, :nth-child(2)), .dt-keys span { margin-left: 12px; }
 
-    .dt-assign .dt-panel { position: sticky; top: calc(var(--topbar-h, 56px) + 16px); display: flex; max-height: calc(100vh - var(--topbar-h, 56px) - 116px); flex-direction: column; }
+    :is(.dt-assign, .dt-crew) .dt-panel { position: sticky; top: calc(var(--topbar-h, 56px) + 16px); display: flex; max-height: calc(100vh - var(--topbar-h, 56px) - 116px); flex-direction: column; }
     .dt-panel:focus { outline: none; }
-    .dt-assign .dt-panel > * { margin: 0; }
+    :is(.dt-assign, .dt-crew) .dt-panel > * { margin: 0; }
     .dt-panel > header { display: flex; align-items: flex-start; gap: 8px; padding: 14px 10px 12px 18px; border-bottom: 1px solid var(--color-border); }
     .dt-panel > header > div { min-width: 0; flex: 1; }
     .dt-panel h2 { margin: 0; font-size: 20px; line-height: 1.25; }
@@ -430,6 +430,90 @@
     .dt-swap-none > * { margin: 0; }
     .dt-swap-none h2 { font-size: 22px; }
 
+    /* --------------------------------------------------- Schedule */
+
+    .dt-plan .dt-table { overflow: clip; }
+    .dt-plan ~ .ops-sched > .screen-only { display: none; }
+    .dt-plan table { table-layout: fixed; }
+    .dt-plan .dt-search { flex: 0 0 270px; max-width: 270px; }
+    .dt-plan .dt-tools-end :is(.button, .button-secondary) { display: inline-flex; align-items: center; gap: 8px; }
+    .dt-plan th.dt-date { width: 208px; }
+    .dt-plan th.dt-places { width: 124px; }
+    .dt-plan :is(thead, tbody) th, .dt-plan-when { white-space: normal; overflow-wrap: anywhere; }
+    .dt-plan thead th { line-height: 1.25; }
+    .dt-plan thead th:last-child { width: 56px; }
+    .dt-plan tbody :is(th, td) { padding-block: 8px; vertical-align: top; }
+    .dt-plan tbody :is(td:nth-last-child(2), .dt-act) { padding-top: 12px; }
+    .dt-plan tbody td.dt-act { padding-top: 6px; }
+    .dt-plan tbody td { overflow-wrap: anywhere; }
+    .dt-plan-when { display: block; padding: 4px 0; color: var(--color-text); text-decoration: none; }
+    .dt-plan-when:hover { text-decoration: underline; }
+    .dt-plan td ul { margin: 0; padding: 4px 0; list-style: none; }
+    .dt-plan td li { margin: 0; padding: 0; line-height: 1.6; }
+    .dt-plan td small { margin-left: 6px; color: var(--color-text-muted); font-size: 13px; }
+    .dt-plan td > small { display: block; margin: 4px 0 0; }
+    .dt-plan mark { color: inherit; background: var(--color-warning-soft); border-radius: 4px; box-shadow: 0 0 0 2px var(--color-warning-soft); }
+    .dt-plan-served { white-space: nowrap; }
+    .dt-plan-served .icon { display: inline; width: 14px; height: 14px; margin-left: 5px; color: var(--color-success); vertical-align: -2px; }
+    .dt-plan-no { color: var(--color-text-muted); }
+    .dt-plan td > .dt-plan-no, .dt-plan td[colspan]:not(.dt-none td) { line-height: 2.1; }
+    .dt-plan a.dt-plan-open { display: inline; min-height: 0; margin: 0; padding: 0; color: var(--color-warning); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+    .dt-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--color-border); }
+    .dt-pager[hidden] { display: none; }
+    .dt-pager span { margin-right: 8px; color: var(--color-text-muted); font-size: 14px; }
+    .dt-pager button { width: auto; min-height: 36px; margin: 0; padding: 0 14px; font-size: 14px; }
+
+    /* --------------------------------------------------- Members */
+
+    .dt-crew .dt-table { overflow: clip; }
+    .dt-crew table { table-layout: fixed; }
+    .dt-crew .dt-tools-end .button { display: inline-flex; align-items: center; gap: 8px; }
+    .dt-crew .dt-search { flex: 0 0 180px; }
+    .dt-crew .dt-table-tools { position: sticky; z-index: 3; top: var(--topbar-h, 56px); min-height: 64px; gap: 10px; }
+    .dt-crew .dt-table-tools:not(.is-under) { background: var(--color-surface); }
+    .dt-crew .dt-table-tools.is-under > select { visibility: hidden; }
+    .dt-crew .dt-table-tools select { width: 124px; min-height: 36px; height: 36px; margin: 0 0 0 auto; padding: 0 24px 0 12px; font-size: 14px; }
+    .dt-crew .dt-picked { left: 200px; }
+    .dt-crew .dt-table .dt-tick { width: 48px; padding: 0; }
+    .dt-crew .dt-tick label { width: 48px; }
+    .dt-crew th.dt-times { width: 84px; }
+    .dt-crew th.dt-phone { width: 140px; }
+    .dt-crew .dt-phone { display: none; }
+    .dt-crew th.dt-served { display: table-cell; width: 118px; }
+    .dt-crew th.dt-coming { width: 142px; }
+    .dt-crew thead th:last-child { width: 92px; }
+    .dt-crew tbody :is(th, td) { height: 56px; }
+    .dt-crew tbody small { display: block; color: var(--color-text-muted); font-size: 13px; font-weight: 400; }
+    .dt-crew .dt-usher { white-space: normal; text-decoration: none; line-height: 1.3; }
+    .dt-crew .dt-usher > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+    .dt-crew tbody th > .pill { margin: 0 0 8px 42px; }
+    .dt-crew tbody tr.is-chosen { background: var(--color-primary-soft); box-shadow: inset 3px 0 0 var(--color-primary); }
+
+    .dt-crew .dt-panel { max-height: calc(100vh - var(--topbar-h, 56px) - 32px); }
+    .dt-crew .dt-panel > header > .dt-more { flex: none; }
+    .dt-crew .dt-panel > header { gap: 0; padding: 16px 8px 14px 18px; }
+    .dt-crew .dt-panel > header > .button-icon { width: 40px; min-width: 40px; height: 40px; min-height: 40px; flex: none; margin: 0; padding: 0; }
+    .dt-crew .dt-panel > header .icon { width: 20px; height: 20px; }
+    .dt-crew .dt-panel .topbar-more { width: 40px; min-width: 40px; height: 40px; min-height: 40px; background: none; border: 0; }
+    .dt-crew .dt-panel .profile-head { max-width: none; flex-wrap: nowrap; align-items: flex-start; gap: 14px; margin: 0; }
+    .dt-crew .dt-panel .profile-avatar-button { width: auto; height: auto; }
+    .dt-crew .dt-panel .avatar-large { font-size: 21px; }
+    .dt-crew .dt-panel .profile-avatar-badge { width: 26px; height: 26px; }
+    .dt-crew .dt-panel .profile-avatar-badge .icon { width: 14px; height: 14px; }
+    .dt-crew .dt-panel .profile-name { font-size: 19px; }
+    .dt-crew .dt-panel :is(.profile-meta, .profile-phone) { font-size: 14px; }
+    .dt-crew .dt-panel .profile-contact { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dt-crew .dt-panel .profile-contact > * { width: auto; min-height: 40px; flex: 1 1 auto; margin: 0; padding: 0 14px; font-size: 15px; }
+    .dt-crew .dt-panel .profile-notes { padding: 10px 14px; }
+    .dt-crew .dt-panel .profile-tabs { margin: 0 -18px; padding: 0 10px; }
+    .dt-crew .dt-panel .profile-tab-pair { flex-wrap: nowrap; }
+    .dt-crew .dt-panel .profile-tab { min-height: 50px; padding: 4px 5px; font-size: 13px; }
+    .dt-crew .dt-panel .profile-tab-count { font-size: 16px; }
+    .dt-crew .dt-panel .history-list { margin: 0 -18px; border: 0; border-radius: 0; box-shadow: none; }
+    .dt-crew .dt-panel .history-row { min-height: 0; padding: 10px 18px; }
+    .dt-crew .dt-panel .list-row-title { font-size: 15px; }
+    .dt-crew .dt-panel .list-row-meta { font-size: 14px; }
+
     .dt-filling.dt-board-filling { display: grid; grid-template-columns: 1fr; padding: 24px; }
 
     /* ---------------------------------------------- empty and loading */
@@ -468,6 +552,14 @@
 /* A small window: the panel lies over the table. */
 @media screen and (min-width: 1025px) and (max-width: 1339px) and (min-height: 501px) {
     .dt-swap-columns { grid-template-columns: 330px minmax(0, 1fr); }
+    .dt-plan th.dt-date { width: 184px; }
+    .dt-plan th.dt-places { width: 116px; }
+    .dt-plan thead th { padding-block: 6px; }
+    .dt-plan .dt-tools .event-bar { flex-shrink: 0; }
+    .dt-plan .dt-progress { display: none; }
+    .dt-plan .dt-tools { gap: 10px; }
+    .dt-plan .dt-tools-end { gap: 8px; }
+    .dt-plan .dt-tools-end :is(.button, .button-secondary) { padding-inline: 11px; }
     .dt-attend :is(th.dt-post, .dt-post-cell) { display: none; }
     .dt-attend .dt-table tbody th .dt-post-under { display: block; }
     .dt-attend th.dt-name { width: 22%; }
@@ -477,16 +569,17 @@
     .dt-people .dt-tools .event-bar { flex-shrink: 0; }
     .dt-people .dt-tools-end :is(.button, .button-secondary) { padding-inline: 14px; }
     .dt-columns { grid-template-columns: minmax(0, 1fr); }
-    .dt-assign .dt-panel { display: none; }
-    .dt-assign .dt-panel.is-on { position: fixed; z-index: 40; top: calc(var(--topbar-h, 56px) + 8px); right: 8px; bottom: 8px; display: flex; width: 372px; max-height: none; box-shadow: 0 12px 40px rgba(0, 0, 0, .28); }
+    :is(.dt-assign, .dt-crew) .dt-panel { display: none; }
+    :is(.dt-assign, .dt-crew) .dt-panel.is-on { position: fixed; z-index: 40; top: calc(var(--topbar-h, 56px) + 8px); right: 8px; bottom: 8px; display: flex; width: 372px; max-height: none; box-shadow: 0 12px 40px rgba(0, 0, 0, .28); }
 }
 
-@media screen and (min-width: 1500px) and (min-height: 501px) { .dt-table .dt-served { display: table-cell; } }
+@media screen and (min-width: 1500px) and (min-height: 501px) { .dt-table .dt-served, .dt-crew .dt-table .dt-phone { display: table-cell; } }
 
 @media screen and (min-width: 1700px) and (min-height: 501px) {
     .dt-columns { grid-template-columns: 280px minmax(0, 1fr) 420px; }
     .dt-people .dt-columns { grid-template-columns: 280px minmax(0, 1fr); }
     .dt-swap-columns { grid-template-columns: 440px minmax(0, 860px); }
+    .dt-crew .dt-columns { grid-template-columns: minmax(0, 1fr) 440px; }
     .dt-board .dt-services { display: block; }
     .dt-services h2 { margin: 0; padding: 14px 18px; font-size: 18px; }
     .dt-services ul { margin: 0; padding: 0; list-style: none; }
