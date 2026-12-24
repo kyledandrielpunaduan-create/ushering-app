@@ -121,28 +121,56 @@ a.button, .button-secondary { text-decoration: none; }
 .duty { padding: 20px 24px; }
 .duty-answer { margin: 14px 0 0; }
 .duty-answer .answer { display: block; margin: 0 0 10px; }
-/* "Sagot" in the menu: the same screen, only the questions. */
-body:not(.view-answers) .home-avail { display: none; }
-.view-answers .pc-home { display: none; }
+/* -------------------------------------------------------------- sagot */
+/* The services on the left, each with its buttons on the right; the days away beside them. */
+.home > .uh-offline { margin: 0 0 16px; }
+.pc-answers { grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.pc-answers > .uh-state { grid-column: 1 / -1; }
+.pc-asks, .pc-away { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.pc-asks > *, .pc-away > * { min-width: 0; margin: 0; }
+.pc-answers .uh-ask { grid-template-columns: minmax(0, 1fr) 312px; gap: 6px 20px; padding: 16px 20px; }
+.pc-answers .uh-ask > * { grid-column: 1; }
+.pc-answers .uh-ask > .uh-ask-meta { margin: 0; }
+.pc-answers .uh-ask-head { justify-content: flex-start; gap: 6px 12px; }
+.pc-answers .uh-ask > .uh-pair, .pc-answers .uh-ask > .rp-box { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
+/* An opened form, and an answer with something to do, take the whole width. */
+.pc-answers .uh-ask > .rp-box:has(> details[open]), .pc-answers .uh-ask > .rp-box[data-state="no"], .pc-answers .uh-ask > .proxy:not(.rp-box), .pc-answers .uh-ask > .card-note { grid-column: 1 / -1; grid-row: auto; align-self: auto; }
+.pc-answers .rp-form .button-block { width: fit-content; min-width: 260px; }
+.pc-answers .rp-box:has(> details[open]) > .button, .pc-answers .uh-ask .rp-box > details[open] > summary { justify-self: start; width: 200px; }
+.pc-answers .uh-line-body .uh-pair { grid-template-columns: repeat(2, minmax(0, 200px)); }
 
-/* ------------------------------------------------------- can you serve? */
-/* The menu link opens the page at its top. */
-#availability { scroll-margin-top: 100vh; }
-.home-avail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr); gap: 24px 32px; align-items: start; }
-.home-avail > :only-child, .home-avail > .notice, .home-avail > .section { grid-column: 1 / -1; }
-.home-avail .section { margin: 0 0 8px; font-size: 1.4rem; }
-.avail-item { padding: 20px 24px; }
-.reasons .radio-row input { flex: none; margin: 0; }
-.avail-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 14px; }
-.avail-actions .button-block { margin-top: 0; }
-.avail-cant[open] { flex: 1 1 100%; }
-.avail-cant > summary { width: fit-content !important; }
+.pc-away-add { padding: 16px; }
+.pc-away-add > p { margin: 0 0 12px; color: var(--muted); font-size: 15px; line-height: 1.4; }
+.pc-away-add > .uh-line-body { padding: 0; }
+.uh-aways + .pc-away-add { border-top: 1px solid var(--border); }
+.pc-away-add .button-block { width: 100%; }
+
+@media (min-width: 1320px) {
+    .pc-away-add > form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+    .pc-away-add > form > * { grid-column: 1 / -1; min-width: 0; }
+    .pc-away-add > form > [for="away-from"] { grid-column: 1; grid-row: 2; }
+    .pc-away-add > form > #away-from { grid-column: 1; grid-row: 3; }
+    .pc-away-add > form > [for="away-to"] { grid-column: 2; grid-row: 2; }
+    .pc-away-add > form > #away-to { grid-column: 2; grid-row: 3; }
+}
+
+/* The reasons: a window in the middle, not a sheet from below. */
+.uh-menu { width: 440px; margin: auto; border-radius: 20px; }
+.uh-menu-body { padding: 20px; }
+.uh-menu .button-block { width: 100%; }
+
+/* Without room for both beside each other, the calendar stands below, with its dates on the right. */
+@media (max-width: 1319px) {
+    .pc-answers { grid-template-columns: minmax(0, 1fr); }
+    .pc-away-add > form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+    .pc-away-add > form > * { grid-column: 2; }
+    .pc-away-add > form > .cal { grid-column: 1; grid-row: 1 / span 9; }
+}
+
 .reasons { display: flex; flex-wrap: wrap; gap: 8px; }
 .reasons legend { float: left; width: 100%; }
 .reasons .radio-row { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0 !important; padding: 0 16px 0 12px; }
-.away-add { margin-top: 12px; padding: 20px 24px; }
-.away-add[data-auto] > summary { display: none; }
-.away-add input[type="date"] { max-width: 220px; }
+.reasons .radio-row input { flex: none; margin: 0; }
 .cal { margin-bottom: 18px; }
 .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-family: var(--font-display); font-size: 1.15rem; }
 .cal-nav { width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }

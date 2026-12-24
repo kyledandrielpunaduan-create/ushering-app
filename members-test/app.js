@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.28-test';
+    const APP_VERSION = 'web-1.29-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -444,8 +444,8 @@
             awaySnap.forEach((d) => { const v = d.data(); if (v.to >= today) aways.push(Object.assign({ id: d.id }, v)); });
             aways.sort((a, b) => a.from.localeCompare(b.from));
 
-            /* web-1.23: a phone has its own page for this (answerPage). */
-            if (onPhone()) {
+            /* web-1.23, and since web-1.29 also on a computer: a page of its own (answerPage). */
+            if (HV) {
                 phoneAvail = { events, answers, aways, fromCache: !!(evSnap.metadata && evSnap.metadata.fromCache) };
                 unanswered = events.filter((e) => wordOn(e, answers, duties, replies).s === 'none').length;
                 return '';
@@ -561,8 +561,9 @@
     /** x = { duties, events (Map), people, replies, leaderKey }, the same as on Home. */
     function answerPage(x) {
         const v = phoneAvail || { events: [], answers: new Map(), aways: [] };
-        if (v.error) return HV.failed(plain(v.error));
-        if (v.fromCache && !v.events.length && !x.duties.length) return HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.'));
+        const failed = (html) => ({ answers: html, answersWide: html });
+        if (v.error) return failed(HV.failed(plain(v.error)));
+        if (v.fromCache && !v.events.length && !x.duties.length) return failed(HV.failed(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.')));
         const list = v.events.map((e) => {
             const w = wordOn(e, v.answers, x.duties, x.replies);
             return { e, w, html: answerControls(e, w, v.answers, x) };
@@ -572,14 +573,21 @@
         const open = list.filter((i) => i.w.s === 'none').length;
         asked = new Set(top.map((i) => i.e.id));
         shownServices = new Map(list.map((i) => [i.e.id, i]));
-        return `${top.length ? `<section>${HV.head(open ? T('Needs your answer', 'Kailangan ng sagot mo') : T('All answered', 'Nasagot mo na lahat'), open || '')}
+        const ask = top.length ? `<section>${HV.head(open ? T('Needs your answer', 'Kailangan ng sagot mo') : T('All answered', 'Nasagot mo na lahat'), open || '')}
                 <ul class="uh-card uh-asks">${top.map(({ e, w, html }) => `<li class="uh-ask" id="av-${e.id}">
                     <div class="uh-ask-head"><h3>${esc(HV.day(e.date))}</h3>${wordPill(w)}</div>
-                    <p class="uh-ask-meta">${aboutService(e, w)}</p>${html}</li>`).join('')}</ul></section>` : HV.nothingOpen(v.events.length)}
+                    <p class="uh-ask-meta">${aboutService(e, w)}</p>${html}</li>`).join('')}</ul></section>` : HV.nothingOpen(v.events.length);
+        const given = HV.section(T('Your answers', 'Mga nasagot mo na'), rest.map(({ e, w, html }) => HV.line('calendar', esc(HV.day(e.date)),
+            `${aboutService(e, w)}<span class="uh-said">${wordPill(w)}</span>`, html, false, 'av-' + e.id)));
+        const updated = v.fromCache ? '' : HV.updated(false);
+        return {
+            answers: `${ask}
             ${awayPart(v.aways)}
-            ${HV.section(T('Your answers', 'Mga nasagot mo na'), rest.map(({ e, w, html }) => HV.line('calendar', esc(HV.day(e.date)),
-                `${aboutService(e, w)}<span class="uh-said">${wordPill(w)}</span>`, html, false, 'av-' + e.id)))}
-            ${v.fromCache ? '' : HV.updated(false)}`;
+            ${given}
+            ${updated}`,
+            /* web-1.29, a computer: the services on the left, the calendar beside them. */
+            answersWide: `<div class="pc-asks">${ask}${given}${updated}</div><div class="pc-away">${awayPart(v.aways, true)}</div>`,
+        };
     }
 
     /** The answer in words: the same pills as on Home. */
@@ -638,22 +646,23 @@
         });
     }
 
-    function awayPart(aways) {
+    /** pc: on a computer the form is always open and starts with the calendar. */
+    function awayPart(aways, pc) {
         const today = todayIso();
         const row = (w) => `<li><div><strong>${esc(shortDate(w.from))}${w.to !== w.from ? ' – ' + esc(shortDate(w.to)) : ''}</strong><span>${esc(reasonLabel(w.reason || ''))}</span></div>
             <button type="button" class="button-ghost" data-act="away-remove" data-id="${esc(w.id)}">${T('Remove', 'Alisin')}</button></li>`;
         return `<section id="away-box">${HV.head(T('Days you’re away', 'Mga araw na wala ka'))}
             ${noteHtml('away-box')}
             <div class="uh-card">${aways.length ? `<ul class="uh-aways">${aways.map(row).join('')}</ul>` : ''}
-                <details class="uh-line uh-away-add"${note && note.anchor === 'away-box' && note.open ? ' open' : ''}><summary class="uh-row"><span class="uh-row-icon">${HV.icon('calendar')}</span>
+                ${pc ? `<div class="pc-away-add" data-auto="1"><p>${T('Add them once: every service in them is marked “can’t serve”.', 'Isang lagay lang: lahat ng service sa mga araw na iyon ay mamarkahang “hindi puwede”.')}</p>` : `<details class="uh-line uh-away-add"${note && note.anchor === 'away-box' && note.open ? ' open' : ''}><summary class="uh-row"><span class="uh-row-icon">${HV.icon('calendar')}</span>
                     <span class="uh-row-text"><strong>${T('Add days I’m away', 'Ilagay ang mga araw na wala ako')}</strong>
-                        <span>${T('Add them once: every service in them is marked “can’t serve”.', 'Isang lagay lang: lahat ng service sa mga araw na iyon ay mamarkahang “hindi puwede”.')}</span></span>${HV.icon('chevron')}</summary>
+                        <span>${T('Add them once: every service in them is marked “can’t serve”.', 'Isang lagay lang: lahat ng service sa mga araw na iyon ay mamarkahang “hindi puwede”.')}</span></span>${HV.icon('chevron')}</summary>`}
                     <form class="form uh-line-body" data-form="away" novalidate>
-                        <label for="away-from">${T('From', 'Mula')}</label><input id="away-from" class="text-input" type="date" name="from" min="${today}" value="${today}" required>
+                        ${pc ? '<div class="cal" id="away-cal"></div>' : ''}<label for="away-from">${T('From', 'Mula')}</label><input id="away-from" class="text-input" type="date" name="from" min="${today}" value="${today}" required>
                         <label for="away-to">${T('To', 'Hanggang')}</label><input id="away-to" class="text-input" type="date" name="to" min="${today}" value="${today}" required>
                         ${reasonPicker('away', '')}
                         <button type="submit" class="button button-block">${T('Send to my leaders', 'Ipadala sa mga leader')}</button>
-                    </form></details></div></section>`;
+                    </form>${pc ? '</div>' : '</details>'}</div></section>`;
     }
 
     async function saveAnswer(info, eventId, status, reason) {
@@ -2305,7 +2314,7 @@
     async function drawHome(info, seq) {
         stopLive();
         placeRail();
-        if (onPhone() && main.querySelector('.uh-page') && main.querySelector('.uh-page').dataset.view !== viewNow()) {
+        if (HV && main.querySelector('.uh-page') && main.querySelector('.uh-page').dataset.view !== viewNow()) {
             /* The other tab, from the same load: shown at once, then loaded again. */
             asked = new Set();
             if (phoneDrawn && phoneDrawn.uid === info.uid) renderPhone(info, phoneDrawn, true);
@@ -2316,8 +2325,7 @@
         let availHtml = '';
         let shown = '';
         let body;
-        let parts = null;
-        let phone = null;
+        let drawn = null;
         try {
             const { auth, ready } = ensureFirebase();
             await withTimeout(ready, NET_MS, T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
@@ -2347,8 +2355,7 @@
             const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
             if (HV) {
                 const x = { duties, upcoming, past, events, answers, leaderKey: lead ? lead.key : '', requests, people, replies, top, fromCache };
-                parts = homeParts(info, x);
-                if (onPhone()) phone = Object.assign({ answers: answerPage(x), schedule: schedulePage(info, x), x }, parts);
+                drawn = Object.assign({ uid: info.uid, schedule: schedulePage(info, x), x }, answerPage(x), homeParts(info, x));
             } else body = `
                 ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
                 <div class="home-news">${top.news}</div>
@@ -2374,29 +2381,17 @@
                 return joinScreen();
             }
             body = `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`;
-            if (HV) parts = { top: HV.failed(plain(error)), home: '', wide: '' };
-            if (onPhone()) phone = Object.assign({ answers: '', schedule: '' }, parts);
+            if (HV) drawn = { uid: info.uid, top: HV.failed(plain(error)), home: '', wide: '', answers: '', answersWide: '', schedule: '' };
         }
         if (seq !== homeSeq) return homeJob;
         if (screen !== 'home') return;
         watch.shown = shown;
         const name = String(info.name || '').split(',').reverse().join(' ').trim();
-        /* phone was drawn for the width at that moment: a window that became wide meanwhile gets the wide page. */
-        if (phone && onPhone()) {
-            phoneDrawn = Object.assign({ uid: info.uid }, phone);
-            renderPhone(info, phoneDrawn);
-        } else if (parts) {
-            /* web-1.28: a computer. Home and "Can you serve?" are one page; the menu shows one of the two. */
+        if (drawn) {
             const bar = document.getElementById('pcbar');
             if (bar) bar.barHtml = '';
-            render(`
-                <div class="home">
-                <h1 class="title sr-only">${viewNow() === 'availability' ? T('Answer', 'Sagot') : `Hi${name ? ', ' + esc(name) : ''}!`}</h1>
-                ${flashHtml()}
-                ${parts.top ? `<div class="home-top">${parts.top}</div>` : ''}
-                ${parts.wide ? `<div class="uh-home pc-home">${parts.wide}</div>` : ''}
-                <div class="home-avail">${availHtml}</div>
-                </div>`);
+            phoneDrawn = drawn;
+            renderPhone(info, phoneDrawn);
         } else render(`
             <div class="home">
             <div class="home-head">
@@ -2415,14 +2410,14 @@
                 <p class="help version">${versionLine()}</p>
             </div>
             </div>`);
-        openWide();
+        if (!HV) openWide();
         const wanted = wantedProxy && ['proxy-', 'call-', 'reply-'].map((k) => document.getElementById(k + wantedProxy)).find(Boolean);
         if (wanted) (HV ? HV.reveal(wanted) : wanted).scrollIntoView({ block: 'center' });
         /* Opened once: the next refresh shows the page from the top. */
         if (wantedProxy) { wantedProxy = ''; if (/^#proxy=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
     }
 
-    /* web-1.23: Home, Sagot and Schedule as they were last loaded, so the tab changes at once. */
+    /* web-1.23: Home, Sagot and Schedule as they were last loaded, so the tab changes at once (web-1.29: also on a computer). */
     let phoneDrawn = null;
     /** Draws the tab that is open. Only one of them is in the page: both have the buttons of the same duty. */
     function renderPhone(info, drawn, again) {
@@ -2435,18 +2430,20 @@
         const open = same ? folds().filter((d) => d.open && !d.matches('.uh-away-add')).map(title) : [];
         const name = niceName(info.name);
         /* "Offline, this is the last schedule" is wrong when none was saved: the page says so itself. */
-        const html = { availability: drawn.answers, schedule: drawn.schedule }[view];
+        const pc = wide.matches;
+        const html = { availability: pc ? drawn.answersWide : drawn.answers, schedule: drawn.schedule }[view];
         const nothingSaved = !!html && html.startsWith('<section class="uh-card uh-state" role="alert"');
         render(`
             <div class="home uh-page" data-view="${view}">
             <h1 class="title sr-only">${view === 'schedule' ? 'Schedule' : view === 'availability' ? T('Answer', 'Sagot') : `Hi${name ? ', ' + esc(name) : ''}!`}</h1>
             ${flashHtml()}
             ${nothingSaved ? '' : drawn.top}
-            <div class="uh-home">${view === 'home' ? drawn.home + installBox() : html}</div>
+            <div class="uh-home${pc ? (view === 'home' ? ' pc-home' : ' pc-answers') : ''}">${view !== 'home' ? html : pc ? drawn.wide : drawn.home + installBox()}</div>
             </div>`);
         /* The result of an earlier tap is not said again. */
         if (again) main.querySelectorAll('.card-note').forEach((el) => el.remove());
         folds().forEach((d) => { if (open.includes(title(d))) d.open = true; });
+        openWide();
     }
 
     /**
@@ -2807,7 +2804,7 @@
         const was = screen;
         show();
         /* web-1.22: a tab starts at its top (the browser itself would go to the part named #availability). */
-        if (onPhone() && (was === 'home' || screen === 'home') && !/^#proxy=/.test(location.hash)) window.scrollTo(0, 0);
+        if (HV && (was === 'home' || screen === 'home') && !/^#proxy=/.test(location.hash)) window.scrollTo(0, 0);
     });
 
     document.addEventListener('visibilitychange', () => {
