@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.33';
+    const APP_VERSION = 'web-1.34';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1488,7 +1488,9 @@
                 last: { text: text.slice(0, 120), from: key, at: now },
                 read: { [key]: now },
             }, { merge: true });
-            if (!rate.legacy) batch.set(db.doc('rate/' + key), { day: today, count, last: now });
+            // 1.48: the rules want the id of the one message in rate/ (msg). Rules older than 1.48
+            // refuse it, so a refused message is tried again the other way.
+            if (!rate.legacy) batch.set(db.doc('rate/' + key), Object.assign({ day: today, count, last: now }, outbox.oldRules ? {} : { msg: msgRef.id }));
             batch.set(msgRef, { from: key, text, at: now });
             try {
                 await batch.commit();
@@ -1498,9 +1500,10 @@
             } catch (error) {
                 outbox.lastAck = Date.now();
                 // Too soon after a message from another device of the same person, or the day
-                // just changed: read the count again and try once or twice more.
-                if (!error || error.code !== 'permission-denied' || attempt >= 2) throw error;
+                // just changed: read the count again and try a few times more.
+                if (!error || error.code !== 'permission-denied' || attempt >= 3) throw error;
                 fresh = true;
+                outbox.oldRules = !outbox.oldRules;
             }
         }
     }

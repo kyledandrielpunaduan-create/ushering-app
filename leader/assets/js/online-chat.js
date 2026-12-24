@@ -496,7 +496,9 @@
                 last: { text: text.slice(0, 120), from: mine.key, at: now },
                 read: { [mine.key]: now },
             }, { merge: true });
-            if (!rate.legacy) batch.set(db.doc('rate/' + mine.key), { day: today, count, last: now });
+            // 1.48: the rules want the id of the one message in rate/ (msg). Rules older than 1.48
+            // refuse it, so a refused message is tried again the other way.
+            if (!rate.legacy) batch.set(db.doc('rate/' + mine.key), Object.assign({ day: today, count, last: now }, outbox.oldRules ? {} : { msg: msgRef.id }));
             batch.set(msgRef, { from: mine.key, text, at: now });
             try {
                 await batch.commit();
@@ -506,9 +508,10 @@
             } catch (error) {
                 outbox.lastAck = Date.now();
                 // Too soon after a message from another phone of the same person, or the day
-                // just changed: read the count again and try once or twice more.
-                if (!error || error.code !== 'permission-denied' || attempt >= 2) throw error;
+                // just changed: read the count again and try a few times more.
+                if (!error || error.code !== 'permission-denied' || attempt >= 3) throw error;
                 fresh = true;
+                outbox.oldRules = !outbox.oldRules;
             }
         }
     }
