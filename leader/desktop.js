@@ -1,5 +1,5 @@
 /*
- * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability, Replacements and Attendance).
+ * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability, Replacements, Attendance and Schedule).
  *
  * The app itself is the same code as the Android app; build.py copies it here. This file only adds
  * what a wide screen needs, so the Android app never loads it:
@@ -9,7 +9,8 @@
  *  - the Dashboard in two columns, with the next services as a table,
  *  - Assignments as a table with a panel beside it,
  *  - Availability and Attendance as a table where several members can be marked at once,
- *  - Replacements as a list with the chosen post beside it.
+ *  - Replacements as a list with the chosen post beside it,
+ *  - Schedule as a table of all services, with who serves on each post.
  */
 (function () {
     'use strict';
@@ -778,7 +779,7 @@
 
     /* Every list: ⋮ and right-click. */
     function rowMenu(tr, left, top) {
-        const [rows, items] = onBoard() ? [board.rows, assignItems] : (onPeople() ? [people.rows, people.kind.items] : [swaps.rows, swapItems]);
+        const [rows, items] = onBoard() ? [board.rows, assignItems] : (onPeople() ? [people.rows, people.kind.items] : (onPlan() ? [plan.rows, planItems] : [swaps.rows, swapItems]));
         const x = rows.find((row) => row.key === tr.dataset.key);
         if (x) openMenu(x, items(x), left, top);
     }
@@ -842,7 +843,7 @@
         if (!step) return;
         const inMenu = menu && menu.contains(event.target);
         if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps')) return;
-        if (!inMenu && !onBoard()) { if ((onPeople() ? movePeople : moveSwaps)(event.target, step)) event.preventDefault(); return; }
+        if (!inMenu && !onBoard()) { if ((onPeople() ? movePeople : (onPlan() ? movePlan : moveSwaps))(event.target, step)) event.preventDefault(); return; }
         const all = Array.from(inMenu ? menu.querySelectorAll('.overflow-item') : document.querySelectorAll('.dt-assign tbody [data-dt-main]'));
         const row = event.target.closest('tr');
         const at = inMenu ? all.indexOf(event.target) : all.findIndex((el) => row && row.contains(el));
@@ -1452,6 +1453,242 @@
         }
     });
 
+    /* -------------------------------------------------------- Schedule */
+
+    /*
+     * One row for each service, one column for each post. The app's page of the chosen service stays: its Share, Copy
+     * and Print buttons move to the top, and its print page is what comes out of the printer.
+     */
+    const plan = { rows: [], chosen: 0, q: '', show: 'coming', sort: 'date', down: false, page: 0, at: null, print: 0, link: '' };
+    const PLAN_PAGE = 10;
+    const PLAN_SHOW = {
+        coming: ['Coming', (x) => !x.past],
+        open: ['Needs ushers', (x) => !x.past && (x.missing > 0 || !x.posts.length)],
+        past: ['Past', (x) => x.past],
+    };
+    const onPlan = () => !!document.querySelector('.dt-plan');
+    const planLink = (id) => link('schedule/index', { event_id: id });
+
+    function readPlan() {
+        const posts = new Map();
+        DB.all(`SELECT er.id, er.event_id, er.required_count, er.display_order, r.role_name FROM event_roles er INNER JOIN roles r ON r.id = er.role_id
+            ORDER BY er.display_order, r.role_name`).forEach((p) => posts.set(Number(p.id), { event: Number(p.event_id), post: p.role_name, order: Number(p.display_order) || 0, need: Number(p.required_count) || 0, people: [] }));
+        DB.all(`SELECT a.event_role_id, a.assignment_type, a.status, m.full_name FROM assignments a INNER JOIN members m ON m.id = a.member_id
+            WHERE a.status IN ('Assigned', 'Served') ORDER BY m.full_name`).forEach((a) => {
+            const post = posts.get(Number(a.event_role_id));
+            if (post) post.people.push({ name: window.BoardCore.niceName(a.full_name), stands: a.assignment_type === 'Replacement', served: a.status === 'Served' });
+        });
+        const byEvent = new Map();
+        posts.forEach((p) => {
+            p.open = Math.max(0, p.need - p.people.length);
+            byEvent.set(p.event, (byEvent.get(p.event) || []).concat(p));
+        });
+        const today = DB.today();
+        return DB.all(`SELECT id, event_type, event_date, start_time, venue FROM events WHERE status <> 'Cancelled' ORDER BY event_date, start_time, id`).map((e, i) => {
+            const list = byEvent.get(Number(e.id)) || [];
+            const day = App.formatDate(e.event_date, 'short');
+            const row = {
+                key: 'e' + e.id, id: Number(e.id), order: i, date: e.event_date, past: e.event_date < today, posts: list, missing: list.reduce((n, p) => n + p.open, 0),
+                name: [day, App.formatDate(e.start_time, 'time')].filter(Boolean).join(' · '), about: [e.event_type, e.venue].filter(Boolean).join(' · '),
+            };
+            row.words = [row.name, row.about].concat(list.flatMap((p) => [p.post].concat(p.people.map((x) => x.name)))).join(' ').toLowerCase();
+            return row;
+        });
+    }
+
+    const planWords = () => plan.q.toLowerCase().split(/\s+/).filter(Boolean);
+
+    /** Coming services from the nearest one, past services from the latest one. */
+    function shownPlan() {
+        const words = planWords();
+        const way = (plan.down ? -1 : 1) * (plan.show === 'past' && plan.sort === 'date' ? -1 : 1);
+        return plan.rows.filter((x) => PLAN_SHOW[plan.show][1](x) && words.every((w) => x.words.includes(w)))
+            .sort((a, b) => (plan.sort === 'date' ? a.order - b.order : a.missing - b.missing) * way || a.order - b.order);
+    }
+
+    /** The posts most services on this page have get a column; the others share the last one. */
+    function planColumns(rows) {
+        const seen = new Map();
+        rows.forEach((x) => new Set(x.posts.map((p) => p.post)).forEach((post) => {
+            const c = seen.get(post) || { post, times: 0, order: x.posts.find((p) => p.post === post).order };
+            c.times += 1;
+            seen.set(post, c);
+        }));
+        const max = narrow.matches ? 4 : 6;
+        const all = Array.from(seen.values()).sort((a, b) => b.times - a.times || a.order - b.order);
+        const own = all.length > max ? all.slice(0, max - 1) : all;
+        return { own: own.sort((a, b) => a.order - b.order).map((c) => c.post), rest: all.length > max };
+    }
+
+    /** Who serves on these posts of one service. */
+    function planCell(x, posts, named) {
+        if (!posts.length) return '<span class="dt-plan-no">–</span>';
+        const words = planWords();
+        const nameHtml = (m) => {
+            const mark = words.some((w) => m.name.toLowerCase().includes(w));
+            const parts = m.name.split(' ');
+            /* The check stays beside the last word of the name. */
+            const name = m.served ? `${esc(parts.slice(0, -1).join(' '))} <span class="dt-plan-served" title="Served">${esc(parts[parts.length - 1])}${icon('check')}<span class="sr-only"> Served</span></span>` : esc(m.name);
+            return `<li>${mark ? `<mark>${name}</mark>` : name}${m.stands ? ' <small>Replacement</small>' : ''}</li>`;
+        };
+        return posts.map((p) => `${named ? `<small>${esc(p.post)}</small>` : ''}<ul>${p.people.map(nameHtml).join('')}
+            ${p.open ? `<li>${x.past ? `<span class="dt-plan-no">${p.open} open</span>` : `<a class="dt-plan-open" href="${esc(link('assignments/index', { event_id: x.id }))}">${p.open} open<span class="sr-only">: assign ${esc(p.post)}, ${esc(x.name)}</span></a>`}</li>` : ''}</ul>`).join('');
+    }
+
+    function planRow(x, columns) {
+        const { own, rest } = columns;
+        const span = own.length + (rest ? 1 : 0);
+        const cells = x.posts.length ? own.map((post) => `<td>${planCell(x, x.posts.filter((p) => p.post === post))}</td>`).join('') + (rest ? `<td>${planCell(x, x.posts.filter((p) => !own.includes(p.post)), true)}</td>` : '')
+            : (span ? `<td colspan="${span}">${x.past ? '<span class="dt-plan-no">No posts</span>' : `No posts yet. <a class="dt-plan-open" href="${esc(link('event_roles/index', { event_id: x.id }))}">Set up posts</a>`}</td>` : '');
+        const state = !x.posts.length ? App.pill('No posts', 'muted') : (x.missing ? App.pill(`${x.missing} open`, x.past ? 'muted' : 'warn') : App.pill('Complete', 'ok'));
+        return `<tr data-key="${x.key}"${x.id === plan.chosen ? ' class="is-picked"' : ''}>
+            <th scope="row"><a class="dt-plan-when" href="${esc(planLink(x.id))}" data-replace data-dt-main${x.id === plan.chosen ? ' aria-current="true"' : ''}>${esc(x.name)}<small>${esc(x.about)}</small></a></th>${cells}<td>${state}</td>
+            <td class="dt-act"><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
+    }
+
+    function drawPlan() {
+        const table = document.querySelector('.dt-plan table');
+        if (!table) return;
+        const all = shownPlan();
+        const pages = Math.max(1, Math.ceil(all.length / PLAN_PAGE));
+        plan.page = Math.min(plan.page, pages - 1);
+        const from = plan.page * PLAN_PAGE;
+        const rows = all.slice(from, from + PLAN_PAGE);
+        const columns = planColumns(rows);
+        table.tHead.innerHTML = `<tr>${sortHead([['date', 'Service']], plan.sort, plan.down)}${columns.own.map((post) => `<th scope="col">${esc(post)}</th>`).join('')}${columns.rest ? '<th scope="col">Other posts</th>' : ''}${sortHead([['places', 'Places']], plan.sort, plan.down)}<th scope="col"><span class="sr-only">Actions</span></th></tr>`;
+        const none = plan.q ? 'No service matches this search.' : { coming: 'No coming services.', open: 'Every coming service is complete.', past: 'No past services yet.' }[plan.show];
+        table.tBodies[0].innerHTML = rows.map((x) => planRow(x, columns)).join('')
+            || `<tr class="dt-none"><td colspan="3"><p>${none}</p>${plan.q || plan.show !== 'coming' ? '<button type="button" class="button-secondary" data-dt-clear>Show coming services</button>' : '<a class="button-secondary" href="#/events/create">Create event</a>'}</td></tr>`;
+        document.querySelectorAll('.dt-plan [data-dt-show]').forEach((el) => {
+            el.setAttribute('aria-pressed', String(el.dataset.dtShow === plan.show));
+            el.querySelector('b').textContent = plan.rows.filter(PLAN_SHOW[el.dataset.dtShow][1]).length;
+        });
+        document.querySelector('.dt-plan .dt-count').textContent = `${all.length} ${all.length === 1 ? 'service' : 'services'} shown`;
+        const pager = document.querySelector('.dt-pager');
+        pager.hidden = pages < 2;
+        pager.querySelector('span').textContent = `${from + 1} to ${from + rows.length} of ${all.length}`;
+        pager.querySelector('[data-dt-page="-1"]').disabled = !plan.page;
+        pager.querySelector('[data-dt-page="1"]').disabled = plan.page >= pages - 1;
+    }
+
+    /** A service that was just chosen elsewhere (a link, the switcher) must be in the table. */
+    function revealPlan() {
+        const x = plan.rows.find((row) => row.id === plan.chosen);
+        if (!x) return;
+        if (!shownPlan().includes(x)) Object.assign(plan, { q: '', show: x.past ? 'past' : 'coming' });
+        plan.page = Math.floor(shownPlan().indexOf(x) / PLAN_PAGE);
+    }
+
+    function drawSchedule(again) {
+        const main = document.getElementById('main-content');
+        if (!main || notHereYet(main)) return;
+        main.classList.add('dt-page');
+        const bar = main.querySelector('.event-bar');
+        const chosen = bar ? Number(bar.dataset.eventBar) || 0 : 0;
+        const rows = readPlan();
+        if (!bar || !rows.length || (chosen && !rows.some((x) => x.id === chosen))) return; /* no events yet, or a cancelled one: the app says what to do */
+        if (!again) Object.assign(plan, { q: '', show: 'coming', sort: 'date', down: false, page: 0, at: null });
+        const moved = !again || chosen !== plan.chosen || plan.link !== location.hash;
+        Object.assign(plan, { rows, chosen, link: location.hash });
+        if (moved) revealPlan();
+
+        const x = rows.find((row) => row.id === chosen);
+        const need = x ? x.posts.reduce((n, p) => n + Math.max(p.need, p.people.length), 0) : 0;
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-plan screen-only';
+        wrap.innerHTML = `
+    <div class="dt-tools"><div class="dt-progress">${need ? `<strong>${x.missing ? `${need - x.missing} of ${need} places filled` : `All ${need} places are filled`}</strong><span class="dt-bar" aria-hidden="true"><i style="width:${Math.round((need - x.missing) / need * 100)}%"></i></span>` : (x ? '<strong>No posts yet</strong>' : '')}</div><div class="dt-tools-end"></div></div>
+    <section class="card dt-table" aria-label="Services and who serves">
+        <div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search name, post or date</span><input type="search" placeholder="Search name, post or date" autocomplete="off" value="${esc(plan.q)}"></label>
+            <div class="dt-chips" role="group" aria-label="Show">${Object.entries(PLAN_SHOW).map(([key, [label]]) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`).join('')}</div>
+            <span class="sr-only dt-count" role="status"></span></div>
+        <table><thead></thead><tbody></tbody></table>
+        <div class="dt-pager" role="group" aria-label="Pages" hidden><span></span><button type="button" class="button-secondary" data-dt-page="-1">Previous</button><button type="button" class="button-secondary" data-dt-page="1">Next</button></div>
+        <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> choose <span>Right-click a service for more</span></p>
+    </section>`;
+        wrap.querySelector('.dt-tools').prepend(bar);
+        const end = wrap.querySelector('.dt-tools-end');
+        const send = main.querySelector('.ops-send');
+        if (send) end.append(...Array.from(send.children).reverse());
+        else {
+            const empty = main.querySelector('.empty-state');
+            const action = empty && empty.querySelector('a');
+            if (action) { action.className = 'button'; end.append(action); }
+            if (empty) empty.remove();
+        }
+        moveMenu(end);
+        main.querySelector('.page-header').after(wrap);
+        drawPlan();
+        focusPlan(plan.at);
+        if (plan.print) {
+            const print = plan.print === chosen && wrap.querySelector('[data-ops-print]');
+            plan.print = 0;
+            if (print) print.click();
+        }
+    }
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        const tr = target.closest('.dt-plan tbody tr[data-key]');
+        plan.at = tr ? tr.dataset.key : (target.matches('.dt-plan .dt-search input') ? 'search' : null);
+    });
+    function focusPlan(at) {
+        const el = at && document.querySelector(at === 'search' ? '.dt-plan .dt-search input' : `.dt-plan tr[data-key="${at}"] [data-dt-main]`);
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (at === 'search') el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    function movePlan(target, step) {
+        const all = Array.from(document.querySelectorAll('.dt-plan tbody [data-dt-main]'));
+        const tr = target.closest('tr');
+        const next = all[tr ? all.findIndex((el) => tr.contains(el)) + step : (step > 0 ? 0 : all.length - 1)];
+        if (next) next.focus();
+        return true;
+    }
+
+    const planItems = (x) => (x.posts.length ? menuButton(`data-ops-share="${x.id}"`, 'share', 'Share') + menuButton(`data-ops-copy="${x.id}"`, 'copy', 'Copy') + menuButton(`data-dt-print="${x.id}"`, 'print', 'Print or PDF') : '')
+        + menuLink('#/assignments/index?event_id=' + x.id, 'assignments', 'Open Assignments') + menuLink('#/attendance/index?event_id=' + x.id, 'check', 'Open Attendance') + menuLink('#/events/view?id=' + x.id, 'calendar', 'Event details');
+
+    document.addEventListener('click', (event) => {
+        if (!onPlan()) return;
+        const t = event.target;
+        let el;
+        if ((el = t.closest('[data-dt-show]'))) { Object.assign(plan, { show: el.dataset.dtShow, page: 0 }); drawPlan(); }
+        else if ((el = t.closest('[data-dt-sort]'))) {
+            const key = el.dataset.dtSort;
+            Object.assign(plan, { down: plan.sort === key ? !plan.down : key === 'places', sort: key, page: 0 });
+            drawPlan();
+            document.querySelector(`.dt-plan [data-dt-sort="${key}"]`).focus();
+        } else if ((el = t.closest('[data-dt-page]'))) {
+            plan.page += Number(el.dataset.dtPage);
+            drawPlan();
+            if (el.disabled) document.querySelector('.dt-pager button:not(:disabled)').focus();
+        } else if (t.closest('[data-dt-clear]')) {
+            Object.assign(plan, { q: '', show: 'coming', page: 0 });
+            const input = document.querySelector('.dt-search input');
+            input.value = '';
+            drawPlan();
+            input.focus();
+        } else if ((el = t.closest('[data-dt-print]'))) {
+            /* The app prints the service on its page: choose it first. */
+            const id = Number(el.dataset.dtPrint);
+            if (id === plan.chosen) document.querySelector('.dt-tools [data-ops-print]').click();
+            else { plan.print = id; App.navigate('schedule/index?event_id=' + id, { replace: true }); }
+        } else if ((el = t.closest('.dt-plan tbody tr[data-key]')) && !t.closest('a, button') && !String(getSelection())) {
+            const main = el.querySelector('[data-dt-main]');
+            main.focus({ preventScroll: true });
+            main.click();
+        }
+    });
+
+    document.addEventListener('input', (event) => {
+        if (!event.target.matches('.dt-plan .dt-search input')) return;
+        Object.assign(plan, { q: event.target.value, page: 0 });
+        drawPlan();
+    });
+    narrow.addEventListener('change', () => { if (onPlan()) drawPlan(); });
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -1482,6 +1719,7 @@
             else drawPeoplePage(LISTS[path], lastPath === path);
         }
         if (path === 'proxies/index' && wide.matches && !onSwaps()) drawReplacements(lastPath === path);
+        if (path === 'schedule/index' && wide.matches && !onPlan()) drawSchedule(lastPath === path);
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */
@@ -1496,7 +1734,7 @@
         drawBadges();
         /* The "getting the schedule" picture goes away by itself, also when the shared schedule is empty. */
         const now = !!syncState().filling;
-        if (filling && !now && ['index', 'assignments/index', 'availability/index', 'attendance/index', 'proxies/index'].includes(App.currentRoute().path)) App.rerender();
+        if (filling && !now && ['index', 'assignments/index', 'availability/index', 'attendance/index', 'proxies/index', 'schedule/index'].includes(App.currentRoute().path)) App.rerender();
         /* The first answers came in without anything to tell: "Checking" is over. */
         else if (onSwaps() && swaps.live !== requestsLive() && !(App.isDirty && App.isDirty())) App.rerender();
         filling = now;
