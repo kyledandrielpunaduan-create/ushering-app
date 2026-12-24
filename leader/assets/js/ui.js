@@ -1221,7 +1221,8 @@
         const f = Math.max(0, parseInt(filled, 10) || 0);
         const r = Math.max(0, parseInt(required, 10) || 0);
         if (r === 0) return pill(`${f}/0`, 'muted');
-        if (f >= r) return pill(`${f}/${r} Full`, 'ok');
+        if (f > r) return pill(`${f}/${r} · ${f - r} extra`, 'warn');
+        if (f === r) return pill(`${f}/${r} Full`, 'ok');
         return pill(`${f}/${r} Needs ${r - f}`, f === 0 ? 'danger' : 'warn');
     }
 

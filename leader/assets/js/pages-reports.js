@@ -212,7 +212,8 @@
         const events = DB.all(`
             SELECT e.id, e.event_type, e.event_date, e.start_time, e.venue, e.status,
                    COALESCE((SELECT SUM(er.required_count) FROM event_roles er WHERE er.event_id = e.id), 0) AS required_total,
-                   (SELECT COUNT(*) FROM assignments a2 WHERE a2.event_id = e.id AND a2.status IN ('Assigned', 'Served')) AS filled_total
+                   COALESCE((SELECT SUM(MIN(er2.required_count, (SELECT COUNT(*) FROM assignments a2 WHERE a2.event_role_id = er2.id AND a2.status IN ('Assigned', 'Served'))))
+                             FROM event_roles er2 WHERE er2.event_id = e.id), 0) AS filled_total
             FROM events e
             ORDER BY e.event_date DESC, e.start_time DESC
         `);
@@ -657,6 +658,7 @@
      */
     const EVERYONE = 'The shared schedule changes too: the other leaders and the ushers get this data.';
 
+    window.App.sharesSchedule = sharesSchedule;
     function sharesSchedule() {
         try {
             if (localStorage.getItem('ushering-online-enabled') !== '1') return false;
@@ -959,7 +961,7 @@
         const undo = await undoableRestore();
 
         return layout('Backup & restore', `
-    <div class="page-header"><h1>Backup &amp; restore</h1><p class="page-desc">All ministry data is kept only on this computer. Keep a recent backup somewhere safe.</p></div>
+    <div class="page-header"><h1>Backup &amp; restore</h1><p class="page-desc">${sharesSchedule() ? 'The shared schedule is also online. A backup is a copy you can go back to if something goes wrong.' : 'All ministry data is kept only on this computer. Keep a recent backup somewhere safe.'}</p></div>
     ${undo && !preview ? undoHtml(undo, 'backup/index') : ''}
     ${preview ? previewHtml(preview, 'backup/index') : ''}
     <section class="card backup-card" aria-label="Back up">

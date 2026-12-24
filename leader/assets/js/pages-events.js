@@ -123,7 +123,8 @@
             SELECT er.id, er.role_id, r.role_name, er.required_count, er.pair_group, er.display_order,
                    (SELECT COUNT(*) FROM assignments a
                      WHERE a.event_role_id = er.id
-                       AND (a.status IN ('Assigned', 'Served') OR (a.status = 'Did Not Serve' AND e.event_date <= :today))) AS filled_count
+                       AND (a.status IN ('Assigned', 'Served') OR (a.status = 'Did Not Serve' AND e.event_date <= :today))) AS filled_count,
+                   (SELECT COUNT(*) FROM assignments x WHERE x.event_role_id = er.id AND x.status IN ('Assigned', 'Served')) AS serving_count
             FROM event_roles er
             JOIN roles r ON r.id = er.role_id
             JOIN events e ON e.id = er.event_id
@@ -887,16 +888,20 @@
     /* The posts opened on the page: they stay open through a save, until the page is left. */
     const openPosts = new Set();
 
+    /** 1.47: how many more are assigned than the post needs. Someone who did not serve and their substitute count as one. */
+    const extraOf = (post) => Math.max(0, (post.serving_count || 0) - (post.required_count || 0));
+
     /** One post: a row with its fill that opens in place to its ushers, order, pair group and Remove. */
     function postRow(post, eventId, editable, count0) {
         const id = post.id;
         const n = post.required_count;
         const name = esc(post.role_name);
-        const tone = post.filled_count >= n ? 'ok' : (post.filled_count > 0 ? 'some' : 'none');
+        const extra = extraOf(post);
+        const tone = extra ? 'some' : (post.filled_count >= n ? 'ok' : (post.filled_count > 0 ? 'some' : 'none'));
         const head = `
                     <span class="dash-row-text"><span class="dash-row-title post-name">${name}</span>
                         <span class="dash-row-meta">${esc(ushers(n))}${post.pair_group ? ` · Pair ${esc(post.pair_group)}` : ''}</span></span>
-                    <span class="roster-fill" data-tone="${tone}">${post.filled_count}/${n}<span class="sr-only"> assigned</span></span>`;
+                    <span class="roster-fill" data-tone="${tone}">${post.filled_count}/${n}<span class="sr-only"> assigned</span>${extra ? ` · ${extra} extra` : ''}</span>`;
         if (!editable) {
             return `
             <li class="post-item" id="post-${id}">
@@ -1144,7 +1149,10 @@
         /* Keep focus on the tapped button, or the other one when this end is reached. */
         let focus = `#post-${row.id}-${button}`;
         if ((button === 'minus' && next <= MIN_USHERS) || (button === 'plus' && next >= MAX_USHERS)) focus = `#post-${row.id}-${button === 'minus' ? 'plus' : 'minus'}`;
-        return App.inline({ ok: true, message: `${row.role_name}: ${ushers(next)}`, replace: postsReplace(eventId, row.id), focus });
+        const now = postsWithFill(eventId).find((p) => p.id === row.id);
+        const extra = now ? extraOf(now) : 0;
+        const note = extra ? `. ${now.serving_count} are assigned, so ${extra} ${extra === 1 ? 'is' : 'are'} extra. Remove ${extra === 1 ? 'one' : extra} in Assignments.` : '';
+        return App.inline({ ok: true, message: `${row.role_name}: ${ushers(next)}${note}`, replace: postsReplace(eventId, row.id), focus });
     }, { post: true });
 
     /* Up / down arrows: swaps with the neighbour and numbers the posts 1, 2, 3… */

@@ -2593,7 +2593,7 @@
             WHERE a.event_id = :id AND (a.status IN ('Assigned', 'Served') OR (a.status = 'Did Not Serve' AND e.event_date <= :today)) ORDER BY m.full_name`, { id: slots.event, today })
             .forEach((a) => names.set(Number(a.event_role_id), (names.get(Number(a.event_role_id)) || []).concat(window.BoardCore.niceName(a.full_name))));
         return App.PostTools.postsWithFill(slots.event).map((p, i, all) => ({
-            key: 'r' + p.id, id: Number(p.id), name: p.role_name, need: Number(p.required_count) || 0, filled: Number(p.filled_count) || 0,
+            key: 'r' + p.id, id: Number(p.id), name: p.role_name, need: Number(p.required_count) || 0, filled: Number(p.filled_count) || 0, extra: Math.max(0, (Number(p.serving_count) || 0) - (Number(p.required_count) || 0)),
             pair: p.pair_group || '', people: names.get(Number(p.id)) || [], first: !i, last: i === all.length - 1,
         }));
     }
@@ -2603,13 +2603,13 @@
 
     function slotsHtml(x) {
         const gap = Math.max(0, x.need - x.filled);
-        const tone = !gap ? 'ok' : (x.filled ? 'some' : 'none');
+        const tone = !gap && !x.extra ? 'ok' : (x.filled ? 'some' : 'none');
         const { MIN, MAX } = App.PostTools;
         const on = slots.editable;
         return `<tr data-key="${x.key}">
             ${on ? `<td class="dt-order">${slotsForm(x, 'move', slotsButton(x, 'up', 'direction', 'up', `Move ${x.name} up`, icon('arrow-up'), x.first) + slotsButton(x, 'down', 'direction', 'down', `Move ${x.name} down`, icon('arrow-down'), x.last))}</td>` : ''}
             <th scope="row"><a class="dt-usher" href="${esc(link('assignments/index', { event_id: slots.event }))}" data-dt-main data-dt-col="name" title="Open Assignments"><span>${esc(x.name)}<small>${esc(x.people.join(', ')) || 'No one yet'}</small></span></a></th>
-            <td><span class="roster-fill" data-tone="${tone}">${gap && on ? `Needs ${gap}` : `${x.filled} of ${x.need}`}</span></td>
+            <td><span class="roster-fill" data-tone="${tone}">${gap && on ? `Needs ${gap}` : `${x.filled} of ${x.need}${x.extra ? ` · ${x.extra} extra` : ''}`}</span></td>
             <td>${on ? slotsForm(x, 'update', slotsButton(x, 'minus', 'delta', -1, `One fewer usher for ${x.name}`, '<span aria-hidden="true">−</span>', x.need <= MIN)
                 + `<output>${x.need}<span class="sr-only"> ${x.need === 1 ? 'usher' : 'ushers'}</span></output>`
                 + slotsButton(x, 'plus', 'delta', 1, `One more usher for ${x.name}`, '<span aria-hidden="true">+</span>', x.need >= MAX), ' class="dt-step"') : x.need}</td>
@@ -3343,7 +3343,7 @@
         const today = DB.today();
         const list = DB.all(`SELECT e.id, e.event_type, e.event_date, e.start_time, e.venue, e.status,
                 COALESCE((SELECT SUM(er.required_count) FROM event_roles er WHERE er.event_id = e.id), 0) AS need,
-                (SELECT COUNT(*) FROM assignments a WHERE a.event_id = e.id AND a.status IN ('Assigned', 'Served')) AS filled,
+                COALESCE((SELECT SUM(MIN(p.required_count, (SELECT COUNT(*) FROM assignments a WHERE a.event_role_id = p.id AND a.status IN ('Assigned', 'Served')))) FROM event_roles p WHERE p.event_id = e.id), 0) AS filled,
                 (SELECT COUNT(*) FROM attendance t WHERE t.event_id = e.id) AS recorded,
                 (SELECT COUNT(*) FROM availability v WHERE v.event_id = e.id) AS answered
             FROM events e ORDER BY e.event_date, e.start_time, e.id`).map((e) => {

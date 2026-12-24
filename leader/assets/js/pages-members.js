@@ -331,7 +331,7 @@
         const backupDue = !backup.lastBackupAt || (backup.daysSince !== null && backup.daysSince > 7) || backup.changesSince > 20;
         let backupText = '';
         if (!backup.lastBackupAt) {
-            backupText = 'Keep a copy of your data';
+            backupText = App.sharesSchedule && App.sharesSchedule() ? 'Keep a copy of your data' : 'Keep a copy of your data';
         } else {
             const when = backup.daysSince === 0 ? 'today' : (backup.daysSince === 1 ? 'yesterday' : `${backup.daysSince} days ago`);
             backupText = `Last backup: ${when}` + (backup.changesSince > 0 ? ` · ${count(backup.changesSince, 'change')} since then` : '');
