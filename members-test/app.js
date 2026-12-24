@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.25-test';
+    const APP_VERSION = 'web-1.27-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -47,6 +47,9 @@
     /* web-1.18: the wide layout. #availability is the home screen that shows only the questions there. */
     const wide = window.matchMedia('(min-width: 1024px)');
     let chatCount = 0;
+    /* web-1.26, phone: the chats as last loaded { uid, key, chats, people }, and who the open chat is with { key, name }. */
+    let chatsKept = null;
+    let chatWith = null;
     let unanswered = 0;
     let sideHtml = '';
 
@@ -92,11 +95,24 @@
             new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message || 'No internet connection. Try again.')), ms); }),
         ]).finally(() => clearTimeout(timer));
     }
+    /* web-1.27: on a phone the same problem in the member's own language, as on Android (1.42). */
+    const PROBLEM_TL = [
+        [/^No internet connection\. Joining/, 'Walang internet. Kailangan ng internet para sumali.'],
+        [/^No internet connection/, 'Walang internet. Subukan ulit kapag may internet na.'],
+        [/^You don’t have access/, 'Walang access ang phone na ito sa schedule. Humingi ng bagong code sa leader mo.'],
+        [/^That code was already used/, 'Nagamit na ang code na iyan. Humingi ng bagong code sa leader mo.'],
+        [/^That code is not right/, 'Mali ang code. I-check ito, o humingi ng bagong code sa leader mo.'],
+        [/^That is a leader code/, 'Code iyan ng leader. Humingi ng code para sa usher.'],
+        [/^This app is not set up/, 'Hindi pa naka-set up ang app na ito. Sabihin sa leader mo.'],
+        [/^Something went wrong/, 'May naging problema. Subukan ulit.'],
+    ];
     function plain(error) {
         const code = error && error.code ? String(error.code) : '';
-        if (code.includes('network') || code === 'unavailable') return 'No internet connection. Try again.';
-        if (code.includes('permission-denied')) return 'You don’t have access to the schedule. Ask your leader for a new code.';
-        return (error && error.message) || 'Something went wrong. Try again.';
+        let text = (error && error.message) || 'Something went wrong. Try again.';
+        if (code.includes('network') || code === 'unavailable') text = 'No internet connection. Try again.';
+        else if (code.includes('permission-denied')) text = 'You don’t have access to the schedule. Ask your leader for a new code.';
+        const found = onPhone() && PROBLEM_TL.find(([re]) => re.test(text));
+        return found ? T(text, found[1]) : text;
     }
     function normalizeCode(v) {
         return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -967,7 +983,7 @@
     /** A Messenger link opened where nobody is joined: Android opens its app, an iPhone its Home Screen app. */
     function proxyLinkScreen() {
         const android = /Android/i.test(navigator.userAgent);
-        render(`
+        const page = `
             <h1 class="title">${T('Replacement needed', 'Kailangan ng kapalit')}</h1>
             ${langSwitch()}
             <p>${T('A member can’t serve today and is asking if you can take their place.', 'May member na hindi makakapag-serve ngayon at nagtatanong kung puwede kang pumalit.')}</p>
@@ -975,7 +991,8 @@
                 <p class="help">${T('If nothing opens, open the Ushering app yourself. The request is on top.', 'Kung walang bumukas, ikaw na ang magbukas ng Ushering app. Nasa itaas ang request.')}</p>`
         : `<p class="notice notice-info">${T('Open <strong>Ushering</strong> from your Home Screen. The request is on top.', 'Buksan ang <strong>Ushering</strong> sa Home Screen mo. Nasa itaas ang request.')}</p>`}
             <button type="button" class="button-secondary button-block" data-act="proxy-join">${T('I have an invite code', 'May invite code ako')}</button>
-            <p class="help">${T('Not on the app? Reply in Messenger that you can. Your Director will confirm it.', 'Wala sa app? Mag-reply sa Messenger na puwede ka. Ang Director ang magkukumpirma.')}</p>`);
+            <p class="help">${T('Not on the app? Reply in Messenger that you can. Your Director will confirm it.', 'Wala sa app? Mag-reply sa Messenger na puwede ka. Ang Director ang magkukumpirma.')}</p>`;
+        render(onPhone() ? `<div class="uh-home uh-join uh-link">${page}</div>` : page);
     }
 
     /* ---------------------------------------------------------------- chat */
@@ -1012,6 +1029,7 @@
         const chats = [];
         snap.forEach((d) => chats.push(Object.assign({ id: d.id }, d.data())));
         chats.sort((a, b) => millis(b.last && b.last.at) - millis(a.last && a.last.at));
+        chats.fromCache = !!(snap.metadata && snap.metadata.fromCache);
         return chats;
     }
     const unreadOf = (c, key) => !!(c.last && c.last.from && c.last.from !== key && millis(c.last.at) > millis(c.read && c.read[key]));
@@ -1035,6 +1053,7 @@
 
     async function chatsScreen(info) {
         stopLive();
+        if (onPhone()) return phoneChats(info);
         render(`<p class="loading">${T('Loading messages…', 'Nilo-load ang mga mensahe…')}</p>`);
         const key = myKey(info);
         let chats = [];
@@ -1055,6 +1074,34 @@
             return;
         }
         render(`<a class="back-link" href="#">‹ ${T('Your duties', 'Mga duty mo')}</a>` + chatListHtml(chats, people, key, problem, ''));
+    }
+
+    /** web-1.26: the chats on a phone, as on Android (1.41). */
+    function phoneChats(info) {
+        const key = myKey(info);
+        const html = (v) => HV.chats({
+            chats: v.chats.map((c) => {
+                const other = c.members.find((k) => k !== key);
+                const p = v.people.find((x) => x.key === other);
+                return { other, name: niceName((p && p.name) || (c.names && c.names[other]) || T('Someone', 'Isang tao')), unread: unreadOf(c, key),
+                    text: c.last ? (c.last.from === key ? T('You: ', 'Ikaw: ') : '') + c.last.text : '', time: clockText(millis(c.last && c.last.at)) };
+            }),
+            people: v.people.map((p) => ({ key: p.key, name: niceName(p.name), find: `${p.name} ${niceName(p.name)}`.toLowerCase() })),
+        });
+        return phoneSub('chats', {
+            title: T('Messages', 'Mga mensahe'),
+            wait: T('Getting your messages…', 'Kinukuha ang mga mensahe mo…'),
+            fail: T('The messages could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga mensahe. Tingnan ang internet connection.'),
+            failTitle: T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'),
+            old: T('These are the messages saved on this phone.', 'Ito ang mga mensaheng naka-save sa phone na ito.'),
+        }, chatsKept && chatsKept.uid === info.uid ? html(chatsKept) : '', async () => {
+            const [chats, all] = await Promise.all([loadChats(key), loadDirectory()]);
+            const people = all.filter((p) => p.key !== key);
+            if (chats.fromCache && !chats.length && !people.length) return { html: '', cached: true };
+            chatsKept = { uid: info.uid, key, chats, people };
+            chatCount = chats.filter((c) => unreadOf(c, key)).length;
+            return { html: html(chatsKept), cached: chats.fromCache };
+        });
     }
 
     /** The chats and the "New message" list; `open` is the chat shown beside it (wide layout). */
@@ -1136,13 +1183,25 @@
             : T('No duty in the next 4 weeks', 'Walang duty sa susunod na 4 na linggo');
     }
 
+    /** The date between messages; on a phone, today and yesterday in words. */
+    function dayWord(ms) {
+        const d = new Date(ms);
+        if (onPhone()) {
+            const back = new Date();
+            if (d.toDateString() === back.toDateString()) return T('Today', 'Ngayong araw');
+            back.setDate(back.getDate() - 1);
+            if (d.toDateString() === back.toDateString()) return T('Yesterday', 'Kahapon');
+        }
+        return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
     function bubbles(list, key) {
         if (!list.length) return `<li class="chat-empty">${T('Say hello! Your message goes straight to their phone.', 'Mag-hello! Diretso sa phone nila ang mensahe mo.')}</li>`;
         let lastDay = '';
         return list.map((m) => {
             const ms = millis(m.at) || Date.now();
             const day = new Date(ms).toDateString();
-            const sep = day !== lastDay ? `<li class="chat-day">${esc(new Date(ms).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</li>` : '';
+            const sep = day !== lastDay ? `<li class="chat-day">${esc(dayWord(ms))}</li>` : '';
             lastDay = day;
             return `${sep}<li class="chat-msg${m.from === key ? ' is-mine' : ''}${m.pending ? ' is-pending' : ''}">
                 <p class="chat-text">${esc(m.text)}</p>
@@ -1151,6 +1210,8 @@
     }
 
     function markRead(chatId, key) {
+        const seen = chatsKept && chatsKept.key === key && chatsKept.chats.find((c) => c.id === chatId);
+        if (seen && seen.last) seen.read = Object.assign({}, seen.read, { [key]: seen.last.at });
         ensureFirebase().db.doc('chats/' + chatId).set({ read: { [key]: ts() } }, { merge: true }).catch(() => { /* not a chat yet */ });
     }
 
@@ -1233,33 +1294,47 @@
         if (live.chatId === chatId && document.getElementById('chat-log')) return;
         stopLive();
         const loading = `<p class="loading">${T('Loading…', 'Naglo-load…')}</p>`;
-        render(wide.matches && sideHtml ? chatPanes(loading) : loading);
+        const phone = onPhone();
+        if (phone) {
+            const known = chatsKept && chatsKept.uid === info.uid && chatsKept.people.find((x) => x.key === other);
+            chatWith = { key: other, name: known ? niceName(known.name) : '' };
+            window.scrollTo(0, 0);
+        }
+        render(phone ? HV.skeleton(T('Getting your messages…', 'Kinukuha ang mga mensahe mo…')) : wide.matches && sideHtml ? chatPanes(loading) : loading);
         let people = [];
         let chat = null;
+        let offline = false;
         try {
             await withTimeout(ensureFirebase().ready, NET_MS);
             people = await loadDirectory();
             try {
                 const snap = await getQuiet(ensureFirebase().db.doc('chats/' + chatId));
                 chat = snap.exists ? snap.data() : null;
-            } catch (_) { /* no chat yet: reading a missing chat is refused */ }
+                offline = !!(snap.metadata && snap.metadata.fromCache);
+            } catch (error) { /* no chat yet: reading a missing chat is refused */
+                offline = !!error && error.code === 'unavailable';
+            }
         } catch (error) {
+            if (screen !== 'chat:' + other) return;
+            if (phone) return render(`<div class="uh-home">${HV.failed(plain(error), T('Can’t load the messages', 'Hindi ma-load ang mga mensahe'))}</div>`);
             return render(`<a class="back-link" href="#chats">‹ ${T('Messages', 'Mga mensahe')}</a><p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
         }
         if (screen !== 'chat:' + other) return;
         const p = people.find((x) => x.key === other);
         const name = (p && p.name) || (chat && chat.names && chat.names[other]) || '';
         if (!name) { location.hash = '#chats'; return; }
+        if (phone) chatWith = { key: other, name: niceName(name) };
+        /* On a phone the name and the way back are in the band. */
         const box = `
-            <div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
-                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div>
+            ${phone ? `<h1 class="title">${esc(niceName(name))}</h1>${offline ? HV.updated(true, 'chat', T('These are the saved messages. You can send when you have internet again.', 'Ito ang mga naka-save na mensahe. Makakapag-send ka kapag may internet na.')) : ''}` : `<div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
+                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div>`}
             <div class="chat-screen">
                 <div id="chat-request" data-with="${esc(other)}"></div>
                 <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}" aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
                 <form class="chat-form" id="chat-form" data-with="${esc(other)}" data-name="${esc(name)}">
                     <label class="sr-only" for="chat-text">${T('Message to', 'Mensahe kay')} ${esc(niceName(name))}</label>
                     <textarea id="chat-text" name="text" rows="1" maxlength="${TEXT_MAX}" placeholder="${T('Message', 'Mensahe')}" enterkeyhint="send" autocomplete="off"></textarea>
-                    <button type="submit" class="button chat-send">${T('Send', 'Ipadala')}</button>
+                    ${phone ? `<button type="submit" class="button chat-send" aria-label="${T('Send', 'Ipadala')}">${HV.icon('next')}</button>` : `<button type="submit" class="button chat-send">${T('Send', 'Ipadala')}</button>`}
                 </form>
             </div>`;
         if (wide.matches) {
@@ -1548,8 +1623,12 @@
         const on = !!info && !!at && onPhone();
         document.body.classList.toggle('has-tabs', on);
         /* web-1.25: a page opened from another one has its name and the way back in the band. */
-        const sub = !!info && onPhone() && !!B && { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso') }[screen];
+        const chat = !!info && onPhone() && screen.startsWith('chat:') ? screen.slice(5) : '';
+        const ask = !!info && onPhone() && screen === 'ask';
+        const sub = chat ? (chatWith && chatWith.key === chat && chatWith.name) || T('Messages', 'Mga mensahe')
+            : ask ? 'AI helper' : !!info && onPhone() && !!B && { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso') }[screen];
         document.body.classList.toggle('has-sub', !!sub);
+        document.body.classList.toggle('has-chat', !!chat || ask);
         if (!nav || !band) return;
         const name = info ? HV && HV.first(info.name) : '';
         const title = sub || !on ? sub || 'Ushering Ministry' : { home: `Hi${name ? ', ' + name : ''}!`, answer: T('Answer', 'Sagot'), schedule: 'Schedule', messages: T('Messages', 'Mga mensahe') }[at];
@@ -1558,9 +1637,18 @@
         const html = on ? HV.tabs(at, { answer: unanswered, messages: chatCount }) : '';
         if (nav.tabsHtml !== html) { nav.innerHTML = html; nav.tabsHtml = html; }
         nav.hidden = !on;
-        const back = band.querySelector('.uh-back');
-        if (sub && !back) band.insertAdjacentHTML('afterbegin', `<a class="uh-back" href="#" aria-label="${T('Back to Home', 'Bumalik sa Home')}">${HV.icon('back')}</a>`);
-        if (!sub && back) back.remove();
+        let back = band.querySelector('.uh-back');
+        if (sub && !back) {
+            band.insertAdjacentHTML('afterbegin', `<a class="uh-back">${HV.icon('back')}</a>`);
+            back = band.querySelector('.uh-back');
+        }
+        if (sub) {
+            back.setAttribute('href', chat ? '#chats' : '#');
+            back.setAttribute('aria-label', chat ? T('Back to messages', 'Bumalik sa mga mensahe') : T('Back to Home', 'Bumalik sa Home'));
+        } else if (back) back.remove();
+        const role = band.querySelector('.chat-role');
+        if (/^l/.test(chat) && !role) brand.insertAdjacentHTML('afterend', '<span class="chat-role">Leader</span>');
+        if (!/^l/.test(chat) && role) role.remove();
         let me = band.querySelector('.uh-me');
         if (on && !me) {
             band.insertAdjacentHTML('beforeend', '<button type="button" class="uh-me" aria-haspopup="dialog"><span aria-hidden="true"></span></button>');
@@ -1717,7 +1805,7 @@
     const helper = window.AskCore ? window.AskCore.create({
         T, esc, lang, leader: () => false, relayUrl: relayAddress,
         idToken: async () => { const user = ensureFirebase().auth.currentUser; return user ? user.getIdToken() : ''; },
-        sendLabel: () => T('Ask', 'Itanong'),
+        sendLabel: () => (onPhone() ? HV.icon('next') : T('Ask', 'Itanong')),
         facts: () => { const info = load(); return info && B ? window.AskCore.memberFacts(ensureFirebase().db, info.memberId, todayIso(), nowLocal().slice(11, 16)) : null; },
     }) : null;
     let helperOn = false;
@@ -1726,12 +1814,13 @@
     }
     async function askScreen(info) {
         stopLive();
-        const head = subHead(T('AI helper', 'AI helper'));
-        render(head + '<p class="loading">…</p>');
+        const phone = onPhone();
+        const head = phone ? '<h1 class="title sr-only">AI helper</h1>' : subHead(T('AI helper', 'AI helper'));
+        render(phone ? HV.skeleton(T('Opening the AI helper…', 'Binubuksan ang AI helper…')) : head + '<p class="loading">…</p>');
         try {
             await withTimeout(ensureFirebase().ready, NET_MS);
         } catch (error) {
-            if (screen === 'ask') render(head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
+            if (screen === 'ask') render(phone ? `<div class="uh-home">${HV.failed(plain(error), T('Can’t open the AI helper', 'Hindi mabuksan ang AI helper'))}</div>` : head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
             return;
         }
         if (screen !== 'ask') return;
@@ -1769,9 +1858,24 @@
      * load → { html ('' = nothing yet), cached }; now = the same from what Home loaded, shown until then.
      */
     async function phoneSub(name, words, now, load) {
-        const page = (html) => render(`<h1 class="title sr-only">${words.title}</h1><div class="uh-home" data-uh-page="${name}">${html}</div>`);
+        const page = (html) => {
+            /* web-1.26: "New message" stays open, with the name being typed, when the list is drawn again. */
+            const open = main.querySelector('.chat-new[open]');
+            const was = open && open.querySelector('#chat-search');
+            const typing = !!was && was === document.activeElement;
+            render(`<h1 class="title sr-only">${words.title}</h1><div class="uh-home" data-uh-page="${name}">${html}</div>`);
+            const again = open && main.querySelector('.chat-new');
+            if (!again) return;
+            again.open = true;
+            const box = again.querySelector('#chat-search');
+            if (!was || !box) return;
+            box.value = was.value;
+            if (typing) box.focus({ preventScroll: true });
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        const here = main.querySelector(`[data-uh-page="${name}"]`);
         if (now) page(now); else render(HV.skeleton(words.wait));
-        window.scrollTo(0, 0);
+        if (!here || !now) window.scrollTo(0, 0);
         let body;
         try {
             await withTimeout(ensureFirebase().ready, NET_MS, words.fail);
@@ -1904,6 +2008,7 @@
     }
 
     function installScreen() {
+        if (onPhone()) return render(HV.install(langSwitch(), pendingCode ? showCode(pendingCode) : ''));
         render(`
             <h1 class="title">Add to Home Screen first</h1>
             <p>So you can get notifications on your iPhone, open this app from your Home Screen. It takes 3 taps:</p>
@@ -1920,6 +2025,7 @@
 
     function joinScreen(problem, code) {
         const value = code || pendingCode;
+        if (onPhone()) return render(HV.join(langSwitch() + flashHtml(), value ? showCode(value) : '', problem));
         render(`
             <h1 class="title">${T('Join as an usher', 'Sumali bilang usher')}</h1>
             ${langSwitch()}
@@ -2551,14 +2657,16 @@
         if (/^cal-/.test(act)) return calClick(act, el.getAttribute('data-day'));
         if (act === 'lang') {
             try { localStorage.setItem(LANG_KEY, el.getAttribute('data-lang') === 'en' ? 'en' : 'tl'); } catch (_) { /* private mode */ }
-            return show();
+            /* web-1.27: a code already typed stays. */
+            const typed = onPhone() && !info && main.querySelector('#code');
+            return typed ? joinScreen('', normalizeCode(typed.value)) : show();
         }
         if (act === 'skip-install') {
             try { sessionStorage.setItem('usher-skip-install', '1'); } catch (_) { /* ignore */ }
             return joinScreen();
         }
         if (act === 'copy') {
-            try { await navigator.clipboard.writeText(showCode(pendingCode)); el.textContent = 'Copied'; } catch (_) { el.textContent = showCode(pendingCode); }
+            try { await navigator.clipboard.writeText(showCode(pendingCode)); el.textContent = onPhone() ? T('Copied', 'Nakopya na') : 'Copied'; } catch (_) { el.textContent = showCode(pendingCode); }
             return;
         }
         if (!info) return show();
@@ -2636,10 +2744,12 @@
             document.getElementById(box.getAttribute('data-filter')).querySelectorAll('li').forEach((li) => { li.hidden = !!q && !li.getAttribute('data-name').includes(q); });
         } else if (box.id === 'chat-search') {
             const q = box.value.trim().toLowerCase();
-            main.querySelectorAll('#chat-people > li').forEach((li) => {
+            main.querySelectorAll('#chat-people > li:not(#chat-none)').forEach((li) => {
                 const a = li.querySelector('[data-name]');
                 li.hidden = !!q && !(a && a.getAttribute('data-name').includes(q));
             });
+            const none = main.querySelector('#chat-none');
+            if (none) none.hidden = !!main.querySelector('#chat-people > li:not(#chat-none):not([hidden])');
         }
     });
 

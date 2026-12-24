@@ -24,6 +24,7 @@
         alert: '<path d="M10.3 4.2 2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/>',
         megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z"/><path d="M15 8.5a4 4 0 0 1 0 7"/><path d="M18 6a7.5 7.5 0 0 1 0 12"/>',
         lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+        next: '<path d="M5 12h14m-7-7 7 7-7 7"/>',
         back: '<path d="M19 12H5m7 7-7-7 7-7"/>',
         bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4Z"/><path d="M10 21h4"/>',
         swap: '<path d="M7 4 3 8l4 4"/><path d="M3 8h14m0 12 4-4-4-4"/><path d="M21 16H7"/>',
@@ -339,6 +340,63 @@
                 + part(T('What changed', 'Mga nagbago'), groups.change) + part(T('Announcements', 'Mga anunsyo'), groups.news);
         }
 
+        /* -------------------------------------------------------- messages */
+
+        /**
+         * web-1.26, as on Android (1.41): one card of chats; "New message" shows the names in its place.
+         * chats = [{ other, name, unread, text, time }], people = [{ key, name, find }].
+         */
+        function chats({ chats: list, people: names }) {
+            const face = (name) => `<span class="chat-avatar" aria-hidden="true">${esc(B.initials(name))}</span>`;
+            const role = (key) => (/^l/.test(key) ? ' <span class="chat-role">Leader</span>' : '');
+            const talked = new Set(list.map((c) => c.other));
+            const rows = list.map((c) => `<li><a class="uh-row chat-row${c.unread ? ' is-unread' : ''}" href="#chat=${esc(c.other)}">${face(c.name)}
+                <span class="uh-row-text"><strong>${esc(c.name)}${role(c.other)}</strong><span class="chat-last">${esc(c.text)}</span>
+                    <span class="uh-chat-when">${c.unread ? newPill() : ''}${esc(c.time)}</span></span>${icon('chevron')}</a></li>`).join('');
+            const pick = names.map((p) => `<li><a class="uh-row chat-person" href="#chat=${esc(p.key)}" data-name="${esc(p.find)}">${face(p.name)}
+                <span class="uh-row-text"><strong>${esc(p.name)}${role(p.key)}</strong>${talked.has(p.key) ? `<span>${T('You have a chat', 'May usapan na kayo')}</span>` : ''}</span>${icon('chevron')}</a></li>`).join('');
+            const search = T('Search by name', 'Hanapin ang pangalan');
+            return `<details class="chat-new">
+                <summary class="button button-block"><span class="uh-chat-open">${icon('plus')}${T('New message', 'Bagong mensahe')}</span><span class="uh-chat-close">${icon('x')}${T('Close', 'Isara')}</span></summary>
+                ${names.length ? `<h2>${T('Who will you write to?', 'Kanino ka susulat?')}</h2>
+                    <label class="sr-only" for="chat-search">${search}</label>
+                    <input id="chat-search" class="text-input" type="search" placeholder="${search}" autocomplete="off" enterkeyhint="search">
+                    <ul class="uh-card uh-inbox" id="chat-people">${pick}<li id="chat-none" hidden>${T('No one has that name.', 'Walang ganyang pangalan.')}</li></ul>`
+                    : `<p class="uh-card uh-chat-nobody">${T('Nobody to message yet. People show here once they use the app.', 'Wala pang puwedeng i-message. Lalabas dito ang mga tao kapag gumagamit na sila ng app.')}</p>`}
+                </details>
+                <div class="uh-chats">${rows ? `<ul class="uh-card uh-inbox chat-list" aria-label="${T('Chats', 'Mga usapan')}">${rows}</ul>`
+                    : nothing('message', T('No messages yet', 'Wala pang mensahe'), T('Tap “New message” to write to a leader or to another usher.', 'Pindutin ang “Bagong mensahe” para sumulat sa leader o sa kapwa usher.'))}</div>`;
+        }
+
+        /* ------------------------------------------------- join, iPhone */
+
+        /** web-1.27, as on Android (1.42): one card; a problem shows under the box. top = the language buttons and a message. */
+        function join(top, code, problem) {
+            return `<div class="uh-home uh-join"><h1>${T('Join as an usher', 'Sumali bilang usher')}</h1>${top}
+                <form id="join-form" class="uh-card" novalidate>
+                    <label for="code">${T('Type your invite code', 'I-type ang invite code mo')}</label>
+                    <p id="code-help">${T('It is in the message your leader sent you, for example in Messenger.', 'Nasa mensahe ito na ipinadala ng leader mo, halimbawa sa Messenger.')}</p>
+                    <input id="code" name="code" class="code-input" type="text" value="${esc(code)}" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD-1234" enterkeyhint="go" autofocus aria-describedby="${problem ? 'code-error ' : ''}code-help"${problem ? ' aria-invalid="true"' : ''}>
+                    ${problem ? `<p class="uh-problem" id="code-error" role="alert">${icon('alert')}<span>${esc(problem)}</span></p>` : ''}
+                    <button type="submit" class="button button-block">${T('Join', 'Sumali')}</button>
+                    <p class="uh-aside">${T('You only do this once on this phone. It needs the internet.', 'Isang beses mo lang ito gagawin sa phone na ito. Kailangan ng internet.')}</p>
+                </form>
+                <p class="uh-join-foot">${T('No code yet? Ask your leader for one.', 'Wala ka pang code? Humingi sa leader mo.')}</p></div>`;
+        }
+
+        /** An iPhone in Safari: the app goes on the Home Screen first. The names of the buttons stay as on the iPhone. */
+        function install(top, code) {
+            return `<div class="uh-home uh-join"><h1>${T('Add to Home Screen first', 'Ilagay muna sa Home Screen')}</h1>${top}
+                <section class="uh-card uh-install"><p>${T('This way your iPhone can get notifications. It takes 3 taps:', 'Para makatanggap ng abiso ang iPhone mo. 3 pindot lang ito:')}</p>
+                <ol><li>${T('Tap the <strong>Share</strong> button <span class="share-icon" aria-hidden="true"></span> at the bottom of Safari (on an iPad, at the top).', 'Pindutin ang <strong>Share</strong> <span class="share-icon" aria-hidden="true"></span> sa ibaba ng Safari (sa itaas kung iPad).')}</li>
+                    <li>${T('Scroll down and tap <strong>Add to Home Screen</strong>. If you don’t see it, tap <strong>Edit Actions</strong> first.', 'Mag-scroll pababa at pindutin ang <strong>Add to Home Screen</strong>. Kung wala, pindutin muna ang <strong>Edit Actions</strong>.')}</li>
+                    <li>${T('Tap <strong>Add</strong>, then open <strong>Ushering</strong> from your Home Screen.', 'Pindutin ang <strong>Add</strong>, tapos buksan ang <strong>Ushering</strong> sa Home Screen mo.')}</li></ol></section>
+                ${code ? `<section class="uh-card uh-install"><p>${T('Your invite code. Copy it: you type it once in the app on your Home Screen.', 'Ang invite code mo. Kopyahin ito: ita-type mo ito nang isang beses sa app na nasa Home Screen.')}</p>
+                    <p class="uh-code">${esc(code)}</p><button type="button" class="button button-block" data-act="copy">${T('Copy code', 'Kopyahin ang code')}</button></section>` : ''}
+                <button type="button" class="button-ghost button-block" data-act="skip-install">${T('Continue in Safari', 'Magpatuloy sa Safari')}</button>
+                <p class="uh-join-foot">${T('On an iPhone older than iOS 16.4 there are no notifications, but you can still see your duties here.', 'Sa iPhone na mas luma sa iOS 16.4, walang abiso, pero makikita mo pa rin dito ang mga duty mo.')}</p></div>`;
+        }
+
         /* ---------------------------------------------------------- loading */
 
         function skeleton(text) {
@@ -348,7 +406,7 @@
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(70, 20)}${bar(90, 16)}</div></div>`;
         }
 
-        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, schedule, news, inbox, nothing, redraw, skeleton };
+        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, schedule, news, inbox, chats, join, install, nothing, redraw, skeleton };
     }
 
     window.HomeView = { create };
