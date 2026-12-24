@@ -601,6 +601,91 @@
     .dt-form .form-actions { position: sticky; z-index: 1; bottom: 0; display: flex; gap: 10px; margin: 18px -18px 0; padding: 12px 18px; background: var(--color-surface); border-top: 1px solid var(--color-border); }
     .dt-form .form-actions > * { width: auto; min-height: 44px; flex: 1 1 0; margin: 0; }
 
+    /* ------------------------------------------------------- Messages */
+
+    .dt-page > .dt-chats { display: flex; max-width: 1320px; height: calc(100vh - var(--topbar-h, 56px) - 44px); min-height: 380px; flex-direction: column; }
+    .app-content.dt-page:has(> .dt-chats) { padding-bottom: 24px; }
+    .dt-chats .dt-tools { flex: none; min-height: 44px; }
+    .dt-chats .dt-tools-end .button { display: inline-flex; align-items: center; gap: 8px; }
+    .dt-talk-columns { display: grid; min-height: 0; flex: 1; grid-template-columns: 380px minmax(0, 1fr); gap: 20px; }
+    .dt-talk-columns > .card { display: flex; min-width: 0; min-height: 0; flex-direction: column; margin: 0; padding: 0; overflow: hidden; }
+    .dt-chats .dt-talk-columns > .card > * { margin: 0; }
+    .dt-chats .dt-table-tools { flex: none; gap: 10px; margin: 0; border-bottom: 1px solid var(--color-border); }
+    .dt-chats .dt-search { min-width: 0; flex: 1; }
+    .dt-chats .dt-chips[hidden] { display: none; }
+    .dt-talks { min-height: 0; flex: 1; overflow-y: auto; scrollbar-width: thin; }
+    .dt-page .dt-talks :is(ul, li, li > *) { margin: 0; }
+    .dt-talks ul { padding: 0; list-style: none; }
+    .dt-talks h2 { margin: 0; padding: 14px 18px 8px; font-size: 16px; }
+    .dt-talks li { position: relative; }
+    .dt-talks :is(li + li, ul + h2) { border-top: 1px solid var(--color-border); }
+    .dt-talk { display: flex; min-height: 68px; align-items: center; gap: 12px; padding: 10px 46px 10px 18px; color: var(--color-text); text-decoration: none; }
+    .dt-talk:hover { background: var(--color-surface-2); }
+    .dt-talk[aria-current] { background: var(--color-primary-soft); box-shadow: inset 3px 0 0 var(--color-primary); }
+    .dt-talk:focus-visible { outline-offset: -3px; }
+    .dt-chats .chat-avatar { flex: none; }
+    .dt-talk-text { display: grid; min-width: 0; flex: 1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; font-weight: 400; }
+    .dt-talk-text > :is(strong, span) { overflow: hidden; grid-column: 1; text-overflow: ellipsis; white-space: nowrap; }
+    .dt-talk-text strong { font-weight: 600; }
+    .dt-talk-text > span { color: var(--color-text-muted); font-size: 14px; }
+    .dt-talk-text > span:last-child { grid-column: 1 / -1; }
+    .dt-talk-text time { color: var(--color-text-muted); font-size: 13px; }
+    .dt-talk-text b { justify-self: end; padding: 0 8px; color: #fff; background: var(--color-danger); border-radius: 999px; font-size: 12px; line-height: 20px; }
+    .dt-talks .is-unread :is(strong, .dt-talk-text > span) { color: var(--color-text); font-weight: 700; }
+    .dt-talks li > .button-icon { position: absolute; top: 50%; right: 6px; width: 36px; min-width: 36px; height: 36px; min-height: 36px; transform: translateY(-50%); }
+    .dt-talks li > .button-icon .icon { width: 18px; height: 18px; }
+    .dt-talk-bones { display: grid; gap: 14px; padding: 18px; }
+    .dt-chats .dt-hint { margin: auto; }
+    .dt-chats .dt-hint button { width: auto; min-height: 44px; }
+
+    .dt-talk-panel > header { display: flex; flex: none; align-items: center; gap: 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--color-border); }
+    .dt-talk-panel > header > * { flex: none; margin: 0; }
+    .dt-talk-panel > header h2 { min-width: 0; flex: 1; font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+    .dt-talk-panel > header a { width: auto; min-height: 40px; padding: 0 16px; font-size: 15px; }
+    .dt-talk-panel > header button { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+    .dt-talk-body { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; }
+    .dt-talk-body > * { margin: 0; }
+    .dt-talk-body > .notice-danger { margin: 20px; }
+    .dt-talk-body .chat-not-joined { margin: auto; }
+    .dt-talk-body .chat-screen { min-height: 0; flex: 1; gap: 0; }
+    /* The app measures the height for a phone screen; here the panel gives it. */
+    .dt-talk-body .chat-log { height: auto !important; min-height: 0 !important; max-height: none !important; flex: 1; padding: 16px 20px; scrollbar-width: thin; }
+    .dt-talk-body .chat-log > :first-child { margin-top: auto; }
+    .dt-talk-body .chat-msg { max-width: min(76%, 600px); }
+    .dt-talk-body .chat-form { position: static; padding: 12px 20px; background: none; border-top: 1px solid var(--color-border); }
+    .dt-talk-body .chat-form > * { margin: 0; }
+    .dt-talk-body .dt-keys { flex: none; padding: 0 20px 12px; border: 0; }
+    .dt-talk-body .dt-keys kbd:not(:first-child, :nth-child(2)) { margin-left: 0; }
+
+    /* -------------------------------------------------- Announcements */
+
+    .dt-page > .dt-notices { max-width: 1240px; }
+    .dt-notices .dt-tools { min-height: 44px; }
+    .dt-notice-columns { display: grid; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; gap: 20px; }
+    .dt-notice-columns > .card { min-width: 0; margin: 0; padding: 0; overflow: clip; }
+    .dt-notice-columns > .card > * { margin: 0; }
+    .dt-notices .dt-table-tools { border-bottom: 1px solid var(--color-border); }
+    .dt-notice-list > ul { margin: 0; padding: 0; list-style: none; }
+    .dt-notice-list > .notice-danger { margin: 18px; }
+    .dt-notice-list .news-row { margin: 0; padding: 16px 12px 18px 20px; }
+    .dt-notice-list .news-row[hidden], .dt-notice-list .dt-none[hidden] { display: none; }
+    .dt-notice-list .news-row h3 { font-size: 17px; }
+    .dt-notice-list .news-row-body { max-width: 72ch; padding: 6px 12px 0 0; }
+    .dt-notice-act { display: flex; flex: none; gap: 2px; margin-top: -4px; }
+    .dt-notice-act button { display: inline-flex; width: auto; min-height: 36px; align-items: center; gap: 6px; margin: 0; padding: 0 10px; font-size: 14px; }
+    .dt-notice-act .icon { width: 16px; height: 16px; }
+    .dt-notice-list .dt-hint button { width: auto; min-height: 44px; }
+    .dt-notice-panel { position: sticky; top: calc(var(--topbar-h, 56px) + 16px); }
+    .dt-notice-panel > header { padding: 16px 20px 14px; border-bottom: 1px solid var(--color-border); }
+    .dt-notice-panel h2 { margin: 0; font-size: 20px; line-height: 1.25; }
+    .dt-notice-panel header p { margin: 6px 0 0; color: var(--color-text-muted); font-size: 14px; }
+    .dt-notice-panel #news-form { margin: 0; padding: 16px 20px 20px; }
+    .dt-notice-panel #news-form > * { margin: 0; }
+    .dt-notice-panel #news-form textarea { min-height: 160px; margin-bottom: 4px; resize: vertical; }
+    .dt-notice-panel #news-form input[type="text"] { margin-bottom: 10px; }
+    .dt-notice-panel #news-form .button { margin-top: 8px; }
+    .dt-notice-panel [data-dt-wipe][hidden] { display: none; }
+
     .dt-filling.dt-board-filling { display: grid; grid-template-columns: 1fr; padding: 24px; }
 
     /* ---------------------------------------------- empty and loading */
@@ -639,6 +724,8 @@
 /* A small window: the panel lies over the table. */
 @media screen and (min-width: 1025px) and (max-width: 1339px) and (min-height: 501px) {
     .dt-swap-columns { grid-template-columns: 330px minmax(0, 1fr); }
+    .dt-talk-columns { grid-template-columns: 320px minmax(0, 1fr); gap: 16px; }
+    .dt-notice-columns { grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
     .dt-plan th.dt-date { width: 184px; }
     .dt-plan th.dt-places { width: 116px; }
     .dt-plan thead th { padding-block: 6px; }
@@ -668,6 +755,7 @@
     .dt-columns { grid-template-columns: 280px minmax(0, 1fr) 420px; }
     .dt-people .dt-columns { grid-template-columns: 280px minmax(0, 1fr); }
     .dt-swap-columns { grid-template-columns: 440px minmax(0, 860px); }
+    .dt-talk-columns { grid-template-columns: 440px minmax(0, 1fr); }
     :is(.dt-crew, .dt-events) .dt-columns { grid-template-columns: minmax(0, 1fr) 440px; }
     .dt-roster.is-closed .dt-columns { grid-template-columns: 280px minmax(0, 1fr); }
     .dt-board .dt-services { display: block; }
