@@ -510,6 +510,7 @@
     }
 
     App.saveAvailability = saveAvailability;
+    App.writeAttendance = writeAttendance;
 
     route('availability/update', ({ post }) => {
         if (!post) return redirect('availability/index');
