@@ -1,5 +1,5 @@
 /*
- * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability, Replacements, Attendance, Schedule and Members).
+ * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability, Replacements, Attendance, Schedule, Members and Events).
  *
  * The app itself is the same code as the Android app; build.py copies it here. This file only adds
  * what a wide screen needs, so the Android app never loads it:
@@ -11,7 +11,8 @@
  *  - Availability and Attendance as a table where several members can be marked at once,
  *  - Replacements as a list with the chosen post beside it,
  *  - Schedule as a table of all services, with who serves on each post,
- *  - Members as a table with the chosen member's page beside it.
+ *  - Members as a table with the chosen member's page beside it,
+ *  - Events as a table with the chosen event's page beside it.
  */
 (function () {
     'use strict';
@@ -784,6 +785,7 @@
         if (onPeople()) return { rows: people.rows, items: people.kind.items, move: movePeople, stop: stopPeople };
         if (onPlan()) return { rows: plan.rows, items: planItems, move: movePlan, stop: () => false };
         if (onCrew()) return { rows: crew.rows, items: crewItems, move: moveCrew, stop: stopCrew };
+        if (onDates()) return { rows: dates.rows, items: dateItems, move: moveDates, stop: stopDates };
         return { rows: swaps.rows, items: swapItems, move: moveSwaps, stop: backToSwaps };
     }
 
@@ -2014,6 +2016,356 @@
         drawCrew();
     });
 
+    /* ---------------------------------------------------------- Events */
+
+    /*
+     * One table for events/index and events/view, as on Members: on events/view the app's own page of the event
+     * (when and where, next step, steps, posts and ushers, ⋮ actions) lies in the panel beside it.
+     */
+    const dates = { rows: [], chosen: 0, q: '', show: 'upcoming', type: '', sort: 'date', down: false, page: 0, ticked: new Set(), last: 0, at: null, go: '', y: null, link: '', tops: { id: 0, y: 0 } };
+    const DATES_PAGE = 15;
+    const DATES_COLUMNS = [['date', 'Date'], ['event', 'Event'], ['filled', 'Ushers'], ['state', 'Status']];
+    const DATES_SHOW = {
+        upcoming: ['Upcoming', (x) => !x.past],
+        close: ['Needs closing', (x) => x.past && !x.closed],
+        past: ['Past', (x) => x.past],
+        all: ['All', () => true],
+    };
+    const onDates = () => !!document.querySelector('.dt-events');
+    const dateRow = (id) => dates.rows.find((x) => x.id === id);
+
+    function readDates() {
+        const today = DB.today();
+        const { fillByEvent, duplicateDate, addDays, timeRange } = App.EventTools;
+        const fill = fillByEvent();
+        const people = new Map(DB.all(`SELECT a.event_id, COUNT(DISTINCT a.member_id) AS assigned, COUNT(DISTINCT CASE WHEN t.id IS NULL THEN a.member_id END) AS missing
+            FROM assignments a LEFT JOIN attendance t ON t.event_id = a.event_id AND t.member_id = a.member_id
+            WHERE a.status IN ('Assigned', 'Served') GROUP BY a.event_id`).map((a) => [Number(a.event_id), a]));
+        return DB.all('SELECT id, event_type, event_date, start_time, end_time, venue, status FROM events ORDER BY event_date, start_time, id').map((e, order) => {
+            const id = Number(e.id);
+            const { posts = 0, required = 0, filled = 0 } = fill.get(id) || {};
+            const { assigned = 0, missing = 0 } = people.get(id) || {};
+            const closed = e.status === 'Completed' || e.status === 'Cancelled';
+            const past = e.event_date < today;
+            const isToday = e.event_date === today;
+            const again = duplicateDate(e);
+            const state = !closed && isToday ? 'Today' : (!closed && past ? 'Needs closing' : e.status);
+            const day = App.formatDate(e.event_date, 'short');
+            return {
+                key: 'e' + id, id, order, name: `${e.event_type}, ${day}`, type: e.event_type, day, time: timeRange(e.start_time, e.end_time), venue: e.venue || '',
+                past, closed, cancelled: e.status === 'Cancelled', canClose: !closed && (past || isToday), state,
+                pill: state === 'Today' ? App.pill(state, 'info') : (state === 'Needs closing' ? App.pill(state, 'warn') : App.statusPill(state)),
+                posts, required, filled, assigned: Number(assigned), missing: Number(missing),
+                again: again === addDays(e.event_date, 7) ? 'Duplicate for next week' : `Duplicate for ${App.formatDate(again, 'short')}`,
+                words: [e.event_type, e.venue, App.formatDate(e.event_date, 'long'), day, state].filter(Boolean).join(' ').toLowerCase(),
+            };
+        });
+    }
+
+    /** The chosen event stays in the list while its page is open, also when it was just completed. */
+    function shownDates() {
+        const words = dates.q.toLowerCase().split(/\s+/).filter(Boolean);
+        const way = dates.down ? -1 : 1;
+        const by = {
+            date: (a, b) => a.order - b.order,
+            event: (a, b) => a.type.localeCompare(b.type),
+            filled: (a, b) => (a.required ? a.filled / a.required : -1) - (b.required ? b.filled / b.required : -1),
+            state: (a, b) => a.state.localeCompare(b.state),
+        }[dates.sort];
+        return dates.rows.filter((x) => (DATES_SHOW[dates.show][1](x) || x.id === dates.chosen) && (!dates.type || x.type === dates.type) && words.every((w) => x.words.includes(w)))
+            .sort((a, b) => by(a, b) * way || a.order - b.order);
+    }
+    const datesPage = () => shownDates().slice(dates.page * DATES_PAGE, (dates.page + 1) * DATES_PAGE);
+
+    /** What comes next is on top for coming services, the latest one for past services: as in the app. */
+    function showDates(key) {
+        Object.assign(dates, { show: key, sort: 'date', down: key !== 'upcoming', page: 0 });
+    }
+
+    function placesHtml(x) {
+        if (x.cancelled) return '';
+        if (!x.posts) return x.closed ? '<span class="dt-plan-no">No posts</span>' : App.pill('No posts', 'warn');
+        const tone = x.filled >= x.required ? 'ok' : (x.filled ? 'some' : 'none');
+        return `<span class="dt-seats" data-tone="${tone}"><span>${x.filled} of ${x.required}</span><i aria-hidden="true"><b style="width:${x.required ? Math.round(x.filled / x.required * 100) : 0}%"></b></i></span>`;
+    }
+
+    const dateHtml = (x, ticks) => `<tr data-key="${x.key}" class="${x.id === dates.chosen ? 'is-chosen' : ''}${dates.ticked.has(x.id) ? ' is-picked' : ''}${x.cancelled ? ' is-cancelled' : ''}">
+            ${ticks ? `<td class="dt-tick">${x.canClose ? `<label><input type="checkbox" data-dt-tick="${x.id}"${dates.ticked.has(x.id) ? ' checked' : ''}><span class="sr-only">Select ${esc(x.name)}</span></label>` : ''}</td>` : ''}
+            <th scope="row"><a class="dt-usher" href="${esc(link('events/view', { id: x.id }))}"${dates.chosen ? ' data-replace' : ''} data-dt-main${x.id === dates.chosen ? ' aria-current="true"' : ''}><span>${esc(x.day)}<small>${esc(x.time)}</small></span></a></th>
+            <td class="dt-what">${esc(x.type)}<small>${esc(x.venue)}</small></td><td>${placesHtml(x)}</td><td>${x.pill}</td>
+            <td class="dt-act"><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
+
+    function drawDates() {
+        const table = document.querySelector('.dt-events table');
+        if (!table) return;
+        const all = shownDates();
+        const pages = Math.max(1, Math.ceil(all.length / DATES_PAGE));
+        dates.page = Math.min(dates.page, pages - 1);
+        const rows = datesPage();
+        /* Only a service that can be closed out can be selected. */
+        const ticks = rows.some((x) => x.canClose);
+        table.tHead.innerHTML = `<tr>${ticks ? '<th scope="col" class="dt-tick"><label><input type="checkbox" data-dt-tick-all><span class="sr-only">Select every service on this page that can be closed out</span></label></th>' : ''}${sortHead(DATES_COLUMNS, dates.sort, dates.down)}<th scope="col"><span class="sr-only">Actions</span></th></tr>`;
+        const plain = !dates.q && !dates.type;
+        const none = { upcoming: 'No upcoming events. Create the next service to plan it.', close: 'Every past service is closed out.', past: 'No past events yet.' }[dates.show];
+        table.tBodies[0].innerHTML = rows.map((x) => dateHtml(x, ticks)).join('')
+            || `<tr class="dt-none"><td colspan="5"><p>${plain && none ? none : 'No matching events. Try another word or filter.'}</p><button type="button" class="button-secondary" data-dt-clear>Show all events</button></td></tr>`;
+        document.querySelectorAll('.dt-events [data-dt-show]').forEach((el) => {
+            const n = dates.rows.filter(DATES_SHOW[el.dataset.dtShow][1]).length;
+            el.setAttribute('aria-pressed', String(el.dataset.dtShow === dates.show));
+            el.querySelector('b').textContent = n;
+            el.hidden = el.dataset.dtShow === 'close' && !n && dates.show !== 'close';
+        });
+        const select = document.querySelector('.dt-events select');
+        if (select) select.value = dates.type;
+        document.querySelector('.dt-events .dt-count').textContent = `${all.length} ${all.length === 1 ? 'event' : 'events'} shown`;
+        drawPager(dates.page, pages, DATES_PAGE, rows.length, all.length);
+        drawDatesPicked();
+    }
+
+    function drawDatesPicked() {
+        const open = datesPage().filter((x) => x.canClose);
+        const on = open.filter((x) => dates.ticked.has(x.id)).length;
+        const every = document.querySelector('.dt-events [data-dt-tick-all]');
+        if (every) Object.assign(every, { checked: !!on && on === open.length, indeterminate: on > 0 && on < open.length });
+        const picked = dates.rows.filter((x) => dates.ticked.has(x.id));
+        const bar = document.querySelector('.dt-events .dt-picked');
+        bar.hidden = !picked.length;
+        document.querySelector('.dt-events .dt-table-tools').classList.toggle('is-under', !!picked.length);
+        if (!picked.length) { bar.innerHTML = ''; return; }
+        const missing = picked.filter((x) => x.missing);
+        const question = missing.length
+            ? `${missing.length === 1 ? `${missing[0].name} still has` : `${missing.length} of them still have`} members without attendance. You can record it later at any time.`
+            : 'They stay in the list and in the reports.';
+        bar.innerHTML = `<strong role="status">${picked.length} selected</strong>
+            <form method="post" data-action="events/complete_many" data-confirm="${esc(question)}" data-confirm-title="Mark ${picked.length} ${picked.length === 1 ? 'event' : 'events'} as completed?" data-confirm-ok="Mark as completed">${hidden({ events: picked.map((x) => x.id).join(','), back: dates.chosen || '' })}<button type="submit" class="button-secondary" data-busy-label="Completing…">Mark as completed</button></form>
+            <button type="button" class="button-ghost" data-dt-untick>Clear</button>`;
+    }
+
+    /** The app's page of the event, in the panel. */
+    function datePanel(main) {
+        const panel = document.createElement('aside');
+        panel.className = 'card dt-panel';
+        panel.setAttribute('aria-label', 'Event');
+        if (!dates.chosen) {
+            panel.innerHTML = `<div class="dt-hint">${icon('calendar')}<p>Choose an event to see its steps, its posts and who serves.</p></div>`;
+            return panel;
+        }
+        panel.classList.add('is-on');
+        panel.innerHTML = `<header><div class="dt-panel-top"></div><a class="button-icon button-ghost" href="${esc(link('events/edit', { id: dates.chosen }))}" aria-label="Edit event" title="Edit">${icon('edit')}</a><button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header><div class="dt-panel-body"></div>`;
+        const menu = document.createElement('div');
+        moveMenu(menu);
+        panel.querySelector('[data-dt-close]').before(menu.firstElementChild || '');
+        panel.querySelector('.dt-panel-top').append(main.querySelector('.event-header'));
+        const body = panel.querySelector('.dt-panel-body');
+        body.append(...main.childNodes);
+        /* The next step is seen without scrolling. */
+        const next = body.querySelector('.next-step');
+        if (next) body.querySelector('.event-steps').before(next);
+        body.addEventListener('scroll', () => { dates.tops = { id: dates.chosen, y: body.scrollTop }; }, { passive: true });
+        return panel;
+    }
+
+    function drawEvents(path, again) {
+        const main = document.getElementById('main-content');
+        if (!main || notHereYet(main)) return;
+        const viewing = path === 'events/view';
+        if (viewing && !main.querySelector('.event-header')) return;
+        main.classList.add('dt-page');
+        const rows = readDates();
+        if (!rows.length) return; /* the app says how to create the first event */
+        const chosen = viewing ? Number(App.currentRoute().query.id) || 0 : 0;
+        const coming = rows.filter(DATES_SHOW.upcoming[1]).length;
+        if (!again) {
+            Object.assign(dates, { q: '', type: '', ticked: new Set(), last: 0, at: null, go: '', y: null });
+            showDates(coming ? 'upcoming' : 'all');
+        }
+        const moved = chosen !== dates.chosen || !again;
+        Object.assign(dates, { rows, chosen });
+        dates.ticked.forEach((id) => { if (!(dateRow(id) || {}).canClose) dates.ticked.delete(id); });
+        if (!viewing && (!again || (dates.link !== location.hash && location.hash.includes('?')))) {
+            /* A link can bring its own filter: the app has read it. */
+            const chip = main.querySelector('[data-filter-chip][aria-pressed="true"]');
+            const key = chip && chip.dataset.filterChip.replace('when=', '');
+            if (key && key !== dates.show && DATES_SHOW[key]) showDates(key);
+        }
+        dates.link = location.hash;
+        if (chosen && moved) {
+            /* A link, a copy or a new event can open one that the filter hides. */
+            const x = dateRow(chosen);
+            if (!DATES_SHOW[dates.show][1](x)) showDates(x.past ? 'past' : 'upcoming');
+            if (!shownDates().includes(x)) Object.assign(dates, { q: '', type: '' });
+            dates.page = Math.floor(shownDates().indexOf(x) / DATES_PAGE);
+        }
+
+        if (viewing) {
+            /* One page now: the title and the way back are those of the list. */
+            const up = document.querySelector('.topbar-up');
+            if (up) up.remove();
+            document.querySelector('.topbar-title').textContent = 'Events';
+        } else main.querySelectorAll('.event-chips, .event-groups, .page-primary').forEach((el) => el.remove());
+        const panel = datePanel(main);
+
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-events';
+        const types = Array.from(new Set(rows.map((x) => x.type))).sort();
+        wrap.innerHTML = `
+    <div class="dt-tools"><strong class="dt-swap-title">${coming} upcoming ${coming === 1 ? 'event' : 'events'}</strong><div class="dt-tools-end">
+        <a class="button" href="#/events/create">${icon('plus')}<span>New event</span></a></div></div>
+    <div class="dt-columns"><section class="card dt-table" aria-label="Events">
+        <div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search date, event or venue</span><input type="search" placeholder="Search" autocomplete="off" value="${esc(dates.q)}"></label>
+            <div class="dt-chips" role="group" aria-label="Show">${Object.entries(DATES_SHOW).map(([key, [label]]) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`).join('')}</div>
+            ${types.length > 1 ? `<select aria-label="Type of event"><option value="">Every type</option>${types.map((type) => `<option>${esc(type)}</option>`).join('')}</select>` : ''}
+            <span class="sr-only dt-count" role="status"></span><div class="dt-picked" hidden></div></div>
+        <table><thead></thead><tbody></tbody></table>
+        ${PAGER}
+        <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close <span>Right-click an event for more</span></p>
+    </section></div>`;
+        wrap.querySelector('.dt-columns').append(panel);
+        const header = main.querySelector('.page-header');
+        if (header) header.after(wrap);
+        else main.append(wrap);
+        drawDates();
+        const body = panel.querySelector('.dt-panel-body');
+        if (body && dates.tops.id === chosen) body.scrollTop = dates.tops.y;
+        if (dates.y !== null) window.scrollTo(0, dates.y);
+        dates.y = null;
+        if (dates.go === 'panel' && chosen) panel.querySelector('.dt-panel-body :is(a, button)').focus({ preventScroll: true });
+        else focusDates(dates.at);
+        dates.go = '';
+    }
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        const tr = target.closest('.dt-events tbody tr[data-key]');
+        dates.at = tr ? { key: tr.dataset.key, tick: target.matches('[data-dt-tick]') } : (target.matches('.dt-events .dt-search input') ? { search: true } : null);
+    });
+    function focusDates(at) {
+        if (!at) return;
+        const el = document.querySelector(at.search ? '.dt-events .dt-search input' : `.dt-events tr[data-key="${at.key}"] ${at.tick ? '[data-dt-tick]' : '[data-dt-main]'}`);
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (at.search) el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    function moveDates(target, step) {
+        const what = target.matches('[data-dt-tick]') ? '[data-dt-tick]' : '[data-dt-main]';
+        const all = Array.from(document.querySelectorAll(`.dt-events tbody ${what}`));
+        const tr = target.closest('tr');
+        const next = all[tr ? all.indexOf(tr.querySelector(what)) + step : (step > 0 ? 0 : all.length - 1)];
+        if (next) next.focus();
+        return true;
+    }
+
+    /** Esc: the selection first, then the panel. */
+    function stopDates(target) {
+        if (target.closest('.dt-search') && dates.q) return false; /* clears the search, as in any search field */
+        if (dates.ticked.size) { dates.ticked.clear(); drawDates(); focusDates(dates.at); return true; }
+        if (!dates.chosen) return false;
+        dates.at = { key: 'e' + dates.chosen };
+        dates.y = window.scrollY;
+        App.navigate('events/index', { replace: true });
+        return true;
+    }
+
+    const dateItems = (x) => menuLink('#/events/view?id=' + x.id, 'calendar', 'Open event') + menuLink('#/assignments/index?event_id=' + x.id, 'assignments', 'Open Assignments')
+        + menuLink('#/schedule/index?event_id=' + x.id, 'share', 'Open Schedule') + menuLink('#/attendance/index?event_id=' + x.id, 'check', 'Open Attendance')
+        + menuLink('#/events/edit?id=' + x.id, 'edit', 'Edit event') + menuButton(`data-dt-again="${x.id}"`, 'copy', esc(x.again))
+        + (x.canClose ? menuButton(`data-dt-complete="${x.id}"`, 'check', 'Mark as completed') : '')
+        + menuLink('#/events/delete?id=' + x.id, 'trash', 'Delete event').replace('overflow-item', 'overflow-item is-danger');
+
+    /** The app's own form of the event page, with the same question. */
+    function sendDate(action, id, question) {
+        const form = document.createElement('form');
+        form.method = 'post';
+        form.hidden = true;
+        form.dataset.action = action;
+        Object.assign(form.dataset, question || {});
+        form.innerHTML = `${hidden({ id })}<button type="submit">Save</button>`;
+        document.querySelector('.dt-events').append(form);
+        form.requestSubmit(form.querySelector('button'));
+    }
+    function completeDate(id) {
+        const x = dateRow(id);
+        sendDate('events/complete', id, {
+            confirm: x.missing ? `${x.missing} of ${x.assigned} assigned members have no attendance recorded. Mark this event as completed anyway?` : 'Mark this event as completed?',
+            confirmTitle: 'Mark as completed?', confirmOk: 'Mark as completed',
+        });
+    }
+
+    route('events/complete_many', ({ post }) => {
+        const back = post && Number(post.back) ? 'events/view?id=' + Number(post.back) : 'events/index';
+        const ids = post ? String(post.events).split(',').map(Number).filter(Boolean) : [];
+        /* The same rule as for one event: on or after its date, and not closed yet. */
+        const list = ids.filter((id) => DB.value("SELECT id FROM events WHERE id = :id AND event_date <= :today AND status NOT IN ('Completed', 'Cancelled')", { id, today: DB.today() }));
+        if (!list.length) return redirect(back);
+        App.undoPoint('Mark as completed');
+        DB.transaction(() => list.forEach((id) => DB.run("UPDATE events SET status = 'Completed' WHERE id = :id", { id })));
+        dates.ticked.clear();
+        setFlash('success', `${list.length} ${list.length === 1 ? 'event' : 'events'} marked as completed.`, { undo: true });
+        return redirect(back);
+    }, { post: true });
+
+    document.addEventListener('click', (event) => {
+        if (!onDates()) return;
+        const t = event.target;
+        let el;
+        if ((el = t.closest('[data-dt-show]'))) { showDates(el.dataset.dtShow); drawDates(); }
+        else if ((el = t.closest('[data-dt-sort]'))) {
+            const key = el.dataset.dtSort;
+            Object.assign(dates, { down: dates.sort === key ? !dates.down : false, sort: key, page: 0 });
+            drawDates();
+            document.querySelector(`.dt-events [data-dt-sort="${key}"]`).focus();
+        } else if ((el = t.closest('[data-dt-page]'))) { dates.page += Number(el.dataset.dtPage); drawDates(); }
+        else if (t.closest('[data-dt-clear]')) {
+            Object.assign(dates, { q: '', type: '' });
+            showDates('all');
+            const input = document.querySelector('.dt-search input');
+            input.value = '';
+            drawDates();
+            input.focus();
+        } else if (t.closest('[data-dt-close]')) { dates.ticked.clear(); stopDates(document.body); }
+        else if ((el = t.closest('[data-dt-again]'))) sendDate('events/duplicate', Number(el.dataset.dtAgain));
+        else if ((el = t.closest('[data-dt-complete]'))) completeDate(Number(el.dataset.dtComplete));
+        else if (t.closest('[data-dt-untick]')) { dates.ticked.clear(); drawDates(); }
+        else if ((el = t.closest('[data-dt-tick-all]'))) {
+            datesPage().filter((x) => x.canClose).forEach((x) => dates.ticked[el.checked ? 'add' : 'delete'](x.id));
+            drawDates();
+            document.querySelector('[data-dt-tick-all]').focus();
+        } else if ((el = t.closest('[data-dt-tick]'))) {
+            const id = Number(el.dataset.dtTick);
+            const ids = datesPage().filter((x) => x.canClose).map((x) => x.id);
+            const [from, to] = [ids.indexOf(dates.last), ids.indexOf(id)].sort((a, b) => a - b);
+            /* Shift takes every one in between. */
+            (event.shiftKey && from >= 0 ? ids.slice(from, to + 1) : [id]).forEach((x) => {
+                dates.ticked[el.checked ? 'add' : 'delete'](x);
+                const tr = document.querySelector(`.dt-events tr[data-key="e${x}"]`);
+                tr.classList.toggle('is-picked', el.checked);
+                tr.querySelector('[data-dt-tick]').checked = el.checked;
+            });
+            dates.last = id;
+            drawDatesPicked();
+        } else if ((el = t.closest('.dt-events tbody tr[data-key]')) && !t.closest('a, button, label') && !String(getSelection())) {
+            const main = el.querySelector('[data-dt-main]');
+            main.focus({ preventScroll: true });
+            dates.go = 'row';
+            main.click();
+        }
+    });
+
+    /* Opening an event keeps the list where it is; with Enter the keyboard goes on in the panel. */
+    document.addEventListener('click', (event) => {
+        if (!event.target.closest('.dt-events [data-dt-main]')) return;
+        dates.y = window.scrollY;
+        if (!dates.go) dates.go = event.detail === 0 ? 'panel' : 'row';
+    }, true);
+
+    document.addEventListener('input', (event) => {
+        if (event.target.matches('.dt-events .dt-search input')) Object.assign(dates, { q: event.target.value, page: 0 });
+        else if (event.target.matches('.dt-events .dt-table-tools select')) Object.assign(dates, { type: event.target.value, page: 0 });
+        else return;
+        drawDates();
+    });
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -2046,6 +2398,7 @@
         if (path === 'proxies/index' && wide.matches && !onSwaps()) drawReplacements(lastPath === path);
         if (path === 'schedule/index' && wide.matches && !onPlan()) drawSchedule(lastPath === path);
         if (['members/index', 'members/view'].includes(path) && wide.matches && !onCrew()) drawMembers(path, lastPath.startsWith('members/'));
+        if (['events/index', 'events/view'].includes(path) && wide.matches && !onDates()) drawEvents(path, lastPath.startsWith('events/'));
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */
@@ -2060,7 +2413,7 @@
         drawBadges();
         /* The "getting the schedule" picture goes away by itself, also when the shared schedule is empty. */
         const now = !!syncState().filling;
-        if (filling && !now && ['index', 'assignments/index', 'availability/index', 'attendance/index', 'proxies/index', 'schedule/index', 'members/index'].includes(App.currentRoute().path)) App.rerender();
+        if (filling && !now && ['index', 'assignments/index', 'availability/index', 'attendance/index', 'proxies/index', 'schedule/index', 'members/index', 'events/index'].includes(App.currentRoute().path)) App.rerender();
         /* The first answers came in without anything to tell: "Checking" is over. */
         else if (onSwaps() && swaps.live !== requestsLive() && !(App.isDirty && App.isDirty())) App.rerender();
         filling = now;
