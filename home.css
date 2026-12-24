@@ -1,7 +1,7 @@
 /*
  * web-1.22: Home, tabs and menu of the members on a phone, as in the Android app (pages-usher.css).
- * index.html loads this file with media="not all and (min-width: 1024px)", so a computer never applies
- * it. home.js draws the parts; reply.js and app.js draw the boxes with the buttons.
+ * web-1.28: a computer uses the same parts; desktop.css, loaded after this file, arranges them there.
+ * home.js draws the parts; reply.js and app.js draw the boxes with the buttons.
  */
 
 /* ------------------------------------------------------------- band */
@@ -216,9 +216,11 @@ body.has-chat .uh-offline { flex: none; margin: 0 0 8px; }
 .has-chat .chat-send { display: grid; flex: none; width: 48px; min-width: 48px; height: 48px; min-height: 48px; margin: 0; padding: 0; place-items: center; border-radius: 50%; }
 
 /* --------------------------------------------- join, iPhone, AI helper */
-body.is-sub:not(.is-joined) .band { min-height: 64px; }
-body.is-sub:not(.is-joined) .band-heart { width: 34px; }
-body.is-sub:not(.is-joined) .band-brand { font-size: 20px; }
+@media not all and (min-width: 1024px) {
+    body.is-sub:not(.is-joined) .band { min-height: 64px; }
+    body.is-sub:not(.is-joined) .band-heart { width: 34px; }
+    body.is-sub:not(.is-joined) .band-brand { font-size: 20px; }
+}
 .uh-join > * { margin: 0; }
 .uh-link .notice, .uh-link .help { margin: 0; font-size: 17px; }
 .uh-join > h1 { font-size: 26px; line-height: 1.2; }
