@@ -135,6 +135,7 @@
                 const user = byEmail ? byEmail.user : DB.one('SELECT id, username, full_name, password_hash FROM users WHERE username = :username LIMIT 1', { username });
                 if (user && (byEmail || await verifyPassword(password, user.password_hash))) {
                     Session.login({ id: user.id, username: user.username, full_name: user.full_name });
+                    if (!byEmail) window.App.keepUsedPassword(user.id, password);
                     /* Core sends the leader on to App.safeNext(next), replacing this page. */
                     return redirect('index');
                 }
@@ -158,6 +159,7 @@
             <h1 class="auth-title">Sign in</h1>
             ${flashed.success && !post ? `<p class="notice-success auth-notice" role="status">${esc(flashed.success)}</p>` : ''}
             <p class="auth-error" id="login-error" role="alert"${error ? '' : ' hidden'}>${error ? icon('alert') + `<span>${esc(error)}</span>` : ''}</p>
+            ${App.newPhoneHint ? App.newPhoneHint() : ''}
             <form method="post" data-action="${esc(action)}" class="auth-form" data-login-form novalidate>
                 <input type="hidden" name="next" value="${esc(next)}">
                 <div class="field">

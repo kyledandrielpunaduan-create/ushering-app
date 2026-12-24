@@ -244,6 +244,7 @@
     route('setup/connect', ({ post }) => (needsAccount() ? connectPage(post, false) : redirect('index')));
 
     /** The sign-in page also takes the e-mail of the leader account (build.py calls this). */
+    App.newPhoneHint = null; /* app 1.46: the hint on the sign-in page is for a phone */
     App.emailSignIn = async (email, password) => {
         const user = firstUser();
         if (!user) return { problem: 'Set up this computer first.' };
@@ -303,6 +304,7 @@
                     await checkOnlineLeader(email, text('online_password'));
                     const hash = await window.dcodeIO.bcrypt.hash(text('password'), 10);
                     DB.run('UPDATE users SET password_hash = :hash WHERE id = :id', { hash, id: account.id });
+                    App.keepUsedPassword(account.id, text('password'));
                     Session.login(account);
                     setFlash('success', `Password changed. Your username is ${account.username}.`);
                     return redirect('index');
@@ -313,6 +315,7 @@
             }
         }
         return authPage('Forgot your password', `
+            ${canShow(account.id) ? `<div class="dt-show">${showHtml(account.id)}<p class="form-help">Windows asks for your PIN, fingerprint or face first.</p></div><h2 class="auth-or">Or choose a new password</h2>` : ''}
             <p>Sign in once with your online leader account, then choose a new password for this computer. Your username is <strong>${esc(account.username)}</strong>.</p>
             ${problem ? `<p class="auth-error" role="alert">${icon('alert')}<span>${esc(problem)}</span></p>` : ''}
             <form method="post" data-action="setup/forgot" class="auth-form" novalidate>
@@ -3692,6 +3695,7 @@
         <div><h2 id="dt-account-name">${esc(name)}</h2><p>Username: ${esc(username)}</p></div></header>
         <p class="dt-account-note">This sign-in is only for this computer. Your phone keeps its own username and password.</p></section>
     <div class="dt-account-side"><section class="card" aria-labelledby="dt-look"><h2 id="dt-look">Settings</h2></section>
+        <section class="card dt-show" aria-labelledby="dt-show"></section>
         <section class="card" aria-labelledby="dt-lost"><h2 id="dt-lost">If you forget the password</h2><p>On the sign-in page, choose “Forgot username or password?” and sign in once with your online leader account. Then you can choose a new password. This needs the internet.</p></section>
         <section class="card" aria-labelledby="dt-phone-only"><h2 id="dt-phone-only">Only in the phone app</h2><p>The screen lock and the service reminders are set in My account on your phone.</p></section></div>`;
 
@@ -3718,7 +3722,207 @@
         wrap.querySelector('#dt-look').after(list);
         main.querySelectorAll('.settings, .account-signin').forEach((el) => el.remove());
         main.append(wrap);
+        const current = form.querySelector('#current_password, [name="current_password"]');
+        const eye = current.parentElement.querySelector('.password-toggle');
+        if (eye) eye.remove();
+        keepBlank(current);
+        drawShowCard(wrap.querySelector('.dt-show'), Session.user);
     }
+
+    /* ------------------------------------------- Show my password (PC) */
+
+    /*
+     * The password of this computer can be read back after Windows Hello (PIN, fingerprint or face). It is not a
+     * check in the page that could be skipped: the copy is encrypted, and the key comes out of the passkey (WebAuthn
+     * PRF) only after Windows Hello said yes. Turning it on makes a key pair. The public half is kept as it is, so a
+     * new password is saved at each sign-in without asking; the private half is locked with the key of the passkey.
+     * Everything is in this browser only, never in the database, the backups or online.
+     */
+    const boxKey = (id) => 'ushering-password-box:' + id;
+    const readBox = (id) => { try { return JSON.parse(localStorage.getItem(boxKey(id))); } catch (_) { return null; } };
+    const writeBox = (id, box) => localStorage.setItem(boxKey(id), JSON.stringify(box));
+    const toText = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+    const toBytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    const random = (n) => crypto.getRandomValues(new Uint8Array(n));
+    const CURVE = { name: 'ECDH', namedCurve: 'P-256' };
+
+    async function aesFrom(secret, info) {
+        const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+        return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode(info) }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    }
+    async function seal(key, bytes) {
+        const iv = random(12);
+        return { iv: toText(iv), data: toText(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes)) };
+    }
+    const unseal = (key, sealed) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: toBytes(sealed.iv) }, key, toBytes(sealed.data));
+
+    async function sealPassword(box, password) {
+        const theirs = await crypto.subtle.importKey('jwk', box.open, CURVE, false, []);
+        const once = await crypto.subtle.generateKey(CURVE, true, ['deriveBits']);
+        const secret = await crypto.subtle.deriveBits({ name: 'ECDH', public: theirs }, once.privateKey, 256);
+        const sealed = await seal(await aesFrom(secret, 'password'), new TextEncoder().encode(password));
+        return Object.assign(sealed, { once: await crypto.subtle.exportKey('jwk', once.publicKey) });
+    }
+
+    /** What Windows Hello gives back for this passkey, or null when it can't keep keys. */
+    const secretOf = (credential) => {
+        const { prf } = credential.getClientExtensionResults();
+        return prf && prf.results && prf.results.first ? prf.results.first : null;
+    };
+    async function askHello(id, salt) {
+        const credential = await navigator.credentials.get({ publicKey: {
+            challenge: random(32), userVerification: 'required', timeout: 120000,
+            allowCredentials: [{ type: 'public-key', id: toBytes(id), transports: ['internal'] }],
+            extensions: { prf: { eval: { first: toBytes(salt) } } },
+        } });
+        if (!(new Uint8Array(credential.response.authenticatorData)[32] & 4)) throw new Error('not verified');
+        return secretOf(credential);
+    }
+
+    async function turnOnShowing(user, password) {
+        const salt = toText(random(32));
+        const credential = await navigator.credentials.create({ publicKey: {
+            challenge: random(32), rp: { name: 'Ushering Ministry (leader)' }, timeout: 120000, attestation: 'none',
+            user: { id: random(16), name: user.username + ' (show my password)', displayName: 'Show my password' },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+            hints: ['client-device'],
+            extensions: { prf: { eval: { first: toBytes(salt) } } },
+        } });
+        const id = toText(credential.rawId);
+        const { prf } = credential.getClientExtensionResults();
+        /* Older browsers only give the key at the second question. */
+        const secret = secretOf(credential) || (prf && prf.enabled === false ? null : await askHello(id, salt));
+        if (!secret) throw Object.assign(new Error('no key'), { name: 'NotSupportedError' });
+        const pair = await crypto.subtle.generateKey(CURVE, true, ['deriveBits']);
+        const box = { id, salt, open: await crypto.subtle.exportKey('jwk', pair.publicKey) };
+        box.locked = await seal(await aesFrom(secret, 'private key'), await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+        box.password = await sealPassword(box, password);
+        writeBox(user.id, box);
+    }
+
+    const canShow = (id) => { const box = readBox(id); return !!(box && box.password); };
+    let saving = Promise.resolve();
+    Object.assign(App, {
+        /** Each sign-in and password change: the copy follows by itself, without a question. */
+        keepUsedPassword(id, password) {
+            saving = saving.then(async () => {
+                const box = readBox(id);
+                if (box) writeBox(id, Object.assign(box, { password: await sealPassword(box, password) }));
+            }).catch((error) => { console.warn(error); });
+        },
+        forgetPassword(id) { localStorage.removeItem(boxKey(id)); },
+        passwordHidden() {},
+        async revealPassword(id) {
+            await saving;
+            const box = readBox(id);
+            if (!box || !box.password) return { ok: false, detail: 'gone', password: '' };
+            let secret;
+            try {
+                secret = await askHello(box.id, box.salt);
+            } catch (error) {
+                console.warn(error);
+                return { ok: false, detail: error.name === 'NotAllowedError' ? 'cancelled' : 'failed', password: '' };
+            }
+            try {
+                const own = await crypto.subtle.importKey('pkcs8', await unseal(await aesFrom(secret, 'private key'), box.locked), CURVE, false, ['deriveBits']);
+                const once = await crypto.subtle.importKey('jwk', box.password.once, CURVE, false, []);
+                const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: once }, own, 256);
+                return { ok: true, detail: 'ok', password: new TextDecoder().decode(await unseal(await aesFrom(shared, 'password'), box.password)) };
+            } catch (error) {
+                console.warn(error);
+                return { ok: false, detail: 'gone', password: '' };
+            }
+        },
+    });
+
+    /** The button and the place where the password appears; the app's own code (pages-account.js) does the rest. */
+    const showHtml = (id) => `<button type="button" class="button-secondary" data-show-password="${id}">${icon('lock')}<span>Show my password</span></button>
+            <div class="password-shown" data-password-shown role="status" hidden></div>`;
+
+    async function helloReady() {
+        const api = window.PublicKeyCredential;
+        try {
+            return !!(api && window.isSecureContext && await api.isUserVerifyingPlatformAuthenticatorAvailable());
+        } catch (_) {
+            return false;
+        }
+    }
+
+    async function drawShowCard(card, user) {
+        const title = '<h2 id="dt-show">Show my password</h2>';
+        if (canShow(user.id)) {
+            card.innerHTML = `${title}<p>If you forget it, Windows asks for your PIN, fingerprint or face first. A new password is saved by itself.</p>${showHtml(user.id)}
+            <button type="button" class="button-ghost" data-dt-show-off>Turn off and delete the saved copy</button>`;
+            return;
+        }
+        const ready = await helloReady();
+        card.innerHTML = ready
+            ? `${title}<p>See your password when you forget it, after your Windows PIN, fingerprint or face. The copy stays on this computer, locked by Windows Hello.</p>
+            <form class="dt-show-form" novalidate><div class="field"><label for="dt-show-password">Your password now</label><input id="dt-show-password" type="password" autocomplete="off"></div>
+            <p class="field-error" role="alert" hidden></p><button type="submit" class="button-secondary">${icon('lock')}<span>Turn on</span></button></form>`
+            : `${title}<p>This needs a Windows Hello PIN. In Windows, open Settings, Accounts, Sign-in options, and set up a PIN. Then open this page again.</p>`;
+        const field = card.querySelector('input');
+        if (field) keepBlank(field);
+    }
+
+    document.addEventListener('submit', async (event) => {
+        const form = event.target.closest('.dt-show-form');
+        if (!form) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const button = form.querySelector('button');
+        if (button.disabled) return;
+        const box = form.querySelector('input');
+        const problem = form.querySelector('.field-error');
+        const say = (text) => { problem.textContent = text; problem.hidden = !text; };
+        const user = DB.one('SELECT id, username, password_hash FROM users WHERE id = :id', { id: Session.user.id });
+        button.disabled = true;
+        say('');
+        try {
+            if (!box.value) { say('Enter your password.'); box.focus(); return; }
+            if (!await App.verifyPassword(box.value, user.password_hash)) { say('That password is not correct.'); box.focus(); return; }
+            await turnOnShowing(user, box.value);
+            await drawShowCard(form.closest('.card'), user);
+            App.toast('Turned on. Your password now opens only with Windows Hello.', { kind: 'success' });
+        } catch (error) {
+            console.warn(error);
+            say(error.name === 'NotAllowedError' ? 'Windows Hello was cancelled. Try again.'
+                : 'This computer can’t lock the password yet. Update Windows 11 and Chrome, then try again. Nothing was saved.');
+        } finally {
+            button.disabled = false;
+        }
+    }, true);
+
+    document.addEventListener('click', (event) => {
+        const off = event.target.closest('[data-dt-show-off]');
+        if (!off) return;
+        App.forgetPassword(Session.user.id);
+        drawShowCard(off.closest('.card'), Session.user);
+        App.toast('Turned off. The saved copy is deleted.', { kind: 'info' });
+    });
+
+    /*
+     * A password the browser fills in must not be readable with the eye button: anyone at the computer could press
+     * it. In My account the box also stays empty until someone types in it.
+     */
+    function keepBlank(field) {
+        field.readOnly = true;
+        field.autocomplete = 'off';
+        field.addEventListener('focus', () => { field.readOnly = false; });
+        field.addEventListener('blur', () => { if (!field.value) field.readOnly = true; });
+    }
+    const filledIn = (field) => { try { return field.matches(':autofill'); } catch (_) { return false; } };
+    document.addEventListener('beforeinput', ({ target }) => { if (target.type === 'password' && filledIn(target)) target.dataset.dtFilled = '1'; }, true);
+    document.addEventListener('input', ({ target }) => { if (target.dataset && target.dataset.dtFilled && !target.value) delete target.dataset.dtFilled; }, true);
+    document.addEventListener('click', (event) => {
+        const eye = event.target.closest && event.target.closest('.password-toggle');
+        const field = eye && eye.parentElement.querySelector('input');
+        if (!field || field.type !== 'password' || !(field.dataset.dtFilled || filledIn(field))) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        App.toast('The browser filled this in, so it stays hidden. To see what you type, clear the box first.', { kind: 'info' });
+    }, true);
 
     /* ------------------------------------------------ Backup & restore */
 

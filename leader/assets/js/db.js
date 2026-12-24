@@ -1013,6 +1013,39 @@
         pendingChanges = true;
     }
 
+    /*
+     * 1.46: does this computer have anything of its own? A new phone starts with the starting data; as long as
+     * nothing in it was changed, the shared schedule may replace it without asking. The mark is only set on
+     * the first start, so a phone that was in use before 1.46 is never taken for a new one.
+     */
+    const STARTING_KEY = 'ushering-starting-copy';
+    function contentMark() {
+        let h = 5381;
+        for (const table of SYNC_ORDER) {
+            const text = table + JSON.stringify(all(`SELECT * FROM ${table} ORDER BY rowid`), (k, v) => (v instanceof Uint8Array ? v.length : v));
+            for (let i = 0; i < text.length; i++) h = (Math.imul(h, 33) ^ text.charCodeAt(i)) | 0;
+        }
+        return String(h);
+    }
+    function markStartingCopy() {
+        try { window.localStorage.setItem(STARTING_KEY, contentMark()); } catch (_) { /* then it is asked, as before */ }
+    }
+    function clearStartingMark() {
+        try { window.localStorage.removeItem(STARTING_KEY); } catch (_) { /* ignore */ }
+    }
+    /** True without any member or service. */
+    const isEmptyCopy = () => !Number(value('SELECT (SELECT COUNT(*) FROM members) + (SELECT COUNT(*) FROM events)'));
+    /** True when nothing here is the user's own: no data at all, or the untouched starting data. */
+    function isStartingCopy() {
+        if (isEmptyCopy()) return true;
+        let mark = null;
+        try { mark = window.localStorage.getItem(STARTING_KEY); } catch (_) { /* ignore */ }
+        if (!mark) return false;
+        if (mark === contentMark()) return true;
+        clearStartingMark(); /* changed once: it stays the user's own */
+        return false;
+    }
+
     /** sync_outbox before a whole-database swap: [{ tbl, row_id, seq }]. */
     function outboxBeforeSwap() {
         try {
@@ -1530,6 +1563,7 @@
             /* The starter data is not a change of the user's. */
             resetChangeTracking();
             await persist();
+            markStartingCopy();
         }
         resetChangeTracking();
         return { firstRun };
@@ -1572,6 +1606,9 @@
             enqueue: syncEnqueue,
             pendingCount: syncPendingCount,
             clearLocal: syncClearLocal,
+            isEmptyCopy,
+            isStartingCopy,
+            clearStartingMark,
             newRowId,
         },
     };

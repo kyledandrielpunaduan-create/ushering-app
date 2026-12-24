@@ -415,13 +415,26 @@
 
     /* --- sync --- */
 
+    /** 1.46: false on a new phone until the shared schedule is in: its starting data never goes to the ushers. */
+    async function scheduleHere() {
+        if (DB.sync.isStartingCopy() && !dataShared()) {
+            await dataReady();
+            return dataShared() && !DB.sync.isEmptyCopy();
+        }
+        return !DB.sync.isEmptyCopy();
+    }
+
     function scheduleSync(delay) {
         if (!onlineEnabled() || !config()) return;
         clearTimeout(leader.sync.timer);
         clearTimeout(leader.sync.boardTimer);
-        const run = (opts) => {
-            try { if (!DB.value('SELECT (SELECT COUNT(*) FROM members) + (SELECT COUNT(*) FROM events)')) return; } catch (_) { return; /* another tab has the app open */ }
-            syncNow(opts).catch((e) => console.warn(e)); };
+        const run = async (opts) => {
+            try {
+                if (await scheduleHere()) await syncNow(opts);
+            } catch (e) {
+                console.warn(e);
+            }
+        };
         if (delay === undefined) leader.sync.boardTimer = setTimeout(() => run({ quiet: true }), BOARD_DELAY_MS);
         leader.sync.timer = setTimeout(() => run(), delay === undefined ? SYNC_DELAY_MS : delay);
     }
@@ -459,7 +472,7 @@
             if (!user || user.isAnonymous) throw new Error('Sign in to the online account first.');
             await readRole();
             if (!isLeaderRole()) throw new Error('This online account is not the ministry’s leader account.');
-            if (!DB.value('SELECT (SELECT COUNT(*) FROM members) + (SELECT COUNT(*) FROM events)')) throw new Error('Wait until the schedule is on this computer.');
+            if (!(await scheduleHere())) throw new Error('Wait until the schedule is on this computer.');
 
             const docs = buildSnapshot();
             const publishedKey = scopeKey('published');
@@ -855,16 +868,18 @@
         if (dataShared()) return true;
         const ref = fb.db.doc('config/sync');
         const snap = await withTimeout(ref.get({ source: 'server' }), NET_TIMEOUT_MS);
-        const empty = !DB.value('SELECT (SELECT COUNT(*) FROM members) + (SELECT COUNT(*) FROM events)');
-        if (snap.exists && empty) {
-            await adoptShared();
+        if (dataShared()) return true; /* the other caller was faster */
+        /* 1.46: a phone with nothing of its own takes the shared schedule by itself; an empty one never goes first. */
+        if (snap.exists && DB.sync.isStartingCopy()) {
+            if (!data.adopting) data.adopting = adoptShared().finally(() => { data.adopting = null; });
+            await data.adopting;
             return true;
         }
         if (snap.exists) {
             data.needsAdopt = true;
             return false;
         }
-        if (empty || leader.role !== 'owner') {
+        if (leader.role !== 'owner' || DB.sync.isEmptyCopy()) {
             data.waitingOwner = true;
             return false;
         }
@@ -880,6 +895,7 @@
         }
         DB.sync.enqueue(null);
         await DB.persist();
+        DB.sync.clearStartingMark();
         setItem(dataKey('data-init'), '1');
         setItem(dataKey('data-cursor'), null);
         data.needsAdopt = false;
@@ -892,12 +908,14 @@
         await readRole();
         if (!isLeaderRole()) throw new Error('This online account is not a leader account.');
         try {
-            if (typeof DB.saveCopy === 'function') await DB.saveCopy('before-shared');
+            /* The starting data is not worth a copy, and restoring it later would reach every leader. */
+            if (typeof DB.saveCopy === 'function' && !DB.sync.isStartingCopy()) await DB.saveCopy('before-shared');
         } catch (error) {
             console.warn(error);
         }
         stopListening();
         DB.sync.clearLocal();
+        DB.sync.clearStartingMark();
         await DB.persist();
         setItem(dataKey('data-init'), '1');
         setItem(dataKey('data-cursor'), null);
@@ -991,7 +1009,8 @@
     }
 
     function onRows(snap) {
-        if (snap.empty && snap.metadata.fromCache && !DB.value('SELECT (SELECT COUNT(*) FROM members) + (SELECT COUNT(*) FROM events)')) return;
+        /* A slow connection first answers "nothing" from this computer's own copy: that is not the schedule yet. */
+        if (snap.empty && snap.metadata.fromCache && DB.sync.isEmptyCopy()) return;
         const me = deviceId();
         const changes = [];
         let newest = null;

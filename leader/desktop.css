@@ -993,3 +993,16 @@
 
 /* Sharing a file needs a phone; here a backup is downloaded. */
 [data-backup-share] { display: none !important; }
+
+/* App 1.46: its card for a new phone; a computer has a page for that. */
+.signin-card { display: none; }
+
+/* Show my password */
+.dt-show { display: grid; gap: 12px; justify-items: start; }
+.dt-show > * { margin: 0; }
+.dt-show-form { display: grid; gap: 12px; width: 100%; justify-items: start; }
+.dt-show-form .field { width: 100%; margin: 0; }
+.dt-show-form .field-error { margin: 0; }
+.dt-show .password-shown { width: 100%; }
+.auth-main .dt-show { justify-items: stretch; margin-bottom: 24px; }
+.auth-or { font-size: 1.125rem; margin: 0 0 8px; }

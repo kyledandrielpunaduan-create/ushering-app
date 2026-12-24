@@ -8,6 +8,11 @@
  * 2. a 6-digit code texted to the phone number saved on the account (only a
  *    hash of the code is stored; it expires after 10 minutes or 5 wrong tries);
  * 3. restoring a backup file (auth/restore, in pages-reports.js).
+ *
+ * "Show my password" (1.44) comes before these when the phone has the password:
+ * it is kept encrypted at each sign-in and password change (1.45), unless turned
+ * off in My account, and opens only after the phone's fingerprint or screen lock
+ * (PasswordVault.java). The database still has only the hash.
  */
 (function () {
     'use strict';
@@ -361,6 +366,16 @@
         const phones = recoveryUsers();
         const sms = canSendSms();
         const rows = [];
+        const savedUsers = DB.all('SELECT id, username FROM users ORDER BY is_active DESC, id').filter((u) => window.App.passwordSaved(u.id));
+        savedUsers.forEach((user) => {
+            rows.push(`
+                <li><button type="button" class="list-row" data-show-password="${user.id}">
+                    <span class="list-row-lead">${icon('lock')}</span>
+                    <span class="list-row-main"><span class="list-row-title">Show my password${savedUsers.length > 1 ? ` (${esc(user.username)})` : ''}</span>
+                        <span class="list-row-meta">Confirm with your fingerprint or screen lock, then read it here.</span></span>
+                    <span class="list-row-chevron">${icon('chevron')}</span>
+                </button></li>`);
+        });
         if (unlock) {
             rows.push(`
                 <li><button type="button" class="list-row" data-forgot-unlock>
@@ -404,6 +419,7 @@
             <h1 class="recovery-title">Forgot your username or password?</h1>
             <p class="recovery-lead">Choose a way back in. Your ministry data stays on this phone.</p>
             ${problem ? `<div class="notice-danger" role="alert"><p>${esc(problem)}</p></div>` : ''}
+            ${savedUsers.length ? '<div class="password-shown" data-password-shown role="status" hidden></div>' : ''}
             <ul class="list recovery-options">${rows.join('')}</ul>
             ${smsWaitHtml()}
             ${hint}
@@ -538,6 +554,7 @@
                 if (passwordHash) DB.run('UPDATE users SET password_hash = :hash WHERE id = :id', { hash: passwordHash, id: reset.user_id });
                 DB.run('DELETE FROM account_resets WHERE user_id = :id', { id: reset.user_id });
             });
+            if (changingPassword) window.App.keepUsedPassword(reset.user_id, values.new_password);
             setFlash('success', `Code accepted. Your username is ${reset.username}. ` + (changingPassword ? 'Your password has been changed; sign in with the new one.' : 'Your password was not changed.'));
             return redirect('auth/login?username=' + encodeURIComponent(reset.username));
         }
@@ -545,6 +562,98 @@
         if (reset) return verifyStep(reset);
         return optionsStep();
     }, { public: true });
+
+    /* ------------------------------------------- show my password (1.44) */
+
+    const PASSWORD_SHOWN_MS = 30000;
+    let shownTimer = 0;
+
+    function hideShownPassword() {
+        if (!shownTimer) return;
+        clearTimeout(shownTimer);
+        shownTimer = 0;
+        document.querySelectorAll('[data-password-shown]').forEach((box) => { box.hidden = true; box.textContent = ''; });
+        document.querySelectorAll('[data-show-password]').forEach((button) => { button.hidden = false; });
+        window.App.passwordHidden();
+    }
+
+    async function showPassword(button) {
+        if (button.getAttribute('aria-busy') === 'true') return;
+        const user = DB.one('SELECT id, username, password_hash FROM users WHERE id = :id', { id: toInt(button.getAttribute('data-show-password')) });
+        if (!user) return;
+        button.setAttribute('aria-busy', 'true');
+        const result = await window.App.revealPassword(user.id);
+        /* A restored backup can bring back another password: never show one that no longer signs in. */
+        const current = result.ok && await verifyPassword(result.password, user.password_hash);
+        button.removeAttribute('aria-busy');
+        if (current) {
+            const box = document.querySelector('[data-password-shown]');
+            if (!box || !button.isConnected || document.visibilityState === 'hidden') {
+                window.App.passwordHidden();
+                return;
+            }
+            hideShownPassword();
+            haptic('confirm');
+            box.innerHTML = `
+                <p class="password-shown-label">Username</p><p class="password-shown-value">${esc(user.username)}</p>
+                <p class="password-shown-label">Password</p><p class="password-shown-value" data-password-value>${esc(result.password)}</p>
+                <p class="form-help">Hides by itself after 30 seconds.</p>
+                <button type="button" class="button-secondary button-block" data-hide-password>Hide</button>`;
+            box.hidden = false;
+            button.hidden = true;
+            shownTimer = setTimeout(hideShownPassword, PASSWORD_SHOWN_MS);
+            box.scrollIntoView({ block: 'nearest' });
+            return;
+        }
+        haptic('reject');
+        if (result.ok || result.detail === 'gone') {
+            window.App.passwordHidden();
+            window.App.forgetPassword(user.id);
+            toast(Session.user
+                ? 'The saved password can no longer be used. Type your password once to save it again.'
+                : 'The saved password can no longer be used. Choose another way below.', 'error');
+            window.App.rerender();
+        } else if (/cancel/i.test(result.detail)) toast('Your password was not shown.', 'info');
+        else if (result.detail === 'lockout') toast('Too many tries. Wait a moment, then try again.', 'error');
+        else if (result.detail === 'unavailable') toast('This phone has no screen lock set up.', 'error');
+        else toast("That didn't work. Try again.", 'error');
+    }
+
+    document.addEventListener('click', (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return;
+        const show = target.closest('[data-show-password]');
+        if (show) showPassword(show);
+        else if (target.closest('[data-hide-password]')) hideShownPassword();
+    });
+    window.addEventListener('hashchange', hideShownPassword);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hideShownPassword(); });
+
+    /** The "Show my password" row of the Sign-in card; only the Android app can keep a password. */
+    function showPasswordFold(user, error) {
+        if (!window.App.passwordKeepable()) return '';
+        if (!unlockAvailable()) {
+            return accountFold('lock', 'Show my password', 'Needs a screen lock on this phone', false, `
+                <p>Set up a fingerprint, PIN or pattern in your phone's Settings first. Then this app can show your password after you confirm it's you.</p>`);
+        }
+        if (window.App.passwordSaved(user.id)) {
+            return accountFold('lock', 'Show my password', 'Asks for your fingerprint or screen lock', false, `
+                <button type="button" class="button-secondary button-block" data-show-password="${user.id}">${icon('lock')}<span>Show my password</span></button>
+                <div class="password-shown" data-password-shown role="status" hidden></div>
+                <form method="post" data-action="account/index">
+                    <input type="hidden" name="action" value="forget_password">
+                    <button type="submit" class="button-ghost button-block">Turn off and delete the saved copy</button>
+                </form>`);
+        }
+        const off = window.App.passwordKeepOff(user.id);
+        return accountFold('lock', 'Show my password', off ? 'Off' : 'Ready after your next sign-in', !!error, `
+            <p>${off ? 'You turned this off.' : 'The next time you sign in with your password, it is saved here by itself.'} To have it now, type your password once. The copy is encrypted and opens only with this phone's fingerprint or screen lock.</p>
+            <form method="post" class="keep-password" data-action="account/index" autocomplete="off" novalidate>
+                <input type="hidden" name="action" value="keep_password">
+                ${fieldHtml(error ? { keep_password: error } : {}, { name: 'keep_password', label: 'Your password now', value: '', password: true, attrs: 'autocomplete="current-password" required' })}
+                <div class="form-actions"><button type="submit" class="button">${off ? 'Turn on' : 'Save it now'}</button></div>
+            </form>`);
+    }
 
     /* --------------------------------------------- reset with screen lock */
 
@@ -624,6 +733,7 @@
                 });
                 unlockGrant = 0;
                 Session.login({ id: user.id, full_name: user.full_name, username: values.username });
+                window.App.keepUsedPassword(user.id, values.new_password);
                 const renamed = values.username !== user.username;
                 setFlash('success', 'Your new password is saved and you are signed in.' + (renamed ? ` Your username is now ${values.username}.` : ''));
                 return redirect('index');
@@ -751,7 +861,7 @@
                 if (version) return version;
             } catch (_) { /* fall through */ }
         }
-        return '1.18';
+        return '1.19';
     }
 
     function lockMeta(available) {
@@ -997,7 +1107,26 @@
             return redirect('account/index');
         }
 
-        if (post) {
+        if (post && post.action === 'forget_password') {
+            window.App.forgetPassword(userId);
+            window.App.setPasswordKeepOff(userId, true);
+            setFlash('success', 'The saved copy of your password was deleted.');
+            return redirect('account/index');
+        }
+
+        let keepError = '';
+        if (post && post.action === 'keep_password') {
+            const typed = postText(post, 'keep_password');
+            const stored = DB.value('SELECT password_hash FROM users WHERE id = :id', { id: userId });
+            if (typed === '') keepError = 'Enter your password.';
+            else if (!(await verifyPassword(typed, stored))) keepError = 'That is not your current password.';
+            else if (!window.App.savePassword(userId, typed)) keepError = "This phone couldn't save it. Check that a screen lock is set up, then try again.";
+            else {
+                window.App.setPasswordKeepOff(userId, false);
+                setFlash('success', 'Done. You can now see your password with your fingerprint or screen lock.');
+                return redirect('account/index');
+            }
+        } else if (post) {
             form.username = field(post.username);
             form.full_name = field(post.full_name);
             form.phone = field(post.phone);
@@ -1034,6 +1163,7 @@
                     }
                 });
                 Session.login({ id: userId, full_name: form.full_name, username: form.username });
+                window.App.keepUsedPassword(userId, changingPassword ? form.new_password : form.current_password);
                 setFlash('success', 'Your account was updated.' + (changingPassword ? ' Use your new password next time you sign in.' : ''));
                 return redirect('account/index');
             }
@@ -1045,7 +1175,7 @@
 
         /* After a refused save, the parts with a problem or with something typed are open. */
         const openPassword = !!(errors.new_password || errors.confirm_password || form.new_password);
-        const openDetails = !!(errors.full_name || errors.username || errors.phone) || (!!post
+        const openDetails = !!(errors.full_name || errors.username || errors.phone) || (!!post && !keepError
             && (!openPassword || form.full_name !== user.full_name || form.username !== user.username || form.phone !== (user.phone || '')));
         const saveBlock = `
                     <div class="account-save" id="account-save">
@@ -1072,6 +1202,7 @@
                     ${fieldHtml(errors, { name: 'confirm_password', label: 'Confirm new password', value: form.confirm_password, password: true, attrs: 'autocomplete="new-password"' })}
                     ${openDetails && !openPassword ? '' : saveBlock}`)}
             </form>
+            ${showPasswordFold(user, keepError)}
             ${user.phone ? accountFold('message', 'Test your number', `Sends a text to ${maskPhone(user.phone)}`, false, `
                 <p>Check that reset codes will arrive. It is a normal text from this phone, so it uses your SMS load or plan.</p>
                 <form method="post" class="test-number" data-action="account/index">

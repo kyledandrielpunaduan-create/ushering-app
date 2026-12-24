@@ -1460,3 +1460,8 @@ html.photo-crop-open body {
     margin: var(--space-5) 0 var(--space-2);
     font-size: var(--text-lg, 1.1rem);
 }
+
+/* 1.46: one sign-in on a new phone */
+.signin-hint { margin: 0 0 var(--space-4, 16px); }
+.signin-card { margin-bottom: var(--space-4, 16px); }
+.signin-card .button, .signin-card .button-secondary { margin-top: 12px; }
