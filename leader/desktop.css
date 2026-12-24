@@ -245,9 +245,9 @@
     .dt-keys kbd { display: inline-block; min-width: 22px; padding: 1px 6px; background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: 5px; font: 600 12px/1.4 var(--font-body, inherit); text-align: center; }
     .dt-keys kbd:not(:first-child, :nth-child(2)), .dt-keys span { margin-left: 12px; }
 
-    :is(.dt-assign, .dt-crew, .dt-events) .dt-panel { position: sticky; top: calc(var(--topbar-h, 56px) + 16px); display: flex; max-height: calc(100vh - var(--topbar-h, 56px) - 116px); flex-direction: column; }
+    :is(.dt-assign, .dt-crew, .dt-events, .dt-roster) .dt-panel { position: sticky; top: calc(var(--topbar-h, 56px) + 16px); display: flex; max-height: calc(100vh - var(--topbar-h, 56px) - 116px); flex-direction: column; }
     .dt-panel:focus { outline: none; }
-    :is(.dt-assign, .dt-crew, .dt-events) .dt-panel > * { margin: 0; }
+    :is(.dt-assign, .dt-crew, .dt-events, .dt-roster) .dt-panel > * { margin: 0; }
     .dt-panel > header { display: flex; align-items: flex-start; gap: 8px; padding: 14px 10px 12px 18px; border-bottom: 1px solid var(--color-border); }
     .dt-panel > header > div { min-width: 0; flex: 1; }
     .dt-panel h2 { margin: 0; font-size: 20px; line-height: 1.25; }
@@ -546,6 +546,43 @@
     .dt-events .dt-panel .section-heading { margin: 6px 0 -4px; font-size: 17px; }
     .dt-events .dt-panel .next-step a { min-height: 44px; }
 
+    /* ------------------------------------- Posts ("Roles" in the menu) */
+
+    .dt-roster table { table-layout: fixed; }
+    .dt-roster table[hidden], .dt-roster .dt-keys[hidden] { display: none; }
+    .dt-roster form { margin: 0; }
+    .dt-roster .dt-progress > span { color: var(--color-text-muted); }
+    .dt-roster .dt-tools-end :is(.button, .button-secondary) { display: inline-flex; width: auto; align-items: center; gap: 8px; }
+    .dt-roster .dt-tools-end .icon { width: 18px; height: 18px; }
+    .dt-roster th.dt-order { width: 92px; }
+    .dt-roster th.dt-fill-word { width: 88px; }
+    .dt-roster th.dt-need { width: 128px; }
+    .dt-roster th.dt-pair { width: 122px; }
+    .dt-roster thead th:last-child { width: 88px; }
+    .dt-roster.is-closed thead th:last-child { width: 122px; }
+    .dt-roster tbody :is(th, td) { height: 60px; }
+    .dt-roster tbody small { display: block; color: var(--color-text-muted); font-size: 13px; font-weight: 400; }
+    .dt-roster .dt-usher { white-space: normal; text-decoration: none; line-height: 1.3; }
+    .dt-roster .dt-usher > span { min-width: 0; overflow-wrap: anywhere; }
+    .dt-roster .dt-order form { display: flex; gap: 2px; }
+    .dt-roster td.dt-order { padding-right: 0; }
+    .dt-roster .dt-step { display: inline-flex; flex-direction: row; flex-wrap: nowrap; align-items: center; border: 1px solid var(--color-border); border-radius: 12px; }
+    .dt-roster .dt-step output { min-width: 26px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+    .dt-roster td .button-icon { width: 36px; min-width: 36px; height: 36px; min-height: 36px; margin: 0; padding: 0; font-size: 18px; }
+    .dt-roster td .button-icon:disabled { opacity: .3; }
+    .dt-roster td .button-icon .icon { width: 18px; height: 18px; }
+    .dt-roster td input[type="text"] { width: 100%; min-height: 36px; height: 36px; margin: 0; padding: 0 10px; font-size: 15px; }
+    .dt-roster .dt-act form { display: inline-block; }
+    .dt-roster .dt-table > .empty-state { margin: 0; border: 0; box-shadow: none; }
+    .dt-roster > .notice { margin: 0 0 16px; }
+    .dt-roster .dt-panel .sheet-help { display: none; }
+    .dt-roster .dt-panel .add-post-list { margin: 0 -18px; border: 0; border-radius: 0; box-shadow: none; }
+    .dt-roster .dt-panel .add-post-list button { width: 100%; min-height: 52px; padding: 6px 18px; }
+    .dt-roster .dt-panel .list-row-title { font-size: 15px; }
+    .dt-roster .dt-panel .list-row-meta { font-size: 14px; }
+    .dt-roster .dt-panel [data-dt-close], .dt-roster .dt-table .posts-empty [data-add-post] { display: none; }
+    .dt-roster.is-closed .dt-columns { grid-template-columns: minmax(0, 1fr); }
+
     .dt-filling.dt-board-filling { display: grid; grid-template-columns: 1fr; padding: 24px; }
 
     /* ---------------------------------------------- empty and loading */
@@ -601,8 +638,9 @@
     .dt-people .dt-tools .event-bar { flex-shrink: 0; }
     .dt-people .dt-tools-end :is(.button, .button-secondary) { padding-inline: 14px; }
     .dt-columns { grid-template-columns: minmax(0, 1fr); }
-    :is(.dt-assign, .dt-crew, .dt-events) .dt-panel { display: none; }
-    :is(.dt-assign, .dt-crew, .dt-events) .dt-panel.is-on { position: fixed; z-index: 40; top: calc(var(--topbar-h, 56px) + 8px); right: 8px; bottom: 8px; display: flex; width: 372px; max-height: none; box-shadow: 0 12px 40px rgba(0, 0, 0, .28); }
+    :is(.dt-assign, .dt-crew, .dt-events, .dt-roster) .dt-panel { display: none; }
+    .dt-roster .dt-panel [data-dt-close], .dt-roster .dt-table .posts-empty [data-add-post] { display: inline-flex; }
+    :is(.dt-assign, .dt-crew, .dt-events, .dt-roster) .dt-panel.is-on { position: fixed; z-index: 40; top: calc(var(--topbar-h, 56px) + 8px); right: 8px; bottom: 8px; display: flex; width: 372px; max-height: none; box-shadow: 0 12px 40px rgba(0, 0, 0, .28); }
 }
 
 @media screen and (min-width: 1500px) and (min-height: 501px) { .dt-table .dt-served, .dt-crew .dt-table .dt-phone { display: table-cell; } }
@@ -612,6 +650,7 @@
     .dt-people .dt-columns { grid-template-columns: 280px minmax(0, 1fr); }
     .dt-swap-columns { grid-template-columns: 440px minmax(0, 860px); }
     :is(.dt-crew, .dt-events) .dt-columns { grid-template-columns: minmax(0, 1fr) 440px; }
+    .dt-roster.is-closed .dt-columns { grid-template-columns: 280px minmax(0, 1fr); }
     .dt-board .dt-services { display: block; }
     .dt-services h2 { margin: 0; padding: 14px 18px; font-size: 18px; }
     .dt-services ul { margin: 0; padding: 0; list-style: none; }

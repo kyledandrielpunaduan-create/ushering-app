@@ -993,6 +993,8 @@
     </div>`;
     }
 
+    App.PostTools = { postsWithFill, openAddPost, MIN: MIN_USHERS, MAX: MAX_USHERS };
+
     route('event_roles/index', ({ query }) => {
         const eventId = typeof App.resolveEventId === 'function' ? App.resolveEventId(query) : toInt(query.event_id);
         const event = getEvent(eventId);

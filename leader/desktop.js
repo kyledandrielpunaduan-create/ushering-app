@@ -1,5 +1,5 @@
 /*
- * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability, Replacements, Attendance, Schedule, Members and Events).
+ * The leader app on a computer (so far: setup, sidebar, Dashboard, Assignments, Availability, Replacements, Attendance, Schedule, Members, Events and Posts).
  *
  * The app itself is the same code as the Android app; build.py copies it here. This file only adds
  * what a wide screen needs, so the Android app never loads it:
@@ -12,7 +12,8 @@
  *  - Replacements as a list with the chosen post beside it,
  *  - Schedule as a table of all services, with who serves on each post,
  *  - Members as a table with the chosen member's page beside it,
- *  - Events as a table with the chosen event's page beside it.
+ *  - Events as a table with the chosen event's page beside it,
+ *  - Posts ("Roles" in the menu) as a table with every setting on the row and the posts to add beside it.
  */
 (function () {
     'use strict';
@@ -786,6 +787,7 @@
         if (onPlan()) return { rows: plan.rows, items: planItems, move: movePlan, stop: () => false };
         if (onCrew()) return { rows: crew.rows, items: crewItems, move: moveCrew, stop: stopCrew };
         if (onDates()) return { rows: dates.rows, items: dateItems, move: moveDates, stop: stopDates };
+        if (onSlots()) return { rows: slots.rows, items: slotsItems, move: moveSlots, stop: stopSlots };
         return { rows: swaps.rows, items: swapItems, move: moveSwaps, stop: backToSwaps };
     }
 
@@ -2366,6 +2368,188 @@
         drawDates();
     });
 
+    /* ----------------------------------------------- Posts ("Roles" in the menu) */
+
+    /*
+     * The posts of one service: every setting that folds open in the app is on its row, and the app's "Add a post" list
+     * stands beside the table. The forms are the app's own; after each of them the table is drawn again from the schedule.
+     */
+    const slots = { event: 0, rows: [], editable: true, open: false, at: null, typed: null, html: '', asking: false };
+    const onSlots = () => !!document.querySelector('.dt-roster');
+
+    function readSlots() {
+        const today = DB.today();
+        const names = new Map();
+        DB.all(`SELECT a.event_role_id, m.full_name FROM assignments a INNER JOIN members m ON m.id = a.member_id INNER JOIN events e ON e.id = a.event_id
+            WHERE a.event_id = :id AND (a.status IN ('Assigned', 'Served') OR (a.status = 'Did Not Serve' AND e.event_date <= :today)) ORDER BY m.full_name`, { id: slots.event, today })
+            .forEach((a) => names.set(Number(a.event_role_id), (names.get(Number(a.event_role_id)) || []).concat(window.BoardCore.niceName(a.full_name))));
+        return App.PostTools.postsWithFill(slots.event).map((p, i, all) => ({
+            key: 'r' + p.id, id: Number(p.id), name: p.role_name, need: Number(p.required_count) || 0, filled: Number(p.filled_count) || 0,
+            pair: p.pair_group || '', people: names.get(Number(p.id)) || [], first: !i, last: i === all.length - 1,
+        }));
+    }
+
+    const slotsForm = (x, action, inner, attrs) => `<form method="post" data-action="event_roles/${action}"${attrs || ''}>${hidden({ event_id: slots.event, event_role_id: x.id })}${inner}</form>`;
+    const slotsButton = (x, part, name, value, label, mark, off) => `<button type="submit" name="${name}" value="${value}" class="button-icon button-ghost" id="post-${x.id}-${part}" data-dt-col="${part}" aria-label="${esc(label)}" title="${esc(label)}"${off ? ' disabled' : ''}>${mark}</button>`;
+
+    function slotsHtml(x) {
+        const gap = Math.max(0, x.need - x.filled);
+        const tone = !gap ? 'ok' : (x.filled ? 'some' : 'none');
+        const { MIN, MAX } = App.PostTools;
+        const on = slots.editable;
+        return `<tr data-key="${x.key}">
+            ${on ? `<td class="dt-order">${slotsForm(x, 'move', slotsButton(x, 'up', 'direction', 'up', `Move ${x.name} up`, icon('arrow-up'), x.first) + slotsButton(x, 'down', 'direction', 'down', `Move ${x.name} down`, icon('arrow-down'), x.last))}</td>` : ''}
+            <th scope="row"><a class="dt-usher" href="${esc(link('assignments/index', { event_id: slots.event }))}" data-dt-main data-dt-col="name" title="Open Assignments"><span>${esc(x.name)}<small>${esc(x.people.join(', ')) || 'No one yet'}</small></span></a></th>
+            <td><span class="roster-fill" data-tone="${tone}">${gap && on ? `Needs ${gap}` : `${x.filled} of ${x.need}`}</span></td>
+            <td>${on ? slotsForm(x, 'update', slotsButton(x, 'minus', 'delta', -1, `One fewer usher for ${x.name}`, '<span aria-hidden="true">−</span>', x.need <= MIN)
+                + `<output>${x.need}<span class="sr-only"> ${x.need === 1 ? 'usher' : 'ushers'}</span></output>`
+                + slotsButton(x, 'plus', 'delta', 1, `One more usher for ${x.name}`, '<span aria-hidden="true">+</span>', x.need >= MAX), ' class="dt-step"') : x.need}</td>
+            <td>${on ? slotsForm(x, 'update', `<input type="hidden" name="field" value="pair_group"><input type="text" name="pair_group" id="post-${x.id}-pair" data-dt-col="pair" value="${esc(x.pair)}" maxlength="50" placeholder="None" autocomplete="off" data-autosubmit aria-label="Pair group for ${esc(x.name)}">`) : esc(x.pair)}</td>
+            ${on ? `<td class="dt-act">${slotsForm(x, 'remove', `<button type="submit" class="button-icon button-ghost dt-quiet" data-dt-col="remove" aria-label="Remove ${esc(x.name)}" title="Remove this post">${icon('trash')}</button>`,
+        /* With ushers on it the app refuses and says what to do: no need to ask first. */
+        x.people.length ? '' : ` data-confirm="Remove ${esc(x.name)} from this event?" data-confirm-title="Remove post?" data-confirm-ok="Remove" data-confirm-danger`)}<button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td>` : ''}</tr>`;
+    }
+
+    function drawSlots(at) {
+        const wrap = document.querySelector('.dt-roster');
+        const { rows, editable } = slots;
+        const need = rows.reduce((n, x) => n + x.need, 0);
+        const filled = rows.reduce((n, x) => n + Math.min(x.filled, x.need), 0);
+        wrap.querySelector('.dt-progress').innerHTML = rows.length ? `<strong>${rows.length} ${rows.length === 1 ? 'post' : 'posts'}, ${need} ${need === 1 ? 'usher' : 'ushers'}</strong><span>${filled} assigned</span>` : '<strong>No posts yet</strong>';
+        const next = document.createElement('div');
+        next.innerHTML = App.nextStep(slots.event, 'posts');
+        const go = next.querySelector('a');
+        wrap.querySelector('.dt-next-step').innerHTML = go ? `<a class="button-secondary" href="${esc(go.getAttribute('href'))}">${go.innerHTML}</a>` : '';
+        const table = wrap.querySelector('table');
+        table.hidden = !rows.length;
+        table.tHead.innerHTML = `<tr>${editable ? '<th scope="col" class="dt-order">Order</th>' : ''}<th scope="col">Post</th><th scope="col" class="dt-fill-word">Assigned</th><th scope="col" class="dt-need">Ushers</th><th scope="col" class="dt-pair">Pair group</th>${editable ? '<th scope="col"><span class="sr-only">Actions</span></th>' : ''}</tr>`;
+        table.tBodies[0].innerHTML = rows.map(slotsHtml).join('');
+        wrap.querySelector('.dt-keys').hidden = !rows.length || !editable;
+        /* What is being typed is not lost when the other device sends something. */
+        const input = slots.typed && document.getElementById(slots.typed.id);
+        if (input) input.value = slots.typed.value;
+        focusSlots(at);
+    }
+
+    function focusSlots(at) {
+        if (!at) return;
+        const tr = at.key && document.querySelector(`.dt-roster tr[data-key="${at.key}"]`);
+        let el = tr && tr.querySelector(`[data-dt-col="${at.col}"]`);
+        /* The end of the list, or of the number, is reached: the other button. */
+        const other = { up: 'down', down: 'up', minus: 'plus', plus: 'minus' }[at.col];
+        if (el && el.disabled) el = tr.querySelector(`[data-dt-col="${other}"]`);
+        if (at.add !== undefined) {
+            const all = Array.from(document.querySelectorAll('.dt-roster .dt-panel-body button'));
+            el = all[Math.min(at.add, all.length - 1)] || document.querySelector('.dt-roster [data-dt-main]');
+        }
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (el.matches('input')) el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    /** The app's own list of posts that are not on the service yet. */
+    function addListHtml() {
+        slots.asking = true;
+        slots.html = '';
+        try { App.PostTools.openAddPost(slots.event); } finally { slots.asking = false; }
+        return slots.html;
+    }
+    const openHere = App.openSheet;
+    App.openSheet = (o) => {
+        if (!o || o.id !== 'add-post-sheet' || !(slots.asking || onSlots())) return openHere(o);
+        if (slots.asking) { slots.html = o.html; return null; }
+        slots.open = true;
+        const panel = document.querySelector('.dt-roster .dt-panel');
+        panel.classList.add('is-on');
+        (panel.querySelector('.dt-panel-body button') || panel).focus({ preventScroll: true });
+        return panel;
+    };
+
+    function drawSlotsPage(again) {
+        const main = document.getElementById('main-content');
+        if (!main || notHereYet(main)) return;
+        main.classList.add('dt-page');
+        const bar = main.querySelector('.event-bar[data-event-bar]');
+        const body = main.querySelector('.posts-body');
+        if (!bar || !body) return; /* no event chosen: the app says what to do */
+        const event = Number(bar.dataset.eventBar);
+        if (!again || event !== slots.event) Object.assign(slots, { event, open: false, at: null, typed: null });
+        slots.editable = DB.value('SELECT status FROM events WHERE id = :id', { id: event }) !== 'Cancelled';
+        slots.rows = readSlots();
+        const wrap = document.createElement('div');
+        wrap.className = `dt-board dt-roster${slots.editable ? '' : ' is-closed'}`;
+        wrap.innerHTML = `
+    <div class="dt-tools"><div class="dt-progress"></div><div class="dt-tools-end"><span class="dt-next-step"></span>${slots.editable ? `<button type="button" class="button" data-add-post="${event}">${icon('plus')}<span>Add a post</span></button>` : ''}</div></div>
+    <div class="dt-columns">${servicesHtml('event_roles/index', event)}
+        <section class="card dt-table" aria-label="Posts of this service"><table><thead></thead><tbody></tbody></table>
+            <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Tab</kbd> next setting <span>Right-click a post for more</span></p></section>
+        ${slots.editable ? `<aside class="card dt-panel${slots.open ? ' is-on' : ''}" aria-labelledby="dt-add-heading" tabindex="-1"><header><div><h2 id="dt-add-heading">Add a post</h2><p>Click a post to add it at the end.</p></div><button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header><div class="dt-panel-body">${addListHtml()}</div></aside>` : ''}
+    </div>`;
+        wrap.querySelector('.dt-tools').prepend(bar);
+        /* No posts yet: the app's own words, with "Copy posts from …". */
+        const empty = body.querySelector('.empty-state');
+        if (empty) wrap.querySelector('.dt-table').prepend(empty);
+        const notice = body.querySelector('.notice-warn');
+        if (notice) wrap.querySelector('.dt-columns').before(notice);
+        body.remove();
+        main.querySelectorAll('.page-primary').forEach((el) => el.remove());
+        main.querySelector('.page-header').after(wrap);
+        drawSlots(slots.at);
+    }
+
+    /** After a tap was saved (or refused) by the app. */
+    function redrawSlots() {
+        const { at } = slots;
+        slots.rows = readSlots();
+        drawSlots(at);
+    }
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        const tr = target.closest('.dt-roster tbody tr[data-key]');
+        const list = target.closest('.dt-roster .dt-panel-body') && Array.from(document.querySelectorAll('.dt-roster .dt-panel-body button'));
+        slots.at = tr && target.dataset.dtCol ? { key: tr.dataset.key, col: target.dataset.dtCol } : (list && list.includes(target) ? { add: list.indexOf(target) } : null);
+    });
+
+    function moveSlots(target, step) {
+        const tr = target.closest('.dt-roster tr');
+        const col = target.dataset.dtCol;
+        if (!tr || !col) return false;
+        const all = Array.from(document.querySelectorAll('.dt-roster tbody tr'));
+        for (let i = all.indexOf(tr) + step; all[i]; i += step) {
+            const el = all[i].querySelector(`[data-dt-col="${col}"]`);
+            if (!el.disabled) { el.focus(); break; }
+        }
+        return true;
+    }
+
+    function stopSlots() {
+        const panel = document.querySelector('.dt-roster .dt-panel.is-on');
+        if (!panel) return false;
+        slots.open = false;
+        panel.classList.remove('is-on');
+        document.querySelector('.dt-roster .dt-tools [data-add-post]').focus();
+        return true;
+    }
+
+    /* The menu presses the buttons of the row. */
+    const slotsItems = (x) => [['up', 'arrow-up', 'Move up', x.first], ['down', 'arrow-down', 'Move down', x.last]]
+        .filter(([, , , off]) => !off).map(([part, mark, label]) => menuButton(`data-dt-press="${part}" data-id="${x.key}"`, mark, label)).join('')
+        + menuLink(link('assignments/index', { event_id: slots.event }), 'assignments', 'Open Assignments')
+        + menuButton(`data-dt-press="remove" data-id="${x.key}"`, 'trash', 'Remove this post', ' is-danger');
+
+    document.addEventListener('click', (event) => {
+        if (!onSlots()) return;
+        const press = event.target.closest('[data-dt-press]');
+        if (press) {
+            const el = document.querySelector(`.dt-roster tr[data-key="${press.dataset.id}"] [data-dt-col="${press.dataset.dtPress}"]`);
+            el.focus({ preventScroll: true });
+            el.click();
+        } else if (event.target.closest('[data-dt-close]')) stopSlots();
+    });
+    document.addEventListener('input', ({ target }) => { if (target.matches('.dt-roster input[name="pair_group"]')) slots.typed = { id: target.id, value: target.value }; });
+    document.addEventListener('submit', ({ target }) => { if (target.closest('.dt-roster')) slots.typed = null; }, true);
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -2399,6 +2583,10 @@
         if (path === 'schedule/index' && wide.matches && !onPlan()) drawSchedule(lastPath === path);
         if (['members/index', 'members/view'].includes(path) && wide.matches && !onCrew()) drawMembers(path, lastPath.startsWith('members/'));
         if (['events/index', 'events/view'].includes(path) && wide.matches && !onDates()) drawEvents(path, lastPath.startsWith('events/'));
+        if (path === 'event_roles/index' && wide.matches) {
+            if (onSlots()) redrawSlots();
+            else drawSlotsPage(lastPath === path);
+        }
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */
@@ -2413,7 +2601,7 @@
         drawBadges();
         /* The "getting the schedule" picture goes away by itself, also when the shared schedule is empty. */
         const now = !!syncState().filling;
-        if (filling && !now && ['index', 'assignments/index', 'availability/index', 'attendance/index', 'proxies/index', 'schedule/index', 'members/index', 'events/index'].includes(App.currentRoute().path)) App.rerender();
+        if (filling && !now && ['index', 'assignments/index', 'availability/index', 'attendance/index', 'proxies/index', 'schedule/index', 'members/index', 'events/index', 'event_roles/index'].includes(App.currentRoute().path)) App.rerender();
         /* The first answers came in without anything to tell: "Checking" is over. */
         else if (onSwaps() && swaps.live !== requestsLive() && !(App.isDirty && App.isDirty())) App.rerender();
         filling = now;
