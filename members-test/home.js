@@ -24,6 +24,9 @@
         alert: '<path d="M10.3 4.2 2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/>',
         megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z"/><path d="M15 8.5a4 4 0 0 1 0 7"/><path d="M18 6a7.5 7.5 0 0 1 0 12"/>',
         lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+        back: '<path d="M19 12H5m7 7-7-7 7-7"/>',
+        bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4Z"/><path d="M10 21h4"/>',
+        swap: '<path d="M7 4 3 8l4 4"/><path d="M3 8h14m0 12 4-4-4-4"/><path d="M21 16H7"/>',
         members: '<path d="M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm-11 9c0-3 3-5 7-5s7 2 7 5"/>',
     };
     const icon = (name) => `<svg class="uh-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
@@ -135,8 +138,8 @@
             <h2>${some ? T('All answered. Thank you!', 'Nasagot mo na lahat. Salamat!') : T('No upcoming services yet', 'Wala pang darating na service')}</h2>
             <p>${some ? T('You can still change an answer below.', 'Puwede mo pang palitan ang sagot sa ibaba.') : T('New services show here so you can answer.', 'Lalabas dito ang mga bagong service para masagot mo.')}</p></section>`;
 
-        const failed = (text) => `<section class="uh-card uh-state" role="alert"><span class="uh-row-icon">${icon('alert')}</span>
-            <h2>${T('The schedule could not be loaded', 'Hindi ma-load ang schedule')}</h2><p>${esc(text)}</p>
+        const failed = (text, title) => `<section class="uh-card uh-state" role="alert"><span class="uh-row-icon">${icon('alert')}</span>
+            <h2>${title || T('The schedule could not be loaded', 'Hindi ma-load ang schedule')}</h2><p>${esc(text)}</p>
             <button type="button" class="button button-block" data-act="refresh">${T('Try again', 'Subukan ulit')}</button></section>`;
 
         /* ------------------------------------------------------ last update */
@@ -150,17 +153,18 @@
             return iso === o.today() ? time : `${day(iso)}, ${time}`;
         }
 
-        /** Remembers when Home last came from the server, and says it. */
-        function updated(fromCache) {
+        /** Remembers when Home (or the page called name) last came from the server, and says it. */
+        function updated(fromCache, name, what) {
+            const key = UPDATED + (name ? '-' + name : '');
             let at = 0;
             try {
-                if (!fromCache) localStorage.setItem(UPDATED, String(Date.now()));
-                at = Number(localStorage.getItem(UPDATED)) || 0;
+                if (!fromCache) localStorage.setItem(key, String(Date.now()));
+                at = Number(localStorage.getItem(key)) || 0;
             } catch (_) { /* private mode */ }
             const text = at ? `${T('Last updated:', 'Huling update:')} ${esc(clock(at))}` : '';
             if (!fromCache) return text ? `<p class="uh-updated">${text}</p>` : '';
             return `<div class="uh-card uh-offline" role="status"><span class="uh-row-icon">${icon('alert')}</span><p><strong>${T('You are offline', 'Offline ka ngayon')}</strong>
-                <span>${T('This is the schedule from the last time you were online.', 'Ito ang schedule noong huli kang naka-internet.')}${text ? ` ${text}.` : ''}</span></p></div>`;
+                <span>${what || T('This is the schedule from the last time you were online.', 'Ito ang schedule noong huli kang naka-internet.')}${text ? ` ${text}.` : ''}</span></p></div>`;
         }
 
         /* --------------------------------------------- announcement, line-up */
@@ -279,16 +283,72 @@
             if (el.innerHTML !== fresh.innerHTML) el.innerHTML = fresh.innerHTML;
         }
 
+        /* ------------------------------------ announcements, notifications */
+
+        /* web-1.25, as on Android (1.40). What was new when the list was opened: "New" stays for a while, also after going back. */
+        const NEW_FOR = 300000;
+        let kept = { at: 0, keys: new Set() };
+        const stillNew = () => (Date.now() - kept.at < NEW_FOR ? kept.keys : new Set());
+        const newPill = () => `<span class="uh-new">${T('New', 'Bago')}</span>`;
+        const nothing = (mark, title, text) => `<section class="uh-card uh-state"><span class="uh-row-icon">${icon(mark)}</span><h2>${title}</h2><p>${text}</p></section>`;
+
+        /** Every announcement as a card, the pinned ones first; '' = none. st = the store of what was seen. */
+        function news(c, list, st) {
+            const fresh = stillNew();
+            return B.sortNews(list).map((n) => {
+                const isNew = fresh.has('news:' + n.id) || !st.isSeen('news:' + n.id);
+                const body = String(n.body || '').trim();
+                return `<article class="uh-card uh-news" id="news-${esc(n.id)}">
+                    ${n.pinned || isNew ? `<p class="uh-tags">${isNew ? newPill() : ''}${n.pinned ? `<span class="uh-tag">${T('Pinned', 'Naka-pin')}</span>` : ''}</p>` : ''}
+                    <h2>${esc(n.title)}</h2>
+                    ${body ? `<p class="uh-news-body">${esc(body)}</p>` : ''}
+                    <p class="uh-aside">${[n.by, B.agoText(c, n.at)].filter(Boolean).map(esc).join(' · ')}</p></article>`;
+            }).join('');
+        }
+
+        /* key of a notification → icon, tone, and its group: to answer, a change, or an announcement. */
+        const KINDS = [
+            [/^duty:/, 'calendar', '', 'change'],
+            [/^call:|^pxopen:/, 'swap', 'wait', 'todo'],
+            [/^chat:/, 'message', '', 'todo'],
+            [/^cancel:/, 'x', 'no', 'change'],
+            [/^replaced:|^pxtook:/, 'swap', '', 'change'],
+            [/^pxok:/, 'check', 'ok', 'change'],
+            [/^ovr:.*:Unavailable$/, 'x', 'no', 'change'],
+            [/^ovr:/, 'check', 'ok', 'change'],
+            [/^news:/, 'megaphone', '', 'news'],
+        ];
+
+        /** The notifications in three groups; '' = none. waits = keys of the own posts without an answer. */
+        function inbox(c, feed, st, waits) {
+            const before = stillNew();
+            const fresh = new Set(feed.map((i) => i.key).filter((key) => before.has(key) || !st.isSeen(key)));
+            kept = { at: Date.now(), keys: fresh };
+            const groups = { todo: [], change: [], news: [] };
+            for (const i of feed) {
+                const [, mark, tone, group] = KINDS.find(([re]) => re.test(i.key)) || [null, 'bell', '', 'change'];
+                const ask = waits.has(i.key);
+                groups[ask ? 'todo' : group].push({ ask, html: `<li><a class="uh-row" href="${esc(ask ? '#availability' : i.href)}"><span class="uh-row-icon"${ask || tone ? ` data-tone="${ask ? 'wait' : tone}"` : ''}>${icon(mark)}</span>
+                    <span class="uh-row-text"><strong>${esc(i.title.replace(/^(Announcement|Anunsyo): /, ''))}${fresh.has(i.key) ? ' ' + newPill() : ''}</strong>${i.text ? `<span${/^(news|chat):/.test(i.key) ? ' class="uh-clip"' : ''}>${esc(i.text)}</span>` : ''}
+                        <span>${ask ? `<b>${T('Not answered', 'Wala pang sagot')}</b> · ` : ''}${esc(B.agoText(c, i.at))}</span></span>${icon('chevron')}</a></li>` });
+            }
+            /* Own posts first, then the rest, each from new to old. */
+            groups.todo.sort((a, b) => Number(b.ask) - Number(a.ask));
+            const part = (title, rows, count) => (rows.length ? `<section>${head(title, count ? rows.length : '')}<ul class="uh-card uh-inbox">${rows.map((r) => r.html).join('')}</ul></section>` : '');
+            return part(T('Needs your answer', 'Kailangan ng sagot mo'), groups.todo, true)
+                + part(T('What changed', 'Mga nagbago'), groups.change) + part(T('Announcements', 'Mga anunsyo'), groups.news);
+        }
+
         /* ---------------------------------------------------------- loading */
 
-        function skeleton() {
+        function skeleton(text) {
             const bar = (w, h) => `<span class="uh-bone" style="width:${w}%;height:${h}px"></span>`;
-            return `<div class="uh-home" data-uh-loading><p class="uh-updated" role="status">${T('Getting your schedule…', 'Kinukuha ang schedule mo…')}</p>
+            return `<div class="uh-home" data-uh-loading><p class="uh-updated" role="status">${text || T('Getting your schedule…', 'Kinukuha ang schedule mo…')}</p>
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(45, 26)}${bar(80, 30)}${bar(60, 30)}${bar(100, 52)}</div>
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(70, 20)}${bar(90, 16)}</div></div>`;
         }
 
-        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, schedule, redraw, skeleton };
+        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, schedule, news, inbox, nothing, redraw, skeleton };
     }
 
     window.HomeView = { create };

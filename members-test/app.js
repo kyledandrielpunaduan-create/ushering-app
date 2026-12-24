@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.24-test';
+    const APP_VERSION = 'web-1.25-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1485,6 +1485,8 @@
             news: docsOf(newsSnap),
             /* The services that exist; null when they could not be read. */
             known: evSnap ? new Set(docsOf(evSnap).map((e) => Number(e.id))) : null,
+            /* The announcements: null = could not be read, true = the copy on this phone. */
+            newsCached: newsSnap ? newsSnap.metadata.fromCache : null,
         };
     }
 
@@ -1545,14 +1547,20 @@
         const at = { home: { availability: 'answer', schedule: 'schedule' }[viewNow()] || 'home', schedule: 'schedule', chats: 'messages' }[screen];
         const on = !!info && !!at && onPhone();
         document.body.classList.toggle('has-tabs', on);
+        /* web-1.25: a page opened from another one has its name and the way back in the band. */
+        const sub = !!info && onPhone() && !!B && { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso') }[screen];
+        document.body.classList.toggle('has-sub', !!sub);
         if (!nav || !band) return;
         const name = info ? HV && HV.first(info.name) : '';
-        const title = !on ? 'Ushering Ministry' : { home: `Hi${name ? ', ' + name : ''}!`, answer: T('Answer', 'Sagot'), schedule: 'Schedule', messages: T('Messages', 'Mga mensahe') }[at];
+        const title = sub || !on ? sub || 'Ushering Ministry' : { home: `Hi${name ? ', ' + name : ''}!`, answer: T('Answer', 'Sagot'), schedule: 'Schedule', messages: T('Messages', 'Mga mensahe') }[at];
         const brand = band.querySelector('.band-brand');
         if (brand.textContent !== title) brand.textContent = title;
         const html = on ? HV.tabs(at, { answer: unanswered, messages: chatCount }) : '';
         if (nav.tabsHtml !== html) { nav.innerHTML = html; nav.tabsHtml = html; }
         nav.hidden = !on;
+        const back = band.querySelector('.uh-back');
+        if (sub && !back) band.insertAdjacentHTML('afterbegin', `<a class="uh-back" href="#" aria-label="${T('Back to Home', 'Bumalik sa Home')}">${HV.icon('back')}</a>`);
+        if (!sub && back) back.remove();
         let me = band.querySelector('.uh-me');
         if (on && !me) {
             band.insertAdjacentHTML('beforeend', '<button type="button" class="uh-me" aria-haspopup="dialog"><span aria-hidden="true"></span></button>');
@@ -1702,7 +1710,7 @@
         for (const e of shared.events) if (!allEvents.has(e.id)) allEvents.set(e.id, e);
         const feed = await memberFeed(info, { duties, events: allEvents, requests, answers, news: shared.news, known: shared.known });
         bellCount = inboxStore().unread(feed);
-        return { news: B.newsCard(c, shared.news), board: homeCard(info, shared.events, shared.boards, requests), known: shared.known || null, shared };
+        return { news: B.newsCard(c, shared.news), board: homeCard(info, shared.events, shared.boards, requests), known: shared.known || null, shared, feed };
     }
 
     /* web-1.19: the AI helper. Shown only when the relay has it turned on. */
@@ -1753,8 +1761,49 @@
         if (screen === 'schedule') render(subHead(T('Schedule', 'Schedule')) + body);
     }
 
+    /** What Home last loaded on this phone, for this member. */
+    const homeLoaded = (info) => (phoneDrawn && phoneDrawn.uid === info.uid && phoneDrawn.x && phoneDrawn.x.top.shared ? phoneDrawn.x : null);
+
+    /**
+     * web-1.25: announcements and notifications on a phone, with loading, error, offline and nothing yet.
+     * load → { html ('' = nothing yet), cached }; now = the same from what Home loaded, shown until then.
+     */
+    async function phoneSub(name, words, now, load) {
+        const page = (html) => render(`<h1 class="title sr-only">${words.title}</h1><div class="uh-home" data-uh-page="${name}">${html}</div>`);
+        if (now) page(now); else render(HV.skeleton(words.wait));
+        window.scrollTo(0, 0);
+        let body;
+        try {
+            await withTimeout(ensureFirebase().ready, NET_MS, words.fail);
+            const { html, cached } = await load();
+            /* Offline with no saved copy is not the same as nothing new. */
+            if (!html && cached) throw new Error(T('You are offline, and nothing is saved on this phone yet.', 'Offline ka, at wala pang naka-save sa phone na ito.'));
+            body = (cached ? HV.updated(true, name, words.old) : '') + (html || HV.nothing(words.icon, words.none, words.hint)) + (cached ? '' : HV.updated(false, name));
+        } catch (error) {
+            console.warn(error);
+            body = HV.failed(plain(error), words.failTitle);
+        }
+        if (screen === name) page(body);
+    }
+
     async function newsScreen(info) {
         stopLive();
+        if (onPhone()) {
+            const home = homeLoaded(info);
+            const fail = T('The announcements could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga anunsyo. Tingnan ang internet connection.');
+            return phoneSub('news', {
+                title: T('Announcements', 'Mga anunsyo'), icon: 'megaphone', fail,
+                wait: T('Getting the announcements…', 'Kinukuha ang mga anunsyo…'),
+                failTitle: T('Can’t load the announcements', 'Hindi ma-load ang mga anunsyo'),
+                old: T('These are the announcements from the last time you were online.', 'Ito ang mga anunsyo noong huli kang naka-internet.'),
+                none: T('No announcements yet', 'Wala pang anunsyo'),
+                hint: T('What your leaders announce shows here.', 'Lalabas dito ang mga anunsyo ng mga leader mo.'),
+            }, home ? HV.news(bctx(info), home.top.shared.news, inboxStore()) : '', async () => {
+                const shared = await loadShared();
+                if (shared.newsCached === null) throw new Error(fail);
+                return { html: HV.news(bctx(info), shared.news, inboxStore()), cached: shared.newsCached };
+            });
+        }
         render(subHead(T('Announcements', 'Mga anunsyo')) + '<p class="loading">…</p>');
         let body;
         try {
@@ -1769,6 +1818,37 @@
 
     async function inboxScreen(info) {
         stopLive();
+        if (onPhone()) {
+            /* The own posts that still wait for an answer: the same word as on Home and Schedule. */
+            const waiting = (x) => {
+                const { standing } = dutyWords(x);
+                return new Set(x.replies ? x.duties.filter((d) => d.status === 'Assigned' && standing(d).none).map((d) => `duty:${d.id}:${d.date}:${d.role}`) : []);
+            };
+            const home = homeLoaded(info);
+            return phoneSub('inbox', {
+                title: T('Notifications', 'Mga abiso'), icon: 'bell',
+                wait: T('Getting your notifications…', 'Kinukuha ang mga abiso mo…'),
+                fail: T('Your notifications could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga abiso mo. Tingnan ang internet connection.'),
+                failTitle: T('Can’t load your notifications', 'Hindi ma-load ang mga abiso'),
+                old: T('These are the notifications from the last time you were online.', 'Ito ang mga abiso noong huli kang naka-internet.'),
+                none: T('Nothing new', 'Wala pang bago'),
+                hint: T('Announcements, duties, replacement requests and messages show here.', 'Dito lalabas ang mga anunsyo, duty, paghahanap ng kapalit at message.'),
+            }, home && home.top.feed ? HV.inbox(bctx(info), home.top.feed, inboxStore(), waiting(home)) : '', async () => {
+                const [mine, shared, answers, requests, replies] = await Promise.all([loadDuties(info), loadShared(),
+                    loadAnswers(info).catch(() => new Map()), loadProxies(), replier ? replier.load() : null]);
+                const events = new Map(mine.events);
+                for (const e of shared.events) if (!events.has(e.id)) events.set(e.id, e);
+                const feed = await memberFeed(info, { duties: mine.duties, events, requests, answers, news: shared.news, known: shared.known });
+                const st = inboxStore();
+                const html = HV.inbox(bctx(info), feed, st, waiting({ duties: mine.duties, events, replies, answers, requests }));
+                if (screen === 'inbox') {
+                    st.markAll(feed.map((i) => i.key));
+                    bellCount = 0;
+                }
+                /* While Home still listens to the duties they never count as a copy; nothing listens to the announcements. */
+                return { html, cached: mine.fromCache || shared.newsCached === true };
+            });
+        }
         render(subHead(T('Notifications', 'Mga abiso')) + '<p class="loading">…</p>');
         let body;
         try {
