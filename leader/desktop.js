@@ -789,6 +789,7 @@
         if (onPlan()) return { rows: plan.rows, items: planItems, move: movePlan, stop: () => false };
         if (onCrew()) return { rows: crew.rows, items: crewItems, move: moveCrew, stop: stopCrew };
         if (onDates()) return { rows: dates.rows, items: dateItems, move: moveDates, stop: stopDates };
+        if (onReports()) return { rows: [], items: () => '', move: moveReports, stop: () => false };
         if (onAlerts()) return { rows: [], items: () => '', move: moveAlerts, stop: () => false };
         if (onNotices()) return { rows: notices.rows, items: noticeItems, move: moveNotices, stop: () => false };
         if (onTalks()) return { rows: talkRows(), items: talkItems, move: moveTalks, stop: stopTalks };
@@ -861,7 +862,7 @@
         const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
         if (!step) return;
         const inMenu = menu && menu.contains(event.target);
-        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps, .dt-talks, .dt-notice-list, .dt-alert-list')) return;
+        if (!inMenu && !event.target.closest('.dt-board tbody, .dt-search, .dt-swaps, .dt-talks, .dt-notice-list, .dt-alert-list, .dt-report-list')) return;
         if (!inMenu && !onBoard()) { if (listNow().move(event.target, step)) event.preventDefault(); return; }
         const all = Array.from(inMenu ? menu.querySelectorAll('.overflow-item') : document.querySelectorAll('.dt-assign tbody [data-dt-main]'));
         const row = event.target.closest('tr');
@@ -3182,6 +3183,276 @@
         }
     });
 
+    /* --------------------------------------------------------- Reports */
+
+    /*
+     * The four reports are tabs. A report about one service has the list of services beside it instead of a page before
+     * it. The tables and totals are the app's own, so what is printed stays the app's report.
+     */
+    const reports = { path: '', event: 0, chosen: 0, rows: [], show: 'coming', q: '', at: null, top: 0, find: '', status: 'All', page: 0, sort: '', down: false };
+    const REPORT_PAGE = 20;
+    const REPORTS = {
+        'reports/statistics': ['Statistics', (e) => (e.answered ? App.pill(`${e.answered} answered`, 'ok') : App.pill('No answers', 'muted')), ''],
+        'reports/assignments': ['Assignment report', (e) => (e.need ? App.fillPill(e.filled, e.need) : App.pill('No posts', 'muted')), ['assignments/index', 'Open Assignments']],
+        'reports/attendance': ['Attendance report', (e) => (e.recorded ? App.pill(`${e.recorded} recorded`, 'ok') : (e.status === 'Cancelled' ? App.pill('Cancelled', 'muted') : (e.date > DB.today() ? App.pill('Not yet', 'muted') : App.pill('Not recorded', 'warn')))), ['attendance/index', 'Open Attendance']],
+        'reports/member_history': ['Member history'],
+    };
+    const onReports = () => !!document.querySelector('.dt-reports');
+    const reportLink = (path, id) => link(path, id ? { event_id: id } : {});
+
+    /** Every service with the numbers its row shows, from the nearest coming one and then back from the latest past one. */
+    function readServices() {
+        const today = DB.today();
+        const list = DB.all(`SELECT e.id, e.event_type, e.event_date, e.start_time, e.venue, e.status,
+                COALESCE((SELECT SUM(er.required_count) FROM event_roles er WHERE er.event_id = e.id), 0) AS need,
+                (SELECT COUNT(*) FROM assignments a WHERE a.event_id = e.id AND a.status IN ('Assigned', 'Served')) AS filled,
+                (SELECT COUNT(*) FROM attendance t WHERE t.event_id = e.id) AS recorded,
+                (SELECT COUNT(*) FROM availability v WHERE v.event_id = e.id) AS answered
+            FROM events e ORDER BY e.event_date, e.start_time, e.id`).map((e) => {
+            const row = {
+                id: Number(e.id), type: e.event_type, date: e.event_date, past: e.event_date < today, status: e.status, need: Number(e.need) || 0, filled: Number(e.filled) || 0,
+                recorded: Number(e.recorded) || 0, answered: Number(e.answered) || 0, day: App.formatDate(e.event_date, 'short'),
+                about: [e.event_type, e.start_time ? App.formatDate(e.start_time, 'time').replace(' ', '\u00a0') : '', e.status === 'Cancelled' ? 'Cancelled' : ''].filter(Boolean).join(' · '),
+            };
+            row.words = [row.day, App.formatDate(e.event_date, 'long'), row.about, e.venue].join(' ').replace('\u00a0', ' ').toLowerCase();
+            return row;
+        });
+        return list.filter((x) => !x.past).concat(list.filter((x) => x.past).reverse());
+    }
+
+    /** The service a report opens with: the one looked at last, else the one it most likely is about. */
+    function firstService(path, rows) {
+        if (rows.some((x) => x.id === reports.event)) return reports.event;
+        const live = rows.filter((x) => x.status !== 'Cancelled');
+        const x = (path === 'reports/attendance' && (live.find((e) => e.recorded) || live.find((e) => e.past))) || live[0] || rows[0];
+        return x ? x.id : 0;
+    }
+
+    function drawServiceList() {
+        const list = document.querySelector('.dt-report-list');
+        if (!list) return;
+        const words = reports.q.toLowerCase().split(/\s+/).filter(Boolean);
+        const inShow = (x, show) => x.past === (show === 'past');
+        const rows = reports.rows.filter((x) => inShow(x, reports.show) && words.every((w) => x.words.includes(w)));
+        list.innerHTML = rows.map((x) => `<li><a href="${esc(reportLink(reports.path, x.id))}" data-replace data-dt-main data-key="e${x.id}"${x.id === reports.chosen ? ' aria-current="true"' : ''}>
+            <span><strong>${esc(x.day)}</strong><small>${esc(x.about)}</small></span>${REPORTS[reports.path][1](x)}</a></li>`).join('')
+            || `<li class="dt-none"><p>${words.length ? 'No service matches this search.' : (reports.show === 'past' ? 'No past services yet.' : 'No coming services.')}</p></li>`;
+        document.querySelectorAll('.dt-report-side [data-dt-show]').forEach((el) => {
+            el.setAttribute('aria-pressed', String(el.dataset.dtShow === reports.show));
+            el.querySelector('b').textContent = reports.rows.filter((x) => inShow(x, el.dataset.dtShow)).length;
+        });
+    }
+
+    /** What a cell is sorted by: a time by the clock, a number by its size, anything else by its letters; empty ones come last. */
+    function cellWorth(row, column) {
+        const cell = row.cells[column];
+        const text = 'worth' in cell.dataset ? cell.dataset.worth : cell.textContent.replace(/\s+/g, ' ').trim();
+        if (!text || text === '—') return null;
+        const time = text.match(/^(\d+):(\d+) ([AP])M$/);
+        if (time) return (Number(time[1]) % 12 + (time[3] === 'P' ? 12 : 0)) * 60 + Number(time[2]);
+        return /^\d+$/.test(text) ? Number(text) : text.toLowerCase();
+    }
+
+    /** The app's rows of the table, in the chosen order; Member history also has a search, a filter and pages. */
+    function drawReportRows() {
+        const table = document.querySelector('.dt-reports table.dt-sorted');
+        if (!table) return;
+        const body = table.tBodies[0];
+        const way = reports.down ? -1 : 1;
+        const all = Array.from(body.rows).filter((tr) => !tr.matches('.dt-none')).sort((a, b) => a.dataset.order - b.dataset.order);
+        if (reports.sort) {
+            const column = Number(reports.sort.slice(1));
+            const worth = new Map(all.map((tr) => [tr, cellWorth(tr, column)]));
+            all.sort((a, b) => {
+                const [x, y] = [worth.get(a), worth.get(b)];
+                if (x === null || y === null) return (x === null) - (y === null);
+                return (x < y ? -1 : x > y ? 1 : 0) * way;
+            });
+        }
+        const names = JSON.parse(table.dataset.names);
+        table.tHead.innerHTML = `<tr>${sortHead(names.map((name, i) => ['c' + i, esc(name)]), reports.sort, reports.down)}</tr>`;
+        body.append(...all);
+        if (!table.matches('.history-table')) return;
+
+        const words = reports.find.toLowerCase().split(/\s+/).filter(Boolean);
+        const shown = all.filter((tr) => {
+            tr.hidden = !((reports.status === 'All' || tr.dataset.status === reports.status) && words.every((w) => tr.dataset.search.toLowerCase().includes(w)));
+            return !tr.hidden;
+        });
+        const pages = Math.max(1, Math.ceil(shown.length / REPORT_PAGE));
+        reports.page = Math.min(reports.page, pages - 1);
+        const from = reports.page * REPORT_PAGE;
+        /* Rows of another page are only off the screen: the printed report has them all. */
+        shown.forEach((tr, i) => tr.classList.toggle('dt-off', i < from || i >= from + REPORT_PAGE));
+        body.querySelector('.dt-none').hidden = shown.length > 0;
+        document.querySelectorAll('.dt-report-table [data-dt-show]').forEach((el) => {
+            el.setAttribute('aria-pressed', String(el.dataset.dtShow === reports.status));
+            el.querySelector('b').textContent = all.filter((tr) => el.dataset.dtShow === 'All' || tr.dataset.status === el.dataset.dtShow).length;
+        });
+        document.querySelector('.dt-reports .dt-count').textContent = `${shown.length} ${shown.length === 1 ? 'member' : 'members'} shown`;
+        drawPager(reports.page, pages, REPORT_PAGE, Math.min(REPORT_PAGE, shown.length - from), shown.length);
+    }
+
+    function sortableReport(table) {
+        table.classList.add('dt-sorted');
+        table.dataset.names = JSON.stringify(Array.from(table.tHead.rows[0].cells, (th) => th.textContent));
+        Array.from(table.tBodies[0].rows).forEach((tr, i) => {
+            tr.dataset.order = i;
+            const main = tr.querySelector('.stack-head a');
+            if (main) Object.assign(main.dataset, { dtMain: '', key: 'r' + i });
+        });
+    }
+
+    const reportTools = (placeholder, value, chips) => `<div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">${placeholder}</span><input type="search" placeholder="${placeholder}" autocomplete="off" value="${esc(value)}"></label>
+        <div class="dt-chips" role="group" aria-label="Show">${chips.map(([key, label]) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`).join('')}</div></div>`;
+
+    function drawReport(path, again) {
+        const main = document.getElementById('main-content');
+        if (!main || notHereYet(main)) return;
+        if (!again) Object.assign(reports, { path: '', event: 0, chosen: 0 });
+        if (path === 'reports/index') { App.navigate('reports/statistics', { replace: true }); return; } /* the menu of reports is the row of tabs */
+        const rows = readServices().filter((x) => path !== 'reports/statistics' || x.status !== 'Cancelled');
+        const asked = new URLSearchParams(location.hash.split('?')[1] || '').get('event_id');
+        const aboutService = path !== 'reports/member_history';
+        if (aboutService && path !== 'reports/statistics' && !asked && rows.length) { App.navigate(`${path}?event_id=${firstService(path, rows)}`, { replace: true }); return; }
+
+        main.classList.add('dt-page');
+        const up = document.querySelector('.topbar-up');
+        if (up) up.remove();
+        const picker = main.querySelector('.report-filter select');
+        const chosen = picker ? Number(picker.value) || 0 : 0;
+        if (picker) picker.closest('form').remove(); /* the list of services does this */
+        const x = rows.find((row) => row.id === chosen);
+        const same = reports.path === path;
+        if (!same) Object.assign(reports, { q: '', find: '', status: 'All', page: 0, sort: path === 'reports/member_history' || path === 'reports/attendance' ? 'c0' : '', down: false, at: null, top: 0 });
+        if (x && (!same || chosen !== reports.chosen)) Object.assign(reports, { show: x.past ? 'past' : 'coming', q: rows.includes(x) && reports.q && !reports.q.toLowerCase().split(/\s+/).every((w) => x.words.includes(w)) ? '' : reports.q });
+        const moved = !same || chosen !== reports.chosen;
+        Object.assign(reports, { path, rows, chosen });
+
+        const wrap = document.createElement('div');
+        wrap.className = 'dt-board dt-reports';
+        const print = document.querySelector('.topbar-more ~ .overflow-menu [data-report-print]');
+        const more = document.querySelector('.topbar-more');
+        const printHtml = print ? `<button type="button" class="button-secondary" data-report-print="${esc(print.dataset.reportPrint)}">${icon('print')}Print</button>` : '';
+        if (print) { document.getElementById('overflow-menu').remove(); more.remove(); }
+        wrap.innerHTML = `
+    <nav class="dt-report-tabs" aria-label="Reports">${Object.entries(REPORTS).map(([key, [label]]) => `<a href="${esc(reportLink(key, key === 'reports/member_history' ? 0 : reports.event))}"${key === path ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+        const parts = Array.from(main.childNodes).filter((el) => !(el.matches && el.matches('.page-header')));
+
+        if (path === 'reports/statistics') {
+            const totals = main.querySelector('.report-stats');
+            totals.insertAdjacentHTML('beforeend', `<div class="stat"><span class="stat-value">${DB.value('SELECT COUNT(*) FROM attendance')}</span><span class="stat-label">Attendance records</span></div>`);
+            wrap.append(totals);
+        }
+        if (!aboutService) {
+            const table = main.querySelector('.history-table');
+            if (!table) wrap.append(...parts); /* no members yet: the app says what to do */
+            else {
+                const served = new Map(DB.all('SELECT sr.member_id, MAX(e.event_date) AS day FROM service_records sr INNER JOIN events e ON e.id = sr.event_id GROUP BY sr.member_id').map((m) => [String(m.member_id), m.day]));
+                Array.from(table.tBodies[0].rows).forEach((tr) => {
+                    tr.cells[0].dataset.worth = tr.querySelector('a').textContent;
+                    tr.cells[3].dataset.worth = served.get(tr.querySelector('a').getAttribute('href').split('id=')[1]) || '';
+                });
+                sortableReport(table);
+                table.tBodies[0].insertAdjacentHTML('beforeend', '<tr class="dt-none" hidden><td colspan="5"><p>No matching members. Try another name or code.</p><button type="button" class="button-secondary" data-dt-clear>Show everyone</button></td></tr>');
+                const card = document.createElement('section');
+                card.className = 'card dt-table dt-report-table';
+                card.setAttribute('aria-label', 'Members');
+                card.innerHTML = reportTools('Search name or code', reports.find, [['All', 'All'], ['Active', 'Active'], ['Inactive', 'Inactive']]) + '<span class="sr-only dt-count" role="status"></span>';
+                card.querySelector('.dt-table-tools').insertAdjacentHTML('beforeend', `<div class="dt-tools-end">${printHtml}</div>`);
+                card.append(table);
+                card.insertAdjacentHTML('beforeend', PAGER + '<p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> open the member</p>');
+                wrap.append(card);
+                parts.forEach((el) => el.remove());
+            }
+        } else if (!rows.length) wrap.append(...parts.filter((el) => el.parentNode === main && !(el.matches && el.matches('.report-filter, h2'))));
+        else {
+            const columns = document.createElement('div');
+            columns.className = 'dt-report-columns';
+            columns.innerHTML = `<section class="card dt-report-side" aria-label="Services">${reportTools('Search date or service', reports.q, [['coming', 'Coming'], ['past', 'Past']])}<ul class="dt-report-list"></ul></section><article class="dt-report"></article>`;
+            const sheet = columns.querySelector('article');
+            sheet.append(...parts.filter((el) => el.parentNode === main && !(el.matches && el.matches('.report-filter, .report-events'))));
+            const head = sheet.querySelector('.report-event');
+            const [, , open] = REPORTS[path];
+            if (head) {
+                const title = document.createElement('h2');
+                title.textContent = x ? x.type : '';
+                head.prepend(title);
+                const opener = sheet.querySelector('.report-open');
+                const buttons = document.createElement('div');
+                buttons.className = 'dt-tools-end';
+                buttons.innerHTML = (open && x && x.status !== 'Cancelled' ? `<a class="button-secondary" href="${esc(reportLink(open[0], chosen))}">${open[1]}</a>` : '') + printHtml;
+                if (opener) { opener.className = 'button-secondary'; opener.textContent = 'Open Availability'; buttons.prepend(opener); }
+                head.append(buttons);
+            }
+            if (path === 'reports/statistics') { const h = sheet.querySelector('.section-heading'); if (h) h.remove(); }
+            sheet.querySelectorAll('.table-scroll').forEach((el) => el.classList.add('card', 'dt-table'));
+            const people = Array.from(sheet.querySelectorAll('table')).find((el) => el.tHead.rows[0].cells[0].textContent === 'Member');
+            if (people) sortableReport(people);
+            wrap.append(columns);
+        }
+        main.append(wrap);
+        drawServiceList();
+        drawReportRows();
+        const list = wrap.querySelector('.dt-report-list');
+        if (list) {
+            const on = list.querySelector('[aria-current]');
+            list.scrollTop = reports.top;
+            if (moved && on && (on.offsetTop < list.scrollTop || on.offsetTop + on.offsetHeight > list.scrollTop + list.clientHeight)) list.scrollTop = on.offsetTop - 80;
+            list.addEventListener('scroll', () => { reports.top = list.scrollTop; }, { passive: true });
+        }
+        focusReport(reports.at);
+    }
+
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.matches('h1')) return; /* the app starts a drawn page at its title */
+        reports.at = !target.closest('.dt-reports') ? null : (target.matches('.dt-search input') ? 'search' : target.dataset.key || null);
+    });
+    function focusReport(at) {
+        const el = at && document.querySelector(at === 'search' ? '.dt-reports .dt-search input' : `.dt-reports [data-key="${at}"]`);
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (at === 'search') el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    function moveReports(target, step) {
+        const list = document.querySelector('.dt-report-list');
+        const box = target.closest('tbody') || list || document.querySelector('.dt-report-table tbody');
+        const all = Array.from(box.querySelectorAll('[data-dt-main]')).filter((el) => el.offsetParent);
+        const at = all.indexOf(target);
+        const next = all[at < 0 ? (step > 0 ? 0 : -1) : at + step];
+        if (next) next.focus();
+        return true;
+    }
+
+    document.addEventListener('input', ({ target }) => {
+        if (!target.matches('.dt-reports .dt-search input')) return;
+        if (target.closest('.dt-report-side')) { reports.q = target.value; drawServiceList(); }
+        else { Object.assign(reports, { find: target.value, page: 0 }); drawReportRows(); }
+    });
+    document.addEventListener('click', ({ target }) => {
+        if (!onReports()) return;
+        let el;
+        if ((el = target.closest('.dt-report-list a'))) reports.event = Number(el.dataset.key.slice(1));
+        else if ((el = target.closest('.dt-report-side [data-dt-show]'))) { reports.show = el.dataset.dtShow; drawServiceList(); }
+        else if ((el = target.closest('[data-dt-show]'))) { Object.assign(reports, { status: el.dataset.dtShow, page: 0 }); drawReportRows(); }
+        else if ((el = target.closest('[data-dt-sort]'))) {
+            const key = el.dataset.dtSort;
+            Object.assign(reports, { down: reports.sort === key && !reports.down, sort: key, page: 0 });
+            drawReportRows();
+            document.querySelector(`.dt-reports [data-dt-sort="${key}"]`).focus();
+        } else if ((el = target.closest('[data-dt-page]'))) {
+            reports.page += Number(el.dataset.dtPage);
+            drawReportRows();
+            if (el.disabled) document.querySelector('.dt-pager button:not(:disabled)').focus();
+        } else if (target.closest('[data-dt-clear]')) {
+            Object.assign(reports, { find: '', status: 'All', page: 0 });
+            document.querySelector('.dt-reports .dt-search input').value = '';
+            drawReportRows();
+            focusReport('search');
+        } else if ((el = target.closest('.dt-report-table tbody tr[data-order]')) && !target.closest('a') && !String(getSelection())) el.querySelector('[data-dt-main]').click();
+    });
+
     /* ----------------------------------------------------- every page */
 
     let ready = false; /* the copy on this computer is open: set by the first page drawn */
@@ -3224,6 +3495,7 @@
         if (chatting && !onTalks()) drawChats(path, lastPath.startsWith('chats/'));
         if (path === 'news/index' && wide.matches && !onNotices()) drawNoticePage(lastPath === path);
         if (path === 'inbox/index' && wide.matches && !onAlerts()) drawAlertPage(lastPath === path);
+        if ((REPORTS[path] || path === 'reports/index') && wide.matches && !onReports()) drawReport(path, lastPath.startsWith('reports/'));
         lastPath = path;
         if (path === 'online/index') {
             /* The shared schedule was just chosen: show it coming in. */
@@ -3246,7 +3518,11 @@
     setInterval(tick, 2000);
     window.addEventListener('online', tick);
     window.addEventListener('offline', tick);
-    wide.addEventListener('change', () => { if (ready && Session.user && !(App.isDirty && App.isDirty())) App.rerender(); });
+    /* A sheet of paper is narrower than the window: printing must not draw the page again. */
+    let printing = false;
+    window.addEventListener('beforeprint', () => { printing = true; });
+    window.addEventListener('afterprint', () => { setTimeout(() => { printing = false; }, 300); });
+    wide.addEventListener('change', () => { if (!printing && ready && Session.user && !(App.isDirty && App.isDirty())) App.rerender(); });
 
     if ('serviceWorker' in navigator && window.isSecureContext) {
         navigator.serviceWorker.register('sw.js').catch((error) => console.warn(error));
