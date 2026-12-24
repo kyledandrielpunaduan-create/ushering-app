@@ -1,0 +1,1064 @@
+/*
+ * 1.37: the members' Home, tabs and menu (online-home.js). Same tokens and parts as the leader pages
+ * (redesign.css, pages-members.css): charcoal for the one thing that needs you now, pink for its button.
+ */
+
+/* ------------------------------------------------------------- band */
+
+.usher-page.has-tabs .usher-band {
+    position: sticky;
+    z-index: 40;
+    top: 0;
+    padding-left: max(var(--space-4), env(safe-area-inset-left, 0px));
+}
+
+.usher-page.has-tabs .usher-band h1 {
+    margin: 0;
+    font-size: 20px;
+}
+
+.uh-me {
+    display: grid;
+    width: var(--tap);
+    height: var(--tap);
+    padding: 0;
+    flex: none;
+    place-items: center;
+    background: none;
+    border: 0;
+    border-radius: 50%;
+}
+
+.uh-me .profile-dot {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    color: var(--on-frame-accent);
+    background: var(--frame-accent);
+    border-radius: 50%;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.uh-me:focus-visible {
+    outline: 3px solid var(--frame-accent);
+    outline-offset: -3px;
+}
+
+.usher-page .usher-band .usher-band-bell {
+    width: var(--tap);
+    height: var(--tap);
+}
+
+/* ------------------------------------------------------------- tabs */
+
+.usher-page.has-tabs .usher-main {
+    padding-bottom: calc(var(--tabs-h, 65px) + var(--space-5));
+}
+
+.usher-tabs.bottom-tabs {
+    position: fixed;
+    z-index: 45;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    padding: 4px max(4px, env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+}
+
+.usher-tabs .tab {
+    position: relative;
+    display: flex;
+    min-width: var(--tap);
+    min-height: 56px;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: var(--color-text-muted);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+}
+
+.usher-tabs .tab-label {
+    font-size: calc(14px * var(--tab-label-fit, 1));
+}
+
+.usher-tabs .tab-icon {
+    display: grid;
+    width: 56px;
+    max-width: 100%;
+    height: 30px;
+    place-items: center;
+    border-radius: 15px;
+}
+
+.usher-tabs .tab-icon .icon {
+    width: 24px;
+    height: 24px;
+}
+
+.usher-tabs .tab[aria-current="page"] {
+    color: var(--color-text);
+    font-weight: 700;
+}
+
+.usher-tabs.bottom-tabs .tab[aria-current="page"] .tab-icon {
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+}
+
+.uh-badge {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 6px);
+    min-width: 20px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    color: #fff;
+    background: #b42318;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+}
+
+.uh-badge[hidden] {
+    display: none;
+}
+
+/* ------------------------------------------------------------- home */
+
+.uh-home,
+[data-uh-loading] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+}
+
+.usher-page.has-tabs .usher-main {
+    padding-top: 14px;
+}
+
+.uh-home > *,
+.uh-home p {
+    margin: 0;
+}
+
+.uh-home > .usher-section {
+    margin: 0 var(--space-1) calc(-1 * var(--space-2));
+}
+
+.uh-card {
+    overflow: hidden;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+
+.uh-pad {
+    padding: var(--space-3) var(--space-4);
+}
+
+.uh-aside {
+    color: var(--color-text-muted);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.uh-updated {
+    margin: -4px var(--space-1) 0;
+    color: var(--color-text-muted);
+    font-size: 14px;
+}
+
+.uh-offline {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+}
+
+.uh-offline strong,
+.uh-offline span {
+    display: block;
+}
+
+.uh-offline .dash-row-icon {
+    display: grid;
+}
+
+.uh-offline p > span {
+    color: var(--color-text-muted);
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.uh-state {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+    padding: var(--space-5) var(--space-4);
+}
+
+.uh-state h2,
+.uh-state p {
+    margin: 0;
+}
+
+.uh-state .button {
+    min-height: 52px;
+}
+
+.uh-clip {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-weight: 400;
+}
+
+/* The next duty. */
+.uh-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: var(--space-4);
+    color: var(--on-frame);
+    background: var(--frame);
+    border-radius: 20px;
+}
+
+:root[data-theme="dark"] .uh-hero {
+    border: 1px solid var(--color-border);
+}
+
+.uh-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px 4px 8px;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.uh-pill .icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    stroke-width: 2.5;
+}
+
+.uh-pill[data-tone="ok"] { color: var(--color-success); background: var(--color-success-soft); }
+.uh-pill[data-tone="no"] { color: var(--color-danger); background: var(--color-danger-soft); }
+.uh-pill[data-tone="wait"] { color: var(--color-warning); background: var(--color-warning-soft); }
+
+.uh-hero .uh-when {
+    margin: 0;
+    color: inherit;
+    font-family: var(--font-display);
+    font-size: 26px;
+    line-height: 1.18;
+    letter-spacing: -.015em;
+    overflow-wrap: anywhere;
+}
+
+.uh-hero .uh-sub {
+    margin-top: -6px;
+    color: var(--on-frame-muted);
+    font-size: 16px;
+}
+
+.uh-job {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 4px 14px;
+    margin: 0;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, .18);
+}
+
+.uh-job dt {
+    color: var(--on-frame-muted);
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.uh-job dd {
+    margin: 0;
+    color: var(--on-frame);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.uh-mate {
+    display: block;
+}
+
+.uh-job small {
+    color: var(--on-frame-muted);
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.uh-hero .uh-note {
+    color: var(--on-frame-muted);
+    font-size: 15px;
+}
+
+/* The answer: reply-core.js draws the box; here its two buttons stand side by side. */
+.uh-ask .rp-box[data-state="none"],
+.uh-ask .rp-box[data-state="yes"],
+.uh-hero .rp-box[data-state="none"],
+.uh-hero .rp-box[data-state="yes"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+    align-items: start;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    background: none;
+    border: 0;
+}
+
+.uh-ask .rp-box > *,
+.uh-hero .rp-box > * {
+    margin: 0;
+}
+
+/* The question and "You accepted" are in the status above it. */
+.uh-ask .rp-box[data-state="none"] > p:first-child,
+.uh-hero .rp-box[data-state="none"] > p:first-child,
+.uh-ask .rp-box[data-state="yes"] > p:first-child,
+.uh-hero .rp-box[data-state="yes"] > p:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.uh-ask .rp-box[data-state="none"] > p:nth-child(2),
+.uh-hero .rp-box[data-state="none"] > p:nth-child(2) {
+    order: 1;
+    grid-column: 1 / -1;
+    color: var(--on-frame-muted);
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.uh-ask .rp-box > .usher-card-note,
+.uh-hero .rp-box > .usher-card-note {
+    order: 2;
+    grid-column: 1 / -1;
+}
+
+/* The form is open: both buttons take the whole width. */
+.uh-ask .rp-box:has(> details[open]) > .button,
+.uh-hero .rp-box:has(> details[open]) > .button {
+    grid-column: 1 / -1;
+}
+
+.uh-ask .rp-box[data-state="yes"] > details,
+.uh-hero .rp-box[data-state="yes"] > details,
+.uh-ask .rp-box > details[open],
+.uh-hero .rp-box > details[open] {
+    grid-column: 1 / -1;
+}
+
+.uh-ask .rp-box[data-state="none"] > .button,
+.uh-ask .rp-box[data-state="none"] > details > summary,
+.uh-ask .rp-box[data-state="yes"] > details > summary,
+.uh-hero .rp-box[data-state="none"] > .button,
+.uh-hero .rp-box[data-state="none"] > details > summary,
+.uh-hero .rp-box[data-state="yes"] > details > summary {
+    min-height: 52px;
+    margin: 0;
+    padding: 0 var(--space-2);
+    border-radius: 14px;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.uh-hero .rp-box[data-state="none"] > .button {
+    color: var(--on-frame-accent);
+    background: var(--frame-accent);
+    border-color: var(--frame-accent);
+}
+
+.uh-hero .rp-box[data-state="none"] > details > summary,
+.uh-hero .rp-box[data-state="yes"] > details > summary {
+    color: var(--on-frame);
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, .55);
+    box-shadow: none;
+}
+
+.uh-hero .rp-box .rp-form,
+.uh-hero .rp-box[data-state="no"],
+.uh-hero .usher-proxy:not(.rp-box),
+.uh-hero .usher-conflict {
+    margin-top: var(--space-1);
+    padding: var(--space-4);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 0;
+    border-radius: 14px;
+}
+
+.uh-hero .rp-box[data-state="no"] {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.uh-hero .rp-box[data-state="no"] .rp-form {
+    padding: 0;
+}
+
+.uh-hero summary:focus-visible,
+.uh-hero .button:focus-visible {
+    outline: 3px solid var(--frame-accent);
+    outline-offset: 2px;
+}
+
+/* A line that opens to its card. */
+.uh-line + .uh-line {
+    border-top: 1px solid var(--color-border);
+}
+
+.uh-line > summary,
+.uh-who > summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.uh-line > summary::-webkit-details-marker,
+.uh-who > summary::-webkit-details-marker {
+    display: none;
+}
+
+.uh-line > summary {
+    min-height: 64px;
+}
+
+.uh-line > summary > .icon,
+.uh-who > summary > .icon {
+    transition: transform .16s ease;
+}
+
+.uh-line[open] > summary > .icon,
+.uh-who[open] > summary > .icon {
+    transform: rotate(90deg);
+}
+
+.uh-line-body {
+    padding: 0 var(--space-4) var(--space-4);
+}
+
+.uh-line-body .usher-section,
+.uh-line-body .usher-duties[class] > li > .usher-duty-date {
+    display: none;
+}
+
+.uh-line-body .usher-duties {
+    margin: 0;
+}
+
+.uh-line-body .usher-duty {
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+}
+
+/* The line-up. */
+.uh-board .uh-service {
+    margin: 0 0 var(--space-3);
+}
+
+.uh-board .lineup-person {
+    min-height: 44px;
+}
+
+.uh-board .lineup-role {
+    margin: 0 0 2px;
+    font-size: 15px;
+}
+
+.uh-board .lineup-word {
+    font-size: 15px;
+}
+
+.uh-board .lineup-person.is-me .lineup-name,
+.uh-board .lineup-person.is-me .lineup-word {
+    color: var(--color-text);
+    font-weight: 700;
+}
+
+.uh-who {
+    margin-top: var(--space-2);
+    border-top: 1px solid var(--color-border);
+}
+
+.uh-who > summary {
+    display: flex;
+    min-height: var(--tap);
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.uh-who > summary .icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+}
+
+.uh-who > p {
+    margin: 0 0 var(--space-3);
+    font-size: 16px;
+}
+
+/* ------------------------------------------------------------ sagot */
+
+.uh-asks,
+.uh-home .usher-away {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.uh-ask {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: var(--space-4);
+}
+
+.uh-ask + .uh-ask,
+.uh-home .usher-away > li + li,
+.usher-away + .uh-line {
+    border-top: 1px solid var(--color-border);
+}
+
+.uh-ask-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px var(--space-2);
+}
+
+.uh-ask-head h3 {
+    margin: 0;
+    font-size: 19px;
+}
+
+.uh-ask .uh-ask-meta {
+    margin-top: -4px;
+    color: var(--color-text-muted);
+    font-size: 16px;
+}
+
+.uh-ask-meta strong,
+.uh-line .dash-row-meta strong {
+    color: var(--color-text);
+}
+
+.uh-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+    gap: var(--space-2);
+}
+
+.uh-pair form {
+    margin: 0;
+}
+
+.uh-pair .button,
+.uh-pair .button-secondary {
+    gap: 6px;
+    min-height: 52px;
+    margin: 0;
+    padding: 0 var(--space-2);
+    border-radius: 14px;
+    font-size: 17px;
+}
+
+/* The answer to a post, in the light card. */
+.uh-ask .rp-box[data-state="none"],
+.uh-ask .rp-box[data-state="yes"] {
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+}
+
+.uh-ask .rp-box[data-state="none"] > p:nth-child(2) {
+    color: var(--color-text-muted);
+}
+
+.uh-ask .rp-box[data-state="none"] > details > summary::before {
+    content: "✕";
+}
+
+.uh-ask .rp-box[data-state="none"] > details > summary {
+    gap: 6px;
+    padding: 0 6px;
+}
+
+.uh-home #usher-away-box > .usher-card-note {
+    margin: 0 0 var(--space-3);
+}
+
+.uh-said {
+    display: block;
+    margin-top: 6px;
+}
+
+.uh-line > summary .uh-pill {
+    padding: 2px 10px 2px 6px;
+    font-size: 14px;
+}
+
+.uh-line-body > * + *,
+.uh-line-body .uh-pair {
+    margin-top: var(--space-3);
+}
+
+.uh-home .usher-away-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 64px;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+}
+
+.uh-home .usher-away-row .list-row-main {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+}
+
+.usher-away-add {
+    margin: 0;
+}
+
+html[data-theme="dark"] .usher-away-add {
+    color-scheme: dark;
+}
+
+.uh-why .sheet-body,
+.uh-why form {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.uh-why form,
+.uh-why p,
+.uh-why .field {
+    margin: 0;
+}
+
+.uh-why .uh-why-lead {
+    margin-top: var(--space-2);
+    font-weight: 600;
+}
+
+.uh-why form .button-block {
+    justify-content: flex-start;
+    min-height: 52px;
+    padding: 0 var(--space-4);
+    border-radius: 14px;
+}
+
+.uh-why form .button-block[aria-current] {
+    border-width: 2px;
+    border-color: var(--color-text);
+}
+
+/* --------------------------------------------------------- schedule */
+
+.uh-with {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+}
+
+.uh-with .uh-mate {
+    display: block;
+    font-weight: 600;
+}
+
+.uh-with small {
+    color: var(--color-text-muted);
+    font-size: 15px;
+    font-weight: 400;
+}
+
+.uh-ask > .button-block {
+    min-height: 52px;
+    margin: 0;
+    border-radius: 14px;
+    font-size: 17px;
+}
+
+.uh-empty {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: var(--space-3) 0 0;
+}
+
+.uh-empty .lineup-face {
+    flex: none;
+    background: none;
+    border: 1px dashed var(--color-text-muted);
+}
+
+.uh-off,
+.uh-off + .uh-line {
+    border-top: 1px solid var(--color-border);
+}
+
+.uh-off:first-child {
+    border-top: 0;
+}
+
+/* ------------------------------------------- abiso at anunsyo */
+
+.uh-new,
+.uh-tag {
+    display: inline-block;
+    padding: 1px 10px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 22px;
+}
+
+.uh-new {
+    background: var(--frame-accent);
+    color: #262224;
+}
+
+.uh-tag {
+    border: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+}
+
+.uh-news {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    overflow-wrap: anywhere;
+}
+
+.uh-news h2,
+.uh-news p {
+    margin: 0;
+}
+
+.uh-news h2 {
+    font-size: 20px;
+}
+
+.uh-news .uh-news-body {
+    font-size: 17px;
+    line-height: 1.5;
+    white-space: pre-line;
+}
+
+.uh-inbox .dash-row {
+    padding-block: var(--space-3);
+}
+
+.uh-inbox .dash-row-meta {
+    font-weight: 400;
+}
+
+.uh-inbox .dash-row-meta strong {
+    color: var(--color-warning);
+    font-weight: 700;
+}
+
+.uh-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+/* ---------------------------------------------------------- mensahe */
+
+.uh-home .chat-new > summary {
+    display: flex;
+    min-height: 52px;
+    margin: 0;
+    border-radius: 14px;
+    font-size: 17px;
+}
+
+.uh-chat-open,
+.uh-chat-close {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.chat-new[open] .uh-chat-open,
+.chat-new:not([open]) .uh-chat-close,
+.uh-home .chat-new[open] ~ .chat-list,
+.uh-home .chat-new[open] ~ .uh-updated {
+    display: none;
+}
+
+.uh-home .chat-new[open] > summary {
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong, var(--color-text-muted));
+}
+
+.uh-home .chat-new h2 {
+    margin: var(--space-4) 0 0;
+    font-size: 20px;
+}
+
+.uh-home .chat-new .dash-rows,
+.uh-home .chat-list {
+    margin-bottom: 0;
+}
+
+.uh-home .chat-new .uh-card {
+    margin-top: var(--space-3);
+}
+
+.uh-home .chat-new [data-filter-empty] {
+    border-top: 0;
+}
+
+.uh-home .chat-avatar {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft);
+}
+
+.uh-home .chat-row {
+    padding-block: var(--space-3);
+}
+
+.uh-home .chat-last {
+    max-width: none;
+}
+
+.uh-home .chat-row .dash-row-meta,
+.uh-home .chat-person .dash-row-meta {
+    font-weight: 400;
+}
+
+.uh-home .chat-row.is-unread .dash-row-title,
+.uh-home .chat-row.is-unread .chat-last {
+    color: var(--color-text);
+    font-weight: 700;
+}
+
+.uh-chat-when {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: 2px;
+}
+
+.uh-chat-when,
+.uh-home .chat-person .dash-row-meta {
+    font-size: 15px;
+}
+
+.usher-page .chat-send {
+    height: 48px;
+}
+
+.usher-page .chat-form textarea {
+    field-sizing: content;
+    min-height: 48px;
+    border-radius: 24px;
+}
+
+[data-uh-page="chat"] > .uh-offline {
+    margin-bottom: var(--space-3);
+}
+
+[data-uh-page="chat"] > .uh-offline p {
+    margin: 0;
+}
+
+/* ------------------------------------------------ sumali, AI helper */
+
+.uh-join form {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-5) var(--space-4);
+}
+
+.uh-join form > * {
+    margin: 0;
+}
+
+.uh-join label {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.uh-join .usher-code-input {
+    width: 100%;
+    min-height: 68px;
+    padding-inline: var(--space-2);
+    border-radius: 14px;
+    font-size: clamp(24px, 8vw, 32px);
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-align: center;
+}
+
+.uh-join .usher-code-input::placeholder {
+    font-weight: 400;
+    opacity: .6;
+}
+
+.uh-join form .button-block {
+    min-height: 56px;
+    border-radius: 14px;
+    font-size: 18px;
+}
+
+.uh-join .uh-join-foot {
+    margin-top: var(--space-2);
+    text-align: center;
+}
+
+.uh-join .usher-lang-btn {
+    min-height: 48px;
+}
+
+[data-uh-page="ask"] .ask-note {
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+[data-uh-page="ask"] .chat-empty {
+    align-self: stretch;
+    padding: var(--space-2) var(--space-1) 0;
+    color: var(--color-text);
+    font-size: 17px;
+    font-weight: 600;
+}
+
+[data-uh-page="ask"] .ask-chips {
+    align-items: stretch;
+}
+
+[data-uh-page="ask"] .ask-chips .button-secondary {
+    min-height: 52px;
+    justify-content: flex-start;
+    margin: 0;
+    padding: 0 var(--space-4);
+    border-radius: 14px;
+    text-align: left;
+}
+
+[data-uh-page="ask"] .ask-more {
+    min-height: 48px;
+}
+
+/* ---------------------------------------------------------- loading */
+
+.uh-bones {
+    display: grid;
+    gap: 12px;
+    padding: 18px;
+}
+
+.uh-bone {
+    display: block;
+    background: var(--color-surface-3, var(--color-border));
+    border-radius: 10px;
+    animation: uh-breathe 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes uh-breathe {
+    from { opacity: 1; }
+    to { opacity: .5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .uh-bone { animation: none; }
+    .uh-line > summary > .icon,
+    .uh-who > summary > .icon { transition: none; }
+}
+
+/* ------------------------------------------------------------- menu */
+
+.uh-menu .sheet-body {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.uh-menu [data-uh-menu-more] {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.uh-menu [data-uh-menu-more]:empty {
+    display: none;
+}
+
+.uh-menu .usher-lang-btn {
+    min-height: var(--tap);
+}
+
+.uh-menu .usher-messages,
+.uh-menu form {
+    margin: 0;
+}
+
+.uh-menu-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    color: var(--color-text-muted);
+}
+
+.uh-menu-line .icon {
+    width: 20px;
+    height: 20px;
+}
+
+@media (max-width: 350px) {
+    .uh-hero .rp-box[data-state="none"] > .button,
+    .uh-hero .rp-box[data-state="none"] > details > summary {
+        padding: 0 4px;
+        font-size: 16px;
+    }
+}

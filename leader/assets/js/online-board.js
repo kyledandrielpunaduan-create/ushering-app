@@ -574,7 +574,7 @@
         const boards = new Map(boardSnap ? list(boardSnap).map((b) => [Number(b.id), b]) : []);
         const news = newsSnap ? list(newsSnap) : [];
         /* known: the services that exist; null when they could not be read. */
-        return { events, boards, news, known: evSnap ? new Set(events.map((e) => e.id)) : null };
+        return { events, boards, news, known: evSnap ? new Set(events.map((e) => e.id)) : null, fromCache: !!(evSnap && evSnap.metadata && evSnap.metadata.fromCache) };
     }
 
     const memberStore = () => B().store(window.localStorage, 'ushering-inbox-member');
@@ -582,24 +582,30 @@
     /** Home screen parts: the bell count, the newest announcement and the live board. */
     let homeShown = '';
 
+    /** A service with its board, as the line-up shows it: { ev, board }. */
+    function view(events, boards, requests, eventId) {
+        const ev = events.find((e) => Number(e.id) === Number(eventId)) || null;
+        return B().withProxies(ev, ev ? boards.get(Number(ev.id)) : null, requests);
+    }
+
     function homeCard(me, events, boards, requests) {
         const c = ctx(me.memberId);
         const next = B().nextEvent(events, c.today);
-        const v = B().withProxies(next, next ? boards.get(Number(next.id)) : null, requests);
-        const action = `<div class="bd-actions"><a class="button-secondary" href="#/usher/schedule">${icon('calendar')}<span class="button-label">${T('Full schedule (4 weeks)', 'Buong schedule (4 linggo)')}</span></a></div>`;
-        return B().boardCard(c, v.ev, v.board, { action });
+        const v = view(events, boards, requests, next && next.id);
+        return App.OnlineHome.lineup(c, v.ev, v.board);
     }
 
     /** 1.17.1: called by the open home page when it hears a change: only the board is drawn again. */
     function redrawHome(me, events, boards, requests) {
-        const el = document.querySelector('#app .bd-card');
-        if (el) B().swapCard(el, homeCard(me, events, new Map(boards.map((b) => [Number(b.id), b])), requests));
+        const el = document.querySelector('#app [data-uh-board]');
+        const byId = new Map(boards.map((b) => [Number(b.id), b]));
+        if (el) B().swapCard(el, homeCard(me, events, byId, requests));
+        App.OnlineHome.redrawMates((eventId) => view(events, byId, requests, eventId));
     }
 
     async function usherHome(me, duties, events, requests, answers) {
         let shared = { events: [], boards: new Map(), news: [] };
         try { shared = await loadShared(); } catch (error) { console.warn(error); }
-        const c = ctx(me.memberId);
         /* The home screen loads the member's answers only when they have duties. */
         let mine = answers;
         if ((!mine || !mine.size) && App.OnlineAvail && App.OnlineAvail.loadAnswers) mine = await App.OnlineAvail.loadAnswers(me).catch(() => new Map());
@@ -608,7 +614,8 @@
         homeShown = B().homeSig(shared.events, me.memberId);
         const card = homeCard(me, shared.events, shared.boards, requests);
         return {
-            top: B().newsCard(c, shared.news) + card,
+            top: App.OnlineHome.newsRow(shared.news) + card,
+            view: (eventId) => view(shared.events, shared.boards, requests, eventId),
             known: shared.known || null,
             count: bell.count,
         };
@@ -620,7 +627,9 @@
         if (App.OnlineChat && App.OnlineChat.unreadChats) chats = await App.OnlineChat.unreadChats().catch(() => []);
         const reqs = src.requests ? Array.from(src.requests.values ? src.requests.values() : src.requests) : [];
         const calls = App.OnlineReply ? await App.OnlineReply.core.feedCalls() : [];
-        return B().usherFeed(c, Object.assign({ calls, me: me.memberId, chats: chats.map((x) => Object.assign({ unread: true }, x)), requests: reqs }, src), memberStore());
+        const items = B().usherFeed(c, Object.assign({ calls, me: me.memberId, chats: chats.map((x) => Object.assign({ unread: true }, x)), requests: reqs }, src), memberStore());
+        /* 1.38: a leader's change of an answer shows on the Sagot page. */
+        return items.map((i) => (i.key.startsWith('ovr:') ? Object.assign({}, i, { href: '#/usher/answer' }) : i));
     }
 
     function memberGuard() {
@@ -629,69 +638,217 @@
         return me;
     }
 
+    /* 1.39: the member's own duties first, then the other services; a line opens to its line-up. */
+    const schedulePage = (html) => I().usherPage(T('Schedule', 'Schedule'), html, { bell: true, tab: 'schedule', hello: T('Schedule', 'Schedule') });
+
     route('usher/schedule', async () => {
         const me = memberGuard();
         if (!me) return redirect('usher/join');
+        const H = App.OnlineHome;
+        const loaded = H.skeleton(schedulePage, 'usher/schedule', 'schedule');
         let body;
         try {
-            await I().withTimeout(O().ensureFirebase(), 15000);
-            const shared = await loadShared();
-            body = B().scheduleHtml(ctx(me.memberId), shared.events, shared.boards);
+            await I().withTimeout(O().ensureFirebase(), 15000, T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
+            body = await scheduleBody(me);
         } catch (error) {
             console.warn(error);
-            body = `<div class="notice-danger" role="alert"><p>${esc(I().plain(error))}</p></div>`;
+            if (error && error.code === 'permission-denied') return redirect('usher/home');
+            body = H.failed(I().plain(error));
+        } finally {
+            loaded();
         }
-        return I().usherPage(T('Schedule', 'Schedule'), `
-            <h1 class="recovery-title">${T('Schedule', 'Schedule')}</h1>
-            <p class="form-help">${T('Every service of the next 4 weeks, who serves where, and how many can serve.', 'Lahat ng service sa susunod na 4 na linggo, kung sino ang naka-assign, at ilan ang puwede.')}</p>
-            ${body}`, { back: 'usher/home', bell: true });
+        return schedulePage(`<div class="uh-home" data-uh-page="schedule">${body}</div>`);
     }, { public: true });
 
-    route('usher/news', async () => {
-        const me = memberGuard();
-        if (!me) return redirect(usher() ? 'usher/join' : 'news/index');
-        let body;
-        try {
-            await I().withTimeout(O().ensureFirebase(), 15000);
-            const shared = await loadShared();
-            body = B().newsListHtml(ctx(me.memberId), shared.news);
-        } catch (error) {
-            console.warn(error);
-            body = `<div class="notice-danger" role="alert"><p>${esc(I().plain(error))}</p></div>`;
-        }
-        return I().usherPage(T('Announcements', 'Mga anunsyo'), `
-            <h1 class="recovery-title">${T('Announcements', 'Mga anunsyo')}</h1>
-            ${body}`, { back: 'usher/home', bell: true });
-    }, { public: true });
+    async function scheduleBody(me) {
+        const H = App.OnlineHome;
+        const c = ctx(me.memberId);
+        const RP = App.OnlineReply ? App.OnlineReply.core : null;
+        const [dutySnap, shared, today, answers, replies] = await Promise.all([
+            getQuiet(I().fb.db.collection('assignments').where('memberId', '==', me.memberId)),
+            loadShared(),
+            App.OnlineProxy ? App.OnlineProxy.loadToday().catch(() => new Map()) : new Map(),
+            App.OnlineAvail ? App.OnlineAvail.loadAnswers(me).catch(() => new Map()) : new Map(),
+            RP ? RP.load() : null,
+        ]);
+        const requests = today || new Map();
+        if (!shared.known) throw new Error(T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
+        const byDay = (a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || ''));
+        const events = shared.events.filter((e) => e.status !== 'Completed').sort(byDay);
+        /* A duty later than these 4 weeks has no line-up here yet, only its own facts; one of a deleted service is left out. */
+        const until = B().addDays(c.today, B().SCHEDULE_DAYS);
+        const askable = B().addDays(c.today, 60); // as far as the Sagot page asks (online-avail.js DAYS_AHEAD)
+        const duties = list(dutySnap).filter((d) => d.date >= c.today && d.status !== 'Replaced' && (d.date > until || shared.known.has(Number(d.eventId)))).sort(byDay);
+        const mine = new Set(duties.map((d) => Number(d.eventId)));
+        const others = events.filter((e) => !mine.has(e.id));
+        const place = (e) => [B().timeText(e.start), e.venue].filter(Boolean).map(esc).join(' · ');
+        const count = (n) => `<span class="uh-aside">${n}</span>`;
 
-    route('usher/inbox', async () => {
-        const me = memberGuard();
-        if (!me) return redirect('usher/join');
-        let body;
-        try {
-            await I().withTimeout(O().ensureFirebase(), 15000);
-            const db = I().fb.db;
-            const [dutySnap, shared, requests, answers] = await Promise.all([
-                getQuiet(db.collection('assignments').where('memberId', '==', me.memberId)),
-                loadShared(),
-                App.OnlineProxy ? App.OnlineProxy.loadToday().catch(() => new Map()) : new Map(),
-                App.OnlineAvail && App.OnlineAvail.loadAnswers ? App.OnlineAvail.loadAnswers(me).catch(() => new Map()) : new Map(),
-            ]);
-            const duties = list(dutySnap);
-            const events = new Map(shared.events.map((e) => [Number(e.id), e]));
-            const feed = await memberFeed(me, { duties, events, requests, answers, news: shared.news, known: shared.known });
-            const st = memberStore();
-            body = B().inboxHtml(ctx(me.memberId), feed, st);
-            st.markAll(feed.map((i) => i.key));
-            bell.count = 0;
-        } catch (error) {
-            console.warn(error);
-            body = `<div class="notice-danger" role="alert"><p>${esc(I().plain(error))}</p></div>`;
+        const duty = (d) => {
+            const v = view(shared.events, shared.boards, requests, d.eventId);
+            const cancelled = d.eventStatus === 'Cancelled' || !!(v.ev && v.ev.status === 'Cancelled');
+            const st = H.standing(d, replies ? replies.replies.get(String(d.id)) : null, answers.get(Number(d.eventId)), requests.get(String(d.id)), cancelled);
+            return `<li class="uh-ask" data-event="${esc(d.eventId)}">
+                <div class="uh-ask-head"><h3>${esc(H.day(d.date))}</h3>${H.pill(st.tone, st.none ? T('Not answered', 'Wala pang sagot') : st.text)}</div>
+                <p class="uh-ask-meta"><strong>${T('Your post:', 'Duty mo:')} ${esc(d.role)}</strong> · ${place(d)}</p>
+                ${v.ev && !cancelled ? `<div class="uh-with"><span class="uh-aside">${T('With', 'Kasama mo')}</span><div>${H.mates(v.ev, v.board, d.role)}</div></div>` : ''}
+                ${st.none && d.date <= askable ? `<a class="button button-block" href="#/usher/answer" data-nav>${T('Answer now', 'Sagutin na')}</a>` : ''}
+                ${v.ev && !cancelled ? `<details class="uh-who uh-fold"><summary><span>${T('Full line-up', 'Buong line-up')} · ${openWord(v.ev)}</span>${App.icon('chevron')}</summary><div class="uh-board">${H.people(c, v.ev, v.board, true)}</div></details>` : ''}</li>`;
+        };
+        const other = (e) => {
+            const v = view(shared.events, shared.boards, requests, e.id);
+            const title = esc(H.day(e.date));
+            const meta = [esc(e.type || 'Service'), place(e)].filter(Boolean).join(' · ');
+            if (e.status === 'Cancelled') {
+                return `<div class="dash-row uh-off"><span class="dash-row-icon">${App.icon('calendar')}</span><span class="dash-row-text"><span class="dash-row-title">${title}</span><span class="dash-row-meta">${meta}<span class="uh-said">${H.pill('no', T('Cancelled', 'Kanselado'))}</span></span></span></div>`;
+            }
+            return H.line('calendar', title, `${meta}<span class="uh-said">${filled(v.ev)}</span>`, `<div class="uh-board">${H.people(c, v.ev, v.board, true)}</div>`);
+        };
+
+        if (!duties.length && !events.length) {
+            /* Offline with no saved copy is not the same as no services. */
+            if (shared.fromCache) throw new Error(T('You are offline, and no schedule is saved on this phone yet.', 'Offline ka, at wala pang naka-save na schedule sa phone na ito.'));
+            return `<section class="uh-card uh-state"><span class="dash-row-icon">${App.icon('calendar')}</span>
+                <h2>${T('No upcoming services yet', 'Wala pang darating na service')}</h2><p>${T('The services of the next 4 weeks show here.', 'Lalabas dito ang mga service sa susunod na 4 na linggo.')}</p></section>${H.updated(false, 'schedule')}`;
         }
-        return I().usherPage(T('Notifications', 'Mga abiso'), `
-            <h1 class="recovery-title">${T('Notifications', 'Mga abiso')}</h1>
-            ${body}`, { back: 'usher/home', bell: true });
-    }, { public: true });
+        return `${shared.fromCache ? H.updated(true, 'schedule') : ''}
+            <section><div class="dash-section-head"><h2>${T('Your duties', 'Mga duty mo')}</h2>${duties.length ? count(duties.length) : ''}</div>
+                ${duties.length ? `<ul class="uh-card uh-asks">${duties.map(duty).join('')}</ul>`
+        : `<div class="uh-card uh-pad"><p>${T('You have no duty yet. You get a notification when your leader assigns you.', 'Wala ka pang duty. Makakatanggap ka ng notification kapag na-assign ka ng leader mo.')}</p></div>`}</section>
+            ${others.length ? `<section><div class="dash-section-head"><h2>${T('Other services', 'Iba pang service')}</h2>${count(others.length)}</div>
+                <div class="uh-card">${others.map(other).join('')}</div></section>` : ''}
+            ${shared.fromCache ? '' : H.updated(false, 'schedule')}`;
+    }
+
+    const openPosts = (ev) => B().posts(ev).list.reduce((sum, p) => sum + Math.max(0, p.need - p.people.length), 0);
+    const openWord = (ev) => { const n = openPosts(ev); return n ? T(`${n} open`, `${n} bakante`) : T('none open', 'walang bakante'); };
+
+    /** "2 assigned, 6 open", in words. */
+    function filled(ev) {
+        const n = B().posts(ev).list.reduce((sum, p) => sum + p.people.length, 0);
+        const who = n ? T(`${n} assigned`, `${n} naka-assign`) : T('No one assigned yet', 'Wala pang naka-assign');
+        return n || openPosts(ev) ? `${who}, ${openWord(ev)}` : who;
+    }
+
+    /* ------------------------------------- 1.40: announcements and notifications */
+
+    /* What was new when the list was opened: the dots and "New" stay for a while, also after going back. */
+    let memberNew = { at: 0, keys: new Set() };
+    const NEW_FOR = 300000;
+    const stillNew = () => (Date.now() - memberNew.at < NEW_FOR ? memberNew.keys : new Set());
+    const newPill = () => `<span class="uh-new">${T('New', 'Bago')}</span>`;
+
+    /** A member page reached from another page: loading, error and offline as on the tabs. load → html. */
+    function subPage(name, words, load) {
+        const page = (html) => I().usherPage(words.title(), html, { back: 'usher/home', bell: true, bandTitle: words.title() });
+        route('usher/' + name, async () => {
+            const me = memberGuard();
+            if (!me) return redirect(usher() || name === 'inbox' ? 'usher/join' : 'news/index');
+            const H = App.OnlineHome;
+            const loaded = H.skeleton(page, 'usher/' + name, name, words.wait());
+            let body;
+            try {
+                await I().withTimeout(O().ensureFirebase(), 15000, words.fail());
+                const shared = await loadShared();
+                const html = await load(me, shared);
+                /* Offline with no saved copy is not the same as nothing new. */
+                if (!html && shared.fromCache) throw new Error(T('You are offline, and nothing is saved on this phone yet.', 'Offline ka, at wala pang naka-save sa phone na ito.'));
+                body = `${shared.fromCache ? H.updated(true, name, words.old()) : ''}${html || `<section class="uh-card uh-state"><span class="dash-row-icon">${icon(words.icon)}</span><h2>${words.none()}</h2><p>${words.hint()}</p></section>`}${shared.fromCache ? '' : H.updated(false, name)}`;
+            } catch (error) {
+                console.warn(error);
+                body = H.failed(I().plain(error), words.failTitle());
+            } finally {
+                loaded();
+            }
+            return page(`<div class="uh-home" data-uh-page="${name}">${body}</div>`);
+        }, { public: true });
+    }
+
+    subPage('news', {
+        title: () => T('Announcements', 'Mga anunsyo'),
+        icon: 'megaphone',
+        wait: () => T('Getting the announcements…', 'Kinukuha ang mga anunsyo…'),
+        fail: () => T('The announcements could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga anunsyo. Tingnan ang internet connection.'),
+        failTitle: () => T('Can’t load the announcements', 'Hindi ma-load ang mga anunsyo'),
+        old: () => T('These are the announcements from the last time you were online.', 'Ito ang mga anunsyo noong huli kang naka-internet.'),
+        none: () => T('No announcements yet', 'Wala pang anunsyo'),
+        hint: () => T('What your leaders announce shows here.', 'Lalabas dito ang mga anunsyo ng mga leader mo.'),
+    }, async (me, shared) => {
+        const c = ctx(me.memberId);
+        const st = memberStore();
+        const fresh = stillNew();
+        return B().sortNews(shared.news).map((n) => {
+            const isNew = fresh.has('news:' + n.id) || !st.isSeen('news:' + n.id);
+            const body = String(n.body || '').trim();
+            return `<article class="uh-card uh-news" id="news-${esc(n.id)}">
+                ${n.pinned || isNew ? `<p class="uh-tags">${isNew ? newPill() : ''}${n.pinned ? `<span class="uh-tag">${T('Pinned', 'Naka-pin')}</span>` : ''}</p>` : ''}
+                <h2>${esc(n.title)}</h2>
+                ${body ? `<p class="uh-news-body">${esc(body)}</p>` : ''}
+                <p class="uh-aside">${[n.by, B().agoText(c, n.at)].filter(Boolean).map(esc).join(' · ')}</p></article>`;
+        }).join('');
+    });
+
+    /* key of a notification → icon, tone, and where it goes: to answer, a change, or an announcement. */
+    const MEMBER_KINDS = [
+        [/^duty:/, 'calendar', '', 'change'],
+        [/^call:|^pxopen:/, 'swap', 'wait', 'todo'],
+        [/^chat:/, 'message', '', 'todo'],
+        [/^cancel:/, 'x', 'no', 'change'],
+        [/^replaced:|^pxtook:/, 'swap', '', 'change'],
+        [/^pxok:/, 'check', 'ok', 'change'],
+        [/^ovr:.*:Unavailable$/, 'x', 'no', 'change'],
+        [/^ovr:/, 'check', 'ok', 'change'],
+        [/^news:/, 'megaphone', '', 'news'],
+    ];
+
+    subPage('inbox', {
+        title: () => T('Notifications', 'Mga abiso'),
+        icon: 'bell',
+        wait: () => T('Getting your notifications…', 'Kinukuha ang mga abiso mo…'),
+        fail: () => T('Your notifications could not be loaded. Check the internet connection.', 'Hindi ma-load ang mga abiso mo. Tingnan ang internet connection.'),
+        failTitle: () => T('Can’t load your notifications', 'Hindi ma-load ang mga abiso'),
+        old: () => T('These are the notifications from the last time you were online.', 'Ito ang mga abiso noong huli kang naka-internet.'),
+        none: () => T('Nothing new', 'Wala pang bago'),
+        hint: () => T('Announcements, duties, replacement requests and messages show here.', 'Dito lalabas ang mga anunsyo, duty, paghahanap ng kapalit at message.'),
+    }, async (me, shared) => {
+        const RP = App.OnlineReply ? App.OnlineReply.core : null;
+        const [dutySnap, requests, answers, replies] = await Promise.all([
+            getQuiet(I().fb.db.collection('assignments').where('memberId', '==', me.memberId)),
+            App.OnlineProxy ? App.OnlineProxy.loadToday().catch(() => new Map()) : new Map(),
+            App.OnlineAvail && App.OnlineAvail.loadAnswers ? App.OnlineAvail.loadAnswers(me).catch(() => new Map()) : new Map(),
+            RP ? RP.load() : null,
+        ]);
+        const duties = list(dutySnap);
+        const events = new Map(shared.events.map((e) => [Number(e.id), e]));
+        const feed = await memberFeed(me, { duties, events, requests, answers, news: shared.news, known: shared.known });
+        if (!feed.length) return '';
+        const c = ctx(me.memberId);
+        const st = memberStore();
+        const kept = stillNew();
+        const fresh = new Set(feed.map((i) => i.key).filter((key) => kept.has(key) || !st.isSeen(key)));
+        memberNew = { at: Date.now(), keys: fresh };
+        /* The posts that still wait for an answer: the same word as on Home and Schedule. */
+        const waits = new Set(replies ? duties.filter((d) => d.status === 'Assigned'
+            && App.OnlineHome.standing(d, replies.replies.get(String(d.id)), answers.get(Number(d.eventId)), null, false).none).map((d) => `duty:${d.id}:${d.date}:${d.role}`) : []);
+        const groups = { todo: [], change: [], news: [] };
+        for (const i of feed) {
+            const [, mark, tone, group] = MEMBER_KINDS.find(([re]) => re.test(i.key)) || [null, 'bell', '', 'change'];
+            const ask = waits.has(i.key);
+            const isNew = fresh.has(i.key);
+            const title = i.title.replace(/^(Announcement|Anunsyo): /, '');
+            groups[ask ? 'todo' : group].push({ first: ask, html: `<li><a class="dash-row" href="${esc(ask ? '#/usher/answer' : i.href)}"><span class="dash-row-icon inbox-icon"${ask || tone ? ` data-tone="${ask ? 'wait' : tone}"` : ''}>${icon(mark)}</span>
+                <span class="dash-row-text"><span class="dash-row-title">${esc(title)}${isNew ? ' ' + newPill() : ''}</span>${i.text ? `<span class="dash-row-meta${/^(news|chat):/.test(i.key) ? ' uh-clip' : ''}">${esc(i.text)}</span>` : ''}
+                    <span class="dash-row-meta">${ask ? `<strong>${T('Not answered', 'Wala pang sagot')}</strong> · ` : ''}${esc(B().agoText(c, i.at))}</span></span>${icon('chevron')}</a></li>` });
+        }
+        st.markAll(feed.map((i) => i.key));
+        bell.count = 0;
+        const section = (title, rows, count) => (rows.length ? `<section><div class="dash-section-head"><h2>${title}</h2>${count ? `<span class="uh-aside">${rows.length}</span>` : ''}</div>
+            <ul class="uh-card dash-rows uh-inbox">${rows.map((r) => r.html).join('')}</ul></section>` : '');
+        /* Own posts first, then the rest, each from new to old. */
+        groups.todo.sort((a, b) => Number(b.first) - Number(a.first));
+        return section(T('Needs your answer', 'Kailangan ng sagot mo'), groups.todo, true)
+            + section(T('What changed', 'Mga nagbago'), groups.change) + section(T('Announcements', 'Mga anunsyo'), groups.news);
+    });
 
     /* ============================================================== BELL */
 

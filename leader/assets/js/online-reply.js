@@ -44,7 +44,7 @@
         toast: (text) => App.toast(text, { kind: 'info' }),
         share: (text) => App.share({ title: T('Ushering: need a replacement', 'Ushering: kailangan ng kapalit'), text }),
         link: (id) => `${WEB_APP}#proxy=${id}`,
-        go: (id) => { const box = document.getElementById('reply-' + id); if (box) box.scrollIntoView({ block: 'center' }); },
+        go: (id) => { const box = document.getElementById('reply-' + id); if (box) App.OnlineHome.reveal(box).scrollIntoView({ block: 'center' }); },
         markMine: (ids, status) => (App.OnlineBoard ? App.OnlineBoard.markMine(ids, status) : null),
         answers: () => App.OnlineAvail.loadAnswers(I().usherInfo()),
         reasonPicker: (prefix, current) => App.OnlineAvail.reasonPicker(prefix, current),
@@ -346,5 +346,5 @@
         return items;
     }
 
-    App.OnlineReply = { core, accepted, startLeader, stopLeader, settle, banner, sections, picksFor, parts: { whoRow, avatar, fold, card, isOpen: (key) => opened.has(key) }, feed, todo, _state: state };
+    App.OnlineReply = { core, accepted, startLeader, stopLeader, settle, banner, sections, picksFor, parts: { whoRow, avatar, fold, card, isOpen: (key) => opened.has(key) }, feed, todo, candidates, _state: state };
 }());
