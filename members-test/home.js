@@ -368,6 +368,35 @@
                     : nothing('message', T('No messages yet', 'Wala pang mensahe'), T('Tap “New message” to write to a leader or to another usher.', 'Pindutin ang “Bagong mensahe” para sumulat sa leader o sa kapwa usher.'))}</div>`;
         }
 
+        /* ------------------------------------------------- join, iPhone */
+
+        /** web-1.27, as on Android (1.42): one card; a problem shows under the box. top = the language buttons and a message. */
+        function join(top, code, problem) {
+            return `<div class="uh-home uh-join"><h1>${T('Join as an usher', 'Sumali bilang usher')}</h1>${top}
+                <form id="join-form" class="uh-card" novalidate>
+                    <label for="code">${T('Type your invite code', 'I-type ang invite code mo')}</label>
+                    <p id="code-help">${T('It is in the message your leader sent you, for example in Messenger.', 'Nasa mensahe ito na ipinadala ng leader mo, halimbawa sa Messenger.')}</p>
+                    <input id="code" name="code" class="code-input" type="text" value="${esc(code)}" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD-1234" enterkeyhint="go" autofocus aria-describedby="${problem ? 'code-error ' : ''}code-help"${problem ? ' aria-invalid="true"' : ''}>
+                    ${problem ? `<p class="uh-problem" id="code-error" role="alert">${icon('alert')}<span>${esc(problem)}</span></p>` : ''}
+                    <button type="submit" class="button button-block">${T('Join', 'Sumali')}</button>
+                    <p class="uh-aside">${T('You only do this once on this phone. It needs the internet.', 'Isang beses mo lang ito gagawin sa phone na ito. Kailangan ng internet.')}</p>
+                </form>
+                <p class="uh-join-foot">${T('No code yet? Ask your leader for one.', 'Wala ka pang code? Humingi sa leader mo.')}</p></div>`;
+        }
+
+        /** An iPhone in Safari: the app goes on the Home Screen first. The names of the buttons stay as on the iPhone. */
+        function install(top, code) {
+            return `<div class="uh-home uh-join"><h1>${T('Add to Home Screen first', 'Ilagay muna sa Home Screen')}</h1>${top}
+                <section class="uh-card uh-install"><p>${T('This way your iPhone can get notifications. It takes 3 taps:', 'Para makatanggap ng abiso ang iPhone mo. 3 pindot lang ito:')}</p>
+                <ol><li>${T('Tap the <strong>Share</strong> button <span class="share-icon" aria-hidden="true"></span> at the bottom of Safari (on an iPad, at the top).', 'Pindutin ang <strong>Share</strong> <span class="share-icon" aria-hidden="true"></span> sa ibaba ng Safari (sa itaas kung iPad).')}</li>
+                    <li>${T('Scroll down and tap <strong>Add to Home Screen</strong>. If you don’t see it, tap <strong>Edit Actions</strong> first.', 'Mag-scroll pababa at pindutin ang <strong>Add to Home Screen</strong>. Kung wala, pindutin muna ang <strong>Edit Actions</strong>.')}</li>
+                    <li>${T('Tap <strong>Add</strong>, then open <strong>Ushering</strong> from your Home Screen.', 'Pindutin ang <strong>Add</strong>, tapos buksan ang <strong>Ushering</strong> sa Home Screen mo.')}</li></ol></section>
+                ${code ? `<section class="uh-card uh-install"><p>${T('Your invite code. Copy it: you type it once in the app on your Home Screen.', 'Ang invite code mo. Kopyahin ito: ita-type mo ito nang isang beses sa app na nasa Home Screen.')}</p>
+                    <p class="uh-code">${esc(code)}</p><button type="button" class="button button-block" data-act="copy">${T('Copy code', 'Kopyahin ang code')}</button></section>` : ''}
+                <button type="button" class="button-ghost button-block" data-act="skip-install">${T('Continue in Safari', 'Magpatuloy sa Safari')}</button>
+                <p class="uh-join-foot">${T('On an iPhone older than iOS 16.4 there are no notifications, but you can still see your duties here.', 'Sa iPhone na mas luma sa iOS 16.4, walang abiso, pero makikita mo pa rin dito ang mga duty mo.')}</p></div>`;
+        }
+
         /* ---------------------------------------------------------- loading */
 
         function skeleton(text) {
@@ -377,7 +406,7 @@
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(70, 20)}${bar(90, 16)}</div></div>`;
         }
 
-        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, schedule, news, inbox, chats, nothing, redraw, skeleton };
+        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, schedule, news, inbox, chats, join, install, nothing, redraw, skeleton };
     }
 
     window.HomeView = { create };

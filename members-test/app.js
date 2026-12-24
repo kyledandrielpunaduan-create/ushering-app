@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.26-test';
+    const APP_VERSION = 'web-1.27-test';
     const VERSION_KEY = 'usher-web-version-test';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -95,11 +95,24 @@
             new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message || 'No internet connection. Try again.')), ms); }),
         ]).finally(() => clearTimeout(timer));
     }
+    /* web-1.27: on a phone the same problem in the member's own language, as on Android (1.42). */
+    const PROBLEM_TL = [
+        [/^No internet connection\. Joining/, 'Walang internet. Kailangan ng internet para sumali.'],
+        [/^No internet connection/, 'Walang internet. Subukan ulit kapag may internet na.'],
+        [/^You don’t have access/, 'Walang access ang phone na ito sa schedule. Humingi ng bagong code sa leader mo.'],
+        [/^That code was already used/, 'Nagamit na ang code na iyan. Humingi ng bagong code sa leader mo.'],
+        [/^That code is not right/, 'Mali ang code. I-check ito, o humingi ng bagong code sa leader mo.'],
+        [/^That is a leader code/, 'Code iyan ng leader. Humingi ng code para sa usher.'],
+        [/^This app is not set up/, 'Hindi pa naka-set up ang app na ito. Sabihin sa leader mo.'],
+        [/^Something went wrong/, 'May naging problema. Subukan ulit.'],
+    ];
     function plain(error) {
         const code = error && error.code ? String(error.code) : '';
-        if (code.includes('network') || code === 'unavailable') return 'No internet connection. Try again.';
-        if (code.includes('permission-denied')) return 'You don’t have access to the schedule. Ask your leader for a new code.';
-        return (error && error.message) || 'Something went wrong. Try again.';
+        let text = (error && error.message) || 'Something went wrong. Try again.';
+        if (code.includes('network') || code === 'unavailable') text = 'No internet connection. Try again.';
+        else if (code.includes('permission-denied')) text = 'You don’t have access to the schedule. Ask your leader for a new code.';
+        const found = onPhone() && PROBLEM_TL.find(([re]) => re.test(text));
+        return found ? T(text, found[1]) : text;
     }
     function normalizeCode(v) {
         return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -970,7 +983,7 @@
     /** A Messenger link opened where nobody is joined: Android opens its app, an iPhone its Home Screen app. */
     function proxyLinkScreen() {
         const android = /Android/i.test(navigator.userAgent);
-        render(`
+        const page = `
             <h1 class="title">${T('Replacement needed', 'Kailangan ng kapalit')}</h1>
             ${langSwitch()}
             <p>${T('A member can’t serve today and is asking if you can take their place.', 'May member na hindi makakapag-serve ngayon at nagtatanong kung puwede kang pumalit.')}</p>
@@ -978,7 +991,8 @@
                 <p class="help">${T('If nothing opens, open the Ushering app yourself. The request is on top.', 'Kung walang bumukas, ikaw na ang magbukas ng Ushering app. Nasa itaas ang request.')}</p>`
         : `<p class="notice notice-info">${T('Open <strong>Ushering</strong> from your Home Screen. The request is on top.', 'Buksan ang <strong>Ushering</strong> sa Home Screen mo. Nasa itaas ang request.')}</p>`}
             <button type="button" class="button-secondary button-block" data-act="proxy-join">${T('I have an invite code', 'May invite code ako')}</button>
-            <p class="help">${T('Not on the app? Reply in Messenger that you can. Your Director will confirm it.', 'Wala sa app? Mag-reply sa Messenger na puwede ka. Ang Director ang magkukumpirma.')}</p>`);
+            <p class="help">${T('Not on the app? Reply in Messenger that you can. Your Director will confirm it.', 'Wala sa app? Mag-reply sa Messenger na puwede ka. Ang Director ang magkukumpirma.')}</p>`;
+        render(onPhone() ? `<div class="uh-home uh-join uh-link">${page}</div>` : page);
     }
 
     /* ---------------------------------------------------------------- chat */
@@ -1610,10 +1624,11 @@
         document.body.classList.toggle('has-tabs', on);
         /* web-1.25: a page opened from another one has its name and the way back in the band. */
         const chat = !!info && onPhone() && screen.startsWith('chat:') ? screen.slice(5) : '';
+        const ask = !!info && onPhone() && screen === 'ask';
         const sub = chat ? (chatWith && chatWith.key === chat && chatWith.name) || T('Messages', 'Mga mensahe')
-            : !!info && onPhone() && !!B && { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso') }[screen];
+            : ask ? 'AI helper' : !!info && onPhone() && !!B && { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso') }[screen];
         document.body.classList.toggle('has-sub', !!sub);
-        document.body.classList.toggle('has-chat', !!chat);
+        document.body.classList.toggle('has-chat', !!chat || ask);
         if (!nav || !band) return;
         const name = info ? HV && HV.first(info.name) : '';
         const title = sub || !on ? sub || 'Ushering Ministry' : { home: `Hi${name ? ', ' + name : ''}!`, answer: T('Answer', 'Sagot'), schedule: 'Schedule', messages: T('Messages', 'Mga mensahe') }[at];
@@ -1790,7 +1805,7 @@
     const helper = window.AskCore ? window.AskCore.create({
         T, esc, lang, leader: () => false, relayUrl: relayAddress,
         idToken: async () => { const user = ensureFirebase().auth.currentUser; return user ? user.getIdToken() : ''; },
-        sendLabel: () => T('Ask', 'Itanong'),
+        sendLabel: () => (onPhone() ? HV.icon('next') : T('Ask', 'Itanong')),
         facts: () => { const info = load(); return info && B ? window.AskCore.memberFacts(ensureFirebase().db, info.memberId, todayIso(), nowLocal().slice(11, 16)) : null; },
     }) : null;
     let helperOn = false;
@@ -1799,12 +1814,13 @@
     }
     async function askScreen(info) {
         stopLive();
-        const head = subHead(T('AI helper', 'AI helper'));
-        render(head + '<p class="loading">…</p>');
+        const phone = onPhone();
+        const head = phone ? '<h1 class="title sr-only">AI helper</h1>' : subHead(T('AI helper', 'AI helper'));
+        render(phone ? HV.skeleton(T('Opening the AI helper…', 'Binubuksan ang AI helper…')) : head + '<p class="loading">…</p>');
         try {
             await withTimeout(ensureFirebase().ready, NET_MS);
         } catch (error) {
-            if (screen === 'ask') render(head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
+            if (screen === 'ask') render(phone ? `<div class="uh-home">${HV.failed(plain(error), T('Can’t open the AI helper', 'Hindi mabuksan ang AI helper'))}</div>` : head + `<p class="notice notice-danger" role="alert">${esc(plain(error))}</p>`);
             return;
         }
         if (screen !== 'ask') return;
@@ -1992,6 +2008,7 @@
     }
 
     function installScreen() {
+        if (onPhone()) return render(HV.install(langSwitch(), pendingCode ? showCode(pendingCode) : ''));
         render(`
             <h1 class="title">Add to Home Screen first</h1>
             <p>So you can get notifications on your iPhone, open this app from your Home Screen. It takes 3 taps:</p>
@@ -2008,6 +2025,7 @@
 
     function joinScreen(problem, code) {
         const value = code || pendingCode;
+        if (onPhone()) return render(HV.join(langSwitch() + flashHtml(), value ? showCode(value) : '', problem));
         render(`
             <h1 class="title">${T('Join as an usher', 'Sumali bilang usher')}</h1>
             ${langSwitch()}
@@ -2639,14 +2657,16 @@
         if (/^cal-/.test(act)) return calClick(act, el.getAttribute('data-day'));
         if (act === 'lang') {
             try { localStorage.setItem(LANG_KEY, el.getAttribute('data-lang') === 'en' ? 'en' : 'tl'); } catch (_) { /* private mode */ }
-            return show();
+            /* web-1.27: a code already typed stays. */
+            const typed = onPhone() && !info && main.querySelector('#code');
+            return typed ? joinScreen('', normalizeCode(typed.value)) : show();
         }
         if (act === 'skip-install') {
             try { sessionStorage.setItem('usher-skip-install', '1'); } catch (_) { /* ignore */ }
             return joinScreen();
         }
         if (act === 'copy') {
-            try { await navigator.clipboard.writeText(showCode(pendingCode)); el.textContent = 'Copied'; } catch (_) { el.textContent = showCode(pendingCode); }
+            try { await navigator.clipboard.writeText(showCode(pendingCode)); el.textContent = onPhone() ? T('Copied', 'Nakopya na') : 'Copied'; } catch (_) { el.textContent = showCode(pendingCode); }
             return;
         }
         if (!info) return show();
