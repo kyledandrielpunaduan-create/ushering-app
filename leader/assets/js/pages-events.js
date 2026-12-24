@@ -389,6 +389,8 @@
             </li>`;
     }
 
+    App.EventTools = { fillByEvent, duplicateDate, addDays, timeRange };
+
     route('events/index', () => {
         const now = today();
         const events = DB.all(`SELECT ${EVENT_FIELDS} FROM events ORDER BY event_date ASC, start_time ASC, id ASC`);
