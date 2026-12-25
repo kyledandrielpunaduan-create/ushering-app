@@ -814,18 +814,19 @@
     .dt-report-side > * { flex: none; margin: 0; }
     .dt-report-side .dt-table-tools { flex-wrap: wrap; }
     .dt-report-side .dt-search { flex: 1 1 100%; max-width: none; }
-    .dt-report-side > .dt-report-list { position: relative; min-height: 0; flex: 0 1 auto; padding: 0; overflow-y: auto; list-style: none; }
+    .dt-report-side > .dt-report-list { position: relative; min-height: 0; flex: 0 1 auto; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+    .dt-report-list:focus-visible { outline-offset: -3px; }
     .dt-report-list li { margin: 0; border-top: 1px solid var(--color-border); }
     .dt-report-list li.dt-none { padding: 24px 16px; color: var(--color-text-muted); text-align: center; }
     .dt-report-list li p { margin: 0; }
-    .dt-report-list a { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px 10px 16px; color: var(--color-text); text-decoration: none; }
+    .dt-report-list a { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 8px 10px 14px; color: var(--color-text); text-decoration: none; }
     .dt-report-list a:hover { background: var(--color-surface-2); }
     .dt-report-list a[aria-current] { background: var(--color-primary-soft); box-shadow: inset 3px 0 0 var(--color-primary); }
     .dt-report-list a:focus-visible { outline-offset: -3px; }
     .dt-report-list a > span:first-child { min-width: 0; }
     .dt-report-list strong, .dt-report-list small { display: block; }
     .dt-report-list strong { font-weight: 600; }
-    .dt-report-list small { color: var(--color-text-muted); font-size: 14px; font-weight: 400; }
+    .dt-report-list small { color: var(--color-text-muted); font-size: 13px; font-weight: 400; }
     .dt-report-list .pill { flex: none; }
     .dt-report > *, .dt-report > .report-stats { margin: 0; }
     .dt-report > * + *, .dt-report > * + .report-stats { margin-top: 20px; }
@@ -849,6 +850,12 @@
     .dt-reports tr.dt-off, .dt-reports tr[hidden] { display: none; }
     .dt-report-table .dt-table-tools { position: sticky; z-index: 3; top: var(--topbar-h, 56px); background: var(--color-surface); }
     .dt-report-table .dt-tools-end .button-secondary { min-height: 40px; }
+    /* The column names stay in view. A report shows every name and note in full, so only a row with a long one is taller. */
+    .dt-reports .dt-table thead th { position: sticky; z-index: 2; top: calc(var(--topbar-h, 56px) - 1px); background: var(--color-surface); border-radius: 0; box-shadow: inset 0 -1px 0 var(--color-border); }
+    .dt-reports .dt-report-table thead th { top: calc(var(--topbar-h, 56px) + 63px); }
+    .dt-reports .dt-table tbody :is(a, button) { scroll-margin-top: 112px; }
+    .dt-report .dt-table tbody tr:not(.dt-none) td { height: 60px; line-height: 1.25; }
+    .dt-reports .history-table :is(th, td):is(:nth-child(3), :nth-child(5)):not([colspan]) { padding-right: 32px; text-align: right; font-variant-numeric: tabular-nums; }
 
     /* ------------------------------------------------------ AI helper */
 
@@ -1009,6 +1016,8 @@
     .dt-notice-columns { grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
     .dt-alert-columns { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
     .dt-report-columns { grid-template-columns: 290px minmax(0, 1fr); gap: 16px; }
+    /* The status stands under the service, so the rows are even in a narrow list too. */
+    .dt-report-list a { flex-direction: column; align-items: flex-start; justify-content: center; }
     .dt-page > .dt-helper { grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
     .dt-page > .dt-account { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
     .dt-page > .dt-backup { gap: 16px; }
@@ -1052,6 +1061,10 @@
 }
 
 @media screen and (min-width: 1025px) and (max-width: 1139px) and (min-height: 501px) {
+    .dt-report-columns { grid-template-columns: 236px minmax(0, 1fr); }
+    .dt-report .dt-table :is(th, td) { padding-inline: 5px; }
+    .dt-report .dt-table :is(th, td):first-child { padding-left: 14px; }
+    .dt-report .dt-table td:not(:nth-child(3)) { overflow-wrap: anywhere; }
     .dt-avail th.dt-post { width: 17%; }
     .dt-attend th.dt-name { width: 21%; }
     .dt-attend th.dt-answer { width: 292px; }

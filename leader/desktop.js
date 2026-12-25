@@ -3513,7 +3513,7 @@
         else {
             const columns = document.createElement('div');
             columns.className = 'dt-report-columns';
-            columns.innerHTML = `<section class="card dt-report-side" aria-label="Services">${reportTools('Search date or service', reports.q, [['coming', 'Coming'], ['past', 'Past']])}<ul class="dt-report-list"></ul></section><article class="dt-report"></article>`;
+            columns.innerHTML = `<section class="card dt-report-side" aria-label="Services">${reportTools('Search date or service', reports.q, [['coming', 'Coming'], ['past', 'Past']])}<ul class="dt-report-list" tabindex="0" aria-label="Services"></ul></section><article class="dt-report"></article>`;
             const sheet = columns.querySelector('article');
             sheet.append(...parts.filter((el) => el.parentNode === main && !(el.matches && el.matches('.report-filter, .report-events'))));
             const head = sheet.querySelector('.report-event');
