@@ -41,7 +41,9 @@ body:not(.is-joined) .rail, body:not(.is-joined) .pc-bar { display: none; }
 .pc-bar .lang-btn[aria-pressed="true"] { border-color: var(--pink); background: var(--pink); color: var(--on-frame-accent); }
 .pc-bar .lang-btn:hover, .pc-bar .button-secondary:hover { border-color: var(--pink); }
 .pc-bar :focus-visible { outline-color: var(--pink); }
-.pc-who { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+.pc-who { display: flex; align-items: center; gap: 12px; padding: 4px; border-radius: 22px; color: inherit; font-size: 15px; text-decoration: none; }
+.pc-who:hover > span:first-child { text-decoration: underline; }
+.pc-who[aria-current="page"] .pc-face { box-shadow: 0 0 0 2px var(--frame), 0 0 0 4px var(--pink); }
 .pc-face { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: var(--pink); color: var(--on-frame-accent); font-size: 14px; font-weight: 700; }
 
 /* --------------------------------------------------------------- page */

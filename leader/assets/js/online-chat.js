@@ -148,7 +148,8 @@
     }
 
     const shownName = (name) => (App.displayName ? App.displayName(name) : name);
-    const face = (name) => `<span class="avatar chat-avatar" aria-hidden="true">${esc(initials(name))}</span>`;
+    /** 1.53: with the member's picture; a leader has initials. */
+    const face = (key, name) => App.Profiles.avatar(/^m/.test(key) ? key.slice(1) : 0, name, 'avatar chat-avatar', initials(name));
 
     /** 1.41: the member's list: one card of chats; "New message" shows the names in its place. */
     async function memberListHtml(mine) {
@@ -164,14 +165,14 @@
             const name = shownName((p && p.name) || (c.names && c.names[other]) || T('Someone', 'Isang tao'));
             const unread = unreadOf(c, mine.key);
             talked.add(other);
-            return `<li><a class="dash-row chat-row${unread ? ' is-unread' : ''}" href="#/${esc(viewRoute(other))}">${face(name)}
+            return `<li><a class="dash-row chat-row${unread ? ' is-unread' : ''}" href="#/${esc(viewRoute(other))}">${face(other, name)}
                 <span class="dash-row-text"><span class="dash-row-title">${esc(name)}${isLeaderKey(other) ? leaderTag() : ''}</span>
                     <span class="dash-row-meta chat-last">${esc(c.last ? (c.last.from === mine.key ? T('You: ', 'Ikaw: ') : '') + c.last.text : '')}</span>
                     <span class="dash-row-meta uh-chat-when">${unread ? `<span class="uh-new">${T('New', 'Bago')}</span>` : ''}${esc(timeText(millis(c.last && c.last.at)))}</span></span>${icon('chevron')}</a></li>`;
         }).join('');
         const pick = people.map((p) => {
             const name = shownName(p.name);
-            return `<li data-search="${esc(`${p.name} ${name}`)}"><a class="dash-row chat-person" href="#/${esc(viewRoute(p.key))}">${face(name)}
+            return `<li data-search="${esc(`${p.name} ${name}`)}"><a class="dash-row chat-person" href="#/${esc(viewRoute(p.key))}">${face(p.key, name)}
                 <span class="dash-row-text"><span class="dash-row-title">${esc(name)}${p.kind === 'leader' ? leaderTag() : ''}</span>${talked.has(p.key) ? `<span class="dash-row-meta">${T('You have a chat', 'May usapan na kayo')}</span>` : ''}</span>${icon('chevron')}</a></li>`;
         }).join('');
         const none = `<section class="uh-card uh-state chat-list"><span class="dash-row-icon">${icon('message')}</span><h2>${T('No messages yet', 'Wala pang mensahe')}</h2>
@@ -210,13 +211,13 @@
             const unread = unreadOf(c, mine.key);
             const last = c.last ? (c.last.from === mine.key ? T('You: ', 'Ikaw: ') : '') + c.last.text : '';
             return `<li><a class="list-row chat-row${unread ? ' is-unread' : ''}" href="#/${esc(viewRoute(other))}">
-                <span class="list-row-lead"><span class="avatar chat-avatar" aria-hidden="true">${esc(initials(name))}</span></span>
+                <span class="list-row-lead">${face(other, name)}</span>
                 <span class="list-row-main"><span class="list-row-title">${esc(name)}${isLeaderKey(other) ? leaderTag() : ''}</span><span class="list-row-meta chat-last">${esc(last)}</span></span>
                 <span class="list-row-trail chat-time">${esc(timeText(millis(c.last && c.last.at)))}${unread ? `<span class="chat-dot" aria-label="${T('New message', 'Bagong mensahe')}"></span>` : ''}</span></a></li>`;
         }).join('');
         const talked = new Set(chats.map((c) => nameOf(c).other));
         const pick = people.map((p) => `<li><a class="list-row chat-person" href="#/${esc(viewRoute(p.key))}" data-search="${esc(p.name)}">
-                <span class="list-row-lead"><span class="avatar chat-avatar" aria-hidden="true">${esc(initials(p.name))}</span></span>
+                <span class="list-row-lead">${face(p.key, p.name)}</span>
                 <span class="list-row-main"><span class="list-row-title">${esc(p.name)}${p.kind === 'leader' ? leaderTag() : ''}</span><span class="list-row-meta">${p.kind === 'leader' ? T('Leader', 'Leader') : 'Usher'}${talked.has(p.key) ? T(' · you have a chat', ' · may usapan na kayo') : ''}</span></span></a></li>`).join('');
         return `
             ${problem ? `<div class="notice-danger" role="alert"><p>${esc(problem)}</p></div>` : ''}
@@ -650,7 +651,10 @@
             if (!page) return redirect('usher/chats');
             /* 1.11 (review N12): the name sits in the pink band; no second big heading. */
             const name = shownName(page.title);
-            return I().usherPage(name, `<div data-uh-page="chat">${page.body}</div>`, { back: 'usher/chats', bandTitle: name, bandSub: page.leader ? T('Leader', 'Leader') : '' });
+            return I().usherPage(name, `<div data-uh-page="chat">${page.body}</div>`, {
+                back: 'usher/chats', bandTitle: name, bandSub: page.leader ? T('Leader', 'Leader') : '',
+                bandFace: page.leader ? '' : `<button type="button" class="pf-band" data-person="${esc(String(query.with).slice(1))}" data-name="${esc(name)}" aria-label="${T('Picture and bio of', 'Picture at bio ni')} ${esc(name)}">${face(String(query.with), name)}</button>`,
+            });
         } catch (error) {
             console.warn(error);
             return chatPage(`<div class="uh-home" data-uh-page="chat">${cantLoad(error)}</div>`);

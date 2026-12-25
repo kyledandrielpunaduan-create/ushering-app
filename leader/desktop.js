@@ -2840,7 +2840,7 @@
     }
 
     const talkHtml = (x) => `<li data-key="${esc(x.key)}"${x.unread ? ' class="is-unread"' : ''}><a class="dt-talk" href="${esc(link('chats/view', { with: x.key }))}"${talks.chosen ? ' data-replace' : ''} data-dt-main${x.key === talks.chosen ? ' aria-current="true"' : ''}>
-            <span class="avatar chat-avatar" aria-hidden="true">${esc(App.ChatTools.initials(x.name))}</span>
+            ${App.Profiles.avatar(x.member, x.name, 'avatar chat-avatar', App.ChatTools.initials(x.name))}
             <span class="dt-talk-text"><strong title="${esc(x.name)}">${esc(x.name)}${x.leader ? '<span class="chat-role">Leader</span>' : ''}</strong>${x.at ? `<time>${esc(App.ChatTools.timeText(x.at))}</time>` : ''}
                 ${x.text ? `<span title="${esc(x.text)}">${esc(x.text)}</span>` : ''}${x.unread ? '<b>New</b>' : ''}</span></a>
             <button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></li>`;
@@ -2882,7 +2882,7 @@
         }
         const x = talkPerson({ key: talks.chosen, saved: title });
         panel.setAttribute('aria-label', `Chat with ${x.name}`);
-        panel.innerHTML = `<header><span class="avatar chat-avatar" aria-hidden="true">${esc(App.ChatTools.initials(x.name))}</span><h2>${esc(x.name)}${x.leader ? '<span class="chat-role">Leader</span>' : ''}</h2>
+        panel.innerHTML = `<header>${App.Profiles.avatar(x.member, x.name, 'avatar chat-avatar', App.ChatTools.initials(x.name))}<h2>${esc(x.name)}${x.leader ? '<span class="chat-role">Leader</span>' : ''}</h2>
             ${x.member ? `<a class="button-secondary" href="${esc(link('members/view', { id: x.member }))}">Open profile</a>` : ''}
             <button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header>
             <div class="dt-talk-body"></div>`;

@@ -531,6 +531,8 @@
             if (window.App.OnlineBoard && window.App.OnlineBoard.publishFaces) {
                 try { await window.App.OnlineBoard.publishFaces(); } catch (error) { console.warn(error); }
             }
+            /* 1.53: the pictures and bios of members who were deleted. */
+            try { await window.App.Profiles.clean(); } catch (error) { console.warn(error); }
 
             if (!quiet) Object.assign(summary, await sendNotifications(docs));
             leader.sync.last = Date.now();
@@ -2001,6 +2003,7 @@
     <div class="recovery-screen usher-screen">
         <header class="recovery-band usher-band${o.bandTitle ? ' usher-band-chat' : ''}${bell ? ' has-bell' : ''}">
             ${o.back ? `<a class="recovery-up" href="#/${esc(o.back)}" data-back aria-label="${T('Back', 'Bumalik')}">${icon('up')}</a>` : ''}
+            ${o.bandFace || ''}
             ${band}
             ${bell}
             ${HOME ? HOME.menuButton() : ''}
@@ -2443,6 +2446,7 @@
         setJson(KEYS.usher, null);
         setItem(KEYS.home, null);
         setItem('ushering-online-saved-token', null);
+        window.App.Profiles.forget();
         return redirect('auth/login');
     }, { public: true, post: true });
 

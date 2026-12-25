@@ -1644,9 +1644,10 @@
             else if (Object.prototype.hasOwnProperty.call(m, 'photo_stamp')) stamp = m.photo_stamp || null;
             try { url = App.photoUrl(id, stamp); } catch (_) { url = null; }
         }
+        const mark = App.Profiles && !px ? App.Profiles.mark(id, initials(name)) : '';
         return url
-            ? `<img class="${cls}" src="${esc(url)}" alt=""${style}>`
-            : `<span class="${cls} avatar-initials" aria-hidden="true"${style}>${esc(initials(name))}</span>`;
+            ? `<img class="${cls}"${mark} src="${esc(url)}" alt=""${style}>`
+            : `<span class="${cls} avatar-initials"${mark} aria-hidden="true"${style}>${esc(initials(name))}</span>`;
     }
 
     /* -------------------------------------------------------- live filter */
