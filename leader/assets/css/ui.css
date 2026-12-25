@@ -704,6 +704,14 @@ html.sheet-open body {
 
 /* --------------------------------------------------------- motion/print */
 
+/* 1.53: a page that slides in (motion-core.js) never makes the screen scroll sideways. */
+@supports (overflow-x: clip) {
+    .app-shell,
+    .usher-screen {
+        overflow-x: clip;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .toast-host .toast,
     .toast-host .toast.is-leaving,

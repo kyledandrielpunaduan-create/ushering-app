@@ -490,6 +490,7 @@
         restoring: 0,
         afterPop: null,
         arrival: 'push',
+        up: false,
     };
 
     /*
@@ -585,6 +586,7 @@
             return;
         }
         const path = currentPath();
+        nav.up = true;
         navigate(fallback || page.parent || defaultParent(path) || 'index', { replace: true });
     }
 
@@ -712,6 +714,40 @@
     let booted = false;
     let bootFailed = false;
 
+    /*
+     * 1.53: how the page on the screen comes in (motion-core.js): from the right when it was opened from another one,
+     * from the left on Back, and a fade between the main pages (as Android does for tabs) and on a wide screen.
+     * A page that is only drawn again does not move. online-home.js calls it too, for the shape of a slow page.
+     */
+    const USHER_MAIN = ['usher/home', 'usher/schedule', 'usher/answer', 'usher/chats', 'usher/profile'];
+    let moved = null; /* the page that came in last */
+
+    function moveIn() {
+        if (!window.PageMotion) return;
+        const was = moved;
+        const path = currentPath();
+        const main = document.getElementById('main-content');
+        moved = { path, hash: toHash(location.hash), gen: nav.gen, pos: nav.pos };
+        /* On a computer (desktop.js) a list can stay beside what was opened: only that part comes in. */
+        const pane = was && !isPhone() ? callHook('motionPane', was.path, path) : null;
+        if (was && was.hash === moved.hash && was.gen === moved.gen && was.pos === moved.pos) {
+            window.PageMotion.keep(pane || main);
+            return;
+        }
+        const up = nav.up;
+        nav.up = false;
+        const isMain = (p) => isTopLevel(p) || USHER_MAIN.includes(p);
+        const sameHistory = was && was.gen === moved.gen;
+        let how = 'fade';
+        if (!was || (was.path === path && !pane && (isMain(path) || !isPhone() || was.pos === moved.pos))) how = '';
+        else if (isPhone() && sameHistory) {
+            if (up || moved.pos < was.pos) how = isMain(path) && isMain(was.path) ? 'fade' : 'back';
+            else if (moved.pos > was.pos && !isMain(path)) how = 'in';
+        }
+        if (how) window.PageMotion.play(how, pane || main);
+        else window.PageMotion.stop();
+    }
+
     function show(html, info) {
         const { path } = parseLocation();
         closeTransientUi();
@@ -749,6 +785,8 @@
         } catch (error) {
             console.error(error);
         }
+        /* Last: desktop.js has drawn its page by now. */
+        moveIn();
     }
 
     let newestGet = 0;
@@ -2453,6 +2491,7 @@ ${content}
             history.back();
             return 'handled';
         }
+        nav.up = true;
         navigate(page.parent || defaultParent(path) || 'index', { replace: true });
         return 'handled';
     }
@@ -2827,6 +2866,7 @@ ${content}
         confirmLeave,
         isDirty,
         isTopLevel,
+        moveIn,
         safeNext,
         currentRoute,
         handleBack,
