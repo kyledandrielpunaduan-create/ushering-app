@@ -1957,9 +1957,9 @@
 
     const crewHtml = (x) => `<tr data-key="${x.key}" class="${x.id === crew.chosen ? 'is-chosen' : ''}${crew.ticked.has(x.id) ? ' is-picked' : ''}">
             <td class="dt-tick"><label><input type="checkbox" data-dt-tick="${x.id}"${crew.ticked.has(x.id) ? ' checked' : ''}><span class="sr-only">Select ${esc(x.name)}</span></label></td>
-            <th scope="row"><a class="dt-usher" href="${esc(link('members/view', { id: x.id }))}"${crew.chosen ? ' data-replace' : ''} data-dt-main${x.id === crew.chosen ? ' aria-current="true"' : ''}>${x.face}<span>${esc(x.name)}<small>${esc(x.about)}</small></span></a>${x.status === 'Active' ? '' : App.statusPill(x.status)}</th>
+            <th scope="row"><a class="dt-usher" href="${esc(link('members/view', { id: x.id }))}"${crew.chosen ? ' data-replace' : ''} data-dt-main${x.id === crew.chosen ? ' aria-current="true"' : ''}>${x.face}<span><span class="dt-clip" title="${esc(x.name)}">${esc(x.name)}</span><small>${esc(x.about)}</small></span></a>${x.status === 'Active' ? '' : App.statusPill(x.status)}</th>
             <td class="dt-phone">${esc(x.number)}</td><td class="dt-times">${x.times}×</td><td>${x.served ? esc(App.formatDate(x.served, 'short')) : '<span class="dt-plan-no">Not yet</span>'}</td>
-            <td>${x.coming ? `${esc(App.formatDate(x.coming, 'short'))}<small>${esc(x.post)}${x.more ? ` and ${x.more} more` : ''}</small>` : ''}</td>
+            <td>${x.coming ? `${esc(App.formatDate(x.coming, 'short'))}<small class="dt-clip" title="${esc(x.post)}${x.more ? ` and ${x.more} more` : ''}">${esc(x.post)}${x.more ? ` and ${x.more} more` : ''}</small>` : ''}</td>
             <td class="dt-act"><a class="button-icon button-ghost dt-quiet" href="#/chats/view?with=m${x.id}" aria-label="Message ${esc(x.name)}" title="Message">${icon('message')}</a><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
 
     function drawCrew() {
