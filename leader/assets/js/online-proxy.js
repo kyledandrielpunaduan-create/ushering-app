@@ -355,6 +355,72 @@
         if (watch.key && App.currentRoute().path === 'usher/home') checkHome().catch((e) => console.warn(e));
     });
 
+    /*
+     * 1.53: the other pages follow the server too, and Home its announcements. The first answer is what the page was
+     * just drawn from (this phone's copy); the page is drawn again when the server says something else, or when it
+     * still says "offline" while the internet is back.
+     */
+    const follow = { offs: [], timer: null, back: 0 };
+    const FOLLOWS = {
+        'usher/home': ['news'], 'usher/news': ['news'], 'usher/schedule': ['duties', 'events', 'boards', 'requests', 'answers'],
+        'usher/answer': ['duties', 'events', 'answers', 'away'], 'usher/chats': ['chats'], 'usher/inbox': ['news', 'duties', 'events', 'requests', 'answers'],
+    };
+
+    function stopFollow() {
+        follow.offs.splice(0).forEach((off) => { try { off(); } catch (_) { /* gone */ } });
+        clearTimeout(follow.timer);
+        follow.timer = null;
+    }
+
+    function followPage(path) {
+        stopFollow();
+        const info = I().usherInfo();
+        const user = I().currentUser();
+        if (!FOLLOWS[path] || !O().usherMode() || !info || !I().fb.db || !user || user.uid !== info.uid) return;
+        const db = I().fb.db;
+        const today = I().todayIso();
+        const mine = (name) => db.collection(name).where('memberId', '==', info.memberId);
+        const queries = {
+            news: () => db.collection('announcements').orderBy('at', 'desc').limit(30),
+            duties: () => mine('assignments'), answers: () => mine('availability'), away: () => mine('away'),
+            events: () => db.collection('events').where('date', '>=', today).where('date', '<=', I().addDays(today, 28)).orderBy('date').limit(40),
+            boards: () => db.collection('board').where('date', '>=', today).limit(40),
+            requests: () => db.collection('proxies').where('date', '==', today),
+            chats: () => db.collection('chats').where('members', 'array-contains', 'm' + Number(info.memberId)),
+        };
+        for (const name of FOLLOWS[path]) {
+            let known = null;
+            follow.offs.push(queries[name]().onSnapshot({ includeMetadataChanges: true }, (snap) => {
+                if (snap.metadata.hasPendingWrites) return;
+                const now = snap.docs.map((d) => d.id + JSON.stringify(d.data())).join('\n');
+                const changed = known !== null && now !== known;
+                if (known === null || !snap.metadata.fromCache) known = now;
+                if (snap.metadata.fromCache) return;
+                const back = !!document.querySelector('#app .usher-offline') && Date.now() - follow.back > 10000;
+                if (back) follow.back = Date.now();
+                if (changed || back) redrawPage(path);
+            }, (error) => { console.warn(error); }));
+        }
+    }
+
+    function redrawPage(path) {
+        clearTimeout(follow.timer);
+        follow.timer = setTimeout(async () => {
+            if (App.currentRoute().path !== path) return;
+            if (inUse()) { redrawPage(path); return; }
+            stopFollow();
+            const name = (d) => d.id || d.querySelector('summary').textContent;
+            const parts = () => Array.from(document.querySelectorAll('#app details'));
+            const open = parts().filter((d) => d.open).map(name);
+            const y = window.scrollY;
+            await App.refresh();
+            if (App.currentRoute().path !== path) return;
+            parts().forEach((d) => { if (open.includes(name(d))) d.open = true; });
+            window.scrollTo(0, y);
+        }, 700);
+    }
+    document.addEventListener('ushering-render', () => followPage(App.currentRoute().path));
+
     async function serverDoc(path) {
         return I().withTimeout(I().fb.db.doc(path).get({ source: 'server' }), 15000);
     }

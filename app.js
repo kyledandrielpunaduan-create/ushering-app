@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.40';
+    const APP_VERSION = 'web-1.41';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1077,6 +1077,7 @@
     }
 
     function stopLive() {
+        stopFollow();
         if (live.unsub) { try { live.unsub(); } catch (_) { /* gone */ } }
         if (live.cardOff) { try { live.cardOff(); } catch (_) { /* gone */ } }
         if (live.sideOff) { try { live.sideOff(); } catch (_) { /* gone */ } }
@@ -2029,6 +2030,7 @@
         const bar = document.getElementById('pcbar');
         if (bar) bar.barHtml = '';
         page(body);
+        followPage(name, () => show());
     }
 
     async function newsScreen(info) {
@@ -2352,6 +2354,59 @@
         watch.withReplies = withReplies;
     }
 
+    /*
+     * web-1.41: the other pages follow the server too, and Home its announcements. The first answer is what the page
+     * was just drawn from (the copy here); the page is drawn again when the server says something else, or when it
+     * still says "offline" while the internet is back.
+     */
+    const follow = { offs: [], timer: null, back: 0 };
+    const FOLLOWS = { home: ['news', 'answers'], news: ['news'], inbox: ['news', 'duties', 'events', 'requests', 'answers'], chats: ['chats'] };
+
+    function stopFollow() {
+        follow.offs.splice(0).forEach((off) => { try { off(); } catch (_) { /* gone */ } });
+        clearTimeout(follow.timer);
+        follow.timer = null;
+    }
+
+    /** The page `name` was just drawn: again() draws it once more when something changes. */
+    function followPage(name, again) {
+        stopFollow();
+        const info = load();
+        if (!HV || !info || screen !== name) return;
+        const { db } = ensureFirebase();
+        const today = todayIso();
+        const queries = {
+            news: () => db.collection('announcements').orderBy('at', 'desc').limit(NEWS_MAX),
+            duties: () => db.collection('assignments').where('memberId', '==', info.memberId),
+            answers: () => db.collection('availability').where('memberId', '==', info.memberId),
+            events: () => db.collection('events').where('date', '>=', today).where('date', '<=', addDays(today, 28)).orderBy('date').limit(40),
+            requests: () => db.collection('proxies').where('date', '==', today),
+            chats: () => db.collection('chats').where('members', 'array-contains', myKey(info)),
+        };
+        const redraw = () => {
+            clearTimeout(follow.timer);
+            follow.timer = setTimeout(() => {
+                if (screen !== name || !load()) { stopFollow(); return; }
+                if (busy || homeLoading || isTyping() || (replier && replier.busy())) { redraw(); return; }
+                stopFollow();
+                Promise.resolve(again()).catch((error) => console.warn(error));
+            }, 700);
+        };
+        for (const one of FOLLOWS[name]) {
+            let known = null;
+            follow.offs.push(queries[one]().onSnapshot({ includeMetadataChanges: true }, (snap) => {
+                if (snap.metadata.hasPendingWrites) return;
+                const now = snap.docs.map((d) => d.id + JSON.stringify(d.data())).join('\n');
+                const changed = known !== null && now !== known;
+                if (known === null || !snap.metadata.fromCache) known = now;
+                if (snap.metadata.fromCache) return;
+                const back = !!main.querySelector('.uh-offline') && Date.now() - follow.back > 10000;
+                if (back) follow.back = Date.now();
+                if (changed || back) redraw();
+            }, (error) => { console.warn(error); }));
+        }
+    }
+
     const isTyping = () => Array.from(main.querySelectorAll('input, textarea, select')).some((el) => el === document.activeElement
         || (el.tagName !== 'SELECT' && !/^(checkbox|radio|hidden)$/.test(el.type) && el.value !== el.defaultValue));
 
@@ -2455,6 +2510,7 @@
             }
             savePushToken(info, false).catch((e) => console.warn(e));
             stopWatch();
+            stopFollow();
             /* web-1.35: everything is asked for at once, and each thing only once. */
             const jobs = {
                 coming: upcomingEvents(), answers: loadAnswers(info), chats: loadChats(myKey(info)), people: loadDirectory(),
@@ -2520,6 +2576,7 @@
             if (bar) bar.barHtml = '';
             phoneDrawn = drawn;
             renderPhone(info, phoneDrawn);
+            followPage('home', refreshHome);
         } else render(`
             <div class="home">
             <div class="home-head">
@@ -2724,6 +2781,7 @@
             console.warn(e);
         }
         stopWatch();
+        stopFollow();
         if (helper) helper.clear();
         save(null);
         try { localStorage.removeItem(TOKEN_KEY); } catch (_) { /* ignore */ }

@@ -386,8 +386,8 @@
     }
 
     function messageHtml(state) {
-        const last = sync().lastPull;
-        const since = last ? ` It was last checked at ${new Date(last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : '';
+        const last = App.Online.seenText();
+        const since = last ? ` Last updated: ${last}.` : '';
         const waiting = state.waiting ? `${state.waiting} change${state.waiting === 1 ? ' is' : 's are'} waiting and will be sent once you are connected.` : 'Changes you make are kept and sent once you are connected.';
         return `<div class="dt-offline" role="status">${icon('alert')}<div><strong>${esc(state.problem)}</strong><span>You are seeing the copy on this computer.${esc(since)} ${esc(waiting)}</span></div>
             <button type="button" class="button-secondary" data-dt-retry>Try again</button></div>`;
@@ -3183,7 +3183,7 @@
      */
     const alerts = { chosen: '', show: 'all', q: '', at: null };
     const onAlerts = () => !!document.querySelector('.dt-alerts');
-    const ALERT_KINDS = [['needs', 'Needs you'], ['answers', 'Answers'], ['found', 'Replacements found'], ['news', 'Announcements']];
+    const ALERT_KINDS = [['needs', 'Needs you'], ['twice', 'Changed by two leaders'], ['answers', 'Answers'], ['found', 'Replacements found'], ['news', 'Announcements']];
     const ALERT_DOES = [[/^#\/chats\//, 'Reply'], [/^#\/proxies\//, 'See replacements'], [/^#\/news\//, 'Read'], [/./, 'Open']];
     const alertRows = () => Array.from(document.querySelectorAll('.dt-alert-list li[data-key]'));
 

@@ -779,7 +779,28 @@
         event_roles: [['event_id', 'role_id']],
         availability: [['event_id', 'member_id']],
         attendance: [['event_id', 'member_id']],
+        /* 1.53: no UNIQUE key in the table, but two leaders who did this offline meant the same thing. */
+        assignments: [['event_id', 'event_role_id', 'member_id']],
+        service_records: [['assignment_id', 'member_id', 'service_type']],
     };
+    /* 1.53: what points at a row, so that it moves to the row that stays. */
+    const SYNC_CHILDREN = {
+        roles: [['event_roles', 'role_id']],
+        events: [['event_roles', 'event_id'], ['assignments', 'event_id'], ['availability', 'event_id'], ['attendance', 'event_id'], ['service_records', 'event_id']],
+        event_roles: [['assignments', 'event_role_id']],
+        assignments: [['service_records', 'assignment_id'], ['assignments', 'replaces_assignment_id']],
+    };
+    /* 1.53: fields that only make sense together are kept or replaced together. */
+    const SYNC_GROUPS = {
+        events: [['start_time', 'end_time']],
+        availability: [['status', 'reason', 'set_by']],
+        attendance: [['status', 'arrival_time']],
+        member_photos: [['mime_type', 'data', 'updated_at']],
+    };
+    /* Set by the app itself: the later one is taken, and nobody is told about it. */
+    const SYNC_STAMPS = ['created_at', 'updated_at', 'assigned_at', 'submitted_at', 'recorded_at', 'created_by'];
+    const SYNC_NOTE_DAYS = 30;
+    const isStamp = (table, col) => table !== 'member_photos' && SYNC_STAMPS.includes(col);
 
     function createSyncSchema(handle) {
         handle.exec(`
@@ -797,8 +818,50 @@
                 seq      INTEGER NOT NULL DEFAULT 0
             );
             INSERT OR IGNORE INTO sync_flags (k, applying, seq) VALUES (1, 0, 0);
+            /* 1.53, only on this computer: which field was changed when, and what it was. col '*' = the whole row is meant
+               (new, restored or undone). sent = 1: the others have it. */
+            CREATE TABLE IF NOT EXISTS sync_edits (
+                tbl    TEXT NOT NULL,
+                row_id INTEGER NOT NULL,
+                col    TEXT NOT NULL,
+                was,
+                at     INTEGER NOT NULL,
+                sent   INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (tbl, row_id, col)
+            );
+            /* 1.53: edits of two leaders to the same field: what was kept and what was replaced. */
+            CREATE TABLE IF NOT EXISTS sync_notes (
+                id   INTEGER PRIMARY KEY,
+                at   INTEGER NOT NULL,
+                body TEXT NOT NULL
+            );
             UPDATE sync_flags SET applying = 0 WHERE k = 1;
         `);
+        handle.run('DELETE FROM sync_edits WHERE sent = 1 AND at < ?', [Date.now() - 60 * 86400000]);
+        handle.run('DELETE FROM sync_notes WHERE at < ?', [Date.now() - SYNC_NOTE_DAYS * 86400000]);
+        const now = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
+        const put = `ON CONFLICT (tbl, row_id, col) DO UPDATE SET was = CASE WHEN sent = 1 THEN excluded.was ELSE was END, at = excluded.at, sent = 0`;
+        for (const [table, key] of Object.entries(SYNC_TABLES)) {
+            const cols = columnsOf(handle, table).filter((c) => c !== key && !isStamp(table, c));
+            const mine = '(SELECT applying FROM sync_flags WHERE k = 1) = 0';
+            handle.exec(`
+                DROP TRIGGER IF EXISTS trg_edits_${table}_ins;
+                CREATE TRIGGER trg_edits_${table}_ins AFTER INSERT ON ${table} FOR EACH ROW WHEN ${mine}
+                BEGIN
+                    INSERT INTO sync_edits (tbl, row_id, col, was, at) VALUES ('${table}', NEW.${key}, '*', NULL, ${now}) ${put};
+                END;
+                DROP TRIGGER IF EXISTS trg_edits_${table}_del;
+                CREATE TRIGGER trg_edits_${table}_del AFTER DELETE ON ${table} FOR EACH ROW WHEN ${mine}
+                BEGIN
+                    INSERT INTO sync_edits (tbl, row_id, col, was, at) VALUES ('${table}', OLD.${key}, '*', NULL, ${now}) ${put};
+                END;
+                DROP TRIGGER IF EXISTS trg_edits_${table}_upd;
+                CREATE TRIGGER trg_edits_${table}_upd AFTER UPDATE ON ${table} FOR EACH ROW WHEN ${mine}
+                BEGIN
+                    ${cols.map((c) => `INSERT INTO sync_edits (tbl, row_id, col, was, at) SELECT '${table}', NEW.${key}, '${c}', ${table === 'member_photos' ? 'NULL' : 'OLD.' + c}, ${now} WHERE NEW.${c} IS NOT OLD.${c} ${put};`).join('\n                    ')}
+                END;
+            `);
+        }
         for (const [table, key] of Object.entries(SYNC_TABLES)) {
             for (const [suffix, when, ref] of [['ins', 'INSERT', 'NEW'], ['upd', 'UPDATE', 'NEW'], ['del', 'DELETE', 'OLD']]) {
                 handle.exec(`
@@ -850,21 +913,154 @@
         return r ? Number(r.values[0][0]) || 0 : 0;
     }
 
-    /** Rows changed on this computer and not sent yet: [{ tbl, id, seq, data|null }]. */
+    /**
+     * Rows changed on this computer and not sent yet: [{ tbl, id, seq, data|null, edits }].
+     * edits (1.53) = { field: { was, at } }, or null when the whole row is meant.
+     */
     function syncTake(limit) {
         const rows = all(`SELECT tbl, row_id, seq FROM sync_outbox WHERE seq > sent ORDER BY seq LIMIT :n`, { n: limit || 400 });
         return rows.map((r) => {
             const key = syncKeyOf(r.tbl);
             const data = key ? one(`SELECT * FROM ${r.tbl} WHERE ${key} = :id`, { id: r.row_id }) : null;
-            return { tbl: r.tbl, id: r.row_id, seq: r.seq, data };
+            const fields = all('SELECT col, was, at FROM sync_edits WHERE tbl = :t AND row_id = :id AND sent = 0', { t: r.tbl, id: r.row_id });
+            const whole = !fields.length || fields.some((f) => f.col === '*');
+            return {
+                tbl: r.tbl, id: r.row_id, seq: r.seq, data,
+                at: fields.reduce((n, f) => Math.max(n, Number(f.at)), 0) || Date.now(),
+                edits: whole ? null : Object.fromEntries(fields.map((f) => [f.col, { was: f.was, at: Number(f.at) }])),
+            };
         });
     }
+
+    const sameValue = (a, b) => {
+        const x = a === undefined ? null : a;
+        const y = b === undefined ? null : b;
+        if (x instanceof Uint8Array && y instanceof Uint8Array) return x.length === y.length && x.every((v, i) => v === y[i]);
+        return x === y;
+    };
+
+    /**
+     * 1.53: this computer's edited row put together with the shared one, field by field. A field only one side changed
+     * keeps that change; a field both changed keeps the later edit.
+     *   mine   = an item of syncTake with edits
+     *   theirs = { data, times: { field: ms, '*': ms }|null, at: ms }; the row as it is shared now
+     *   shift  = how far the server's clock is ahead of this computer's
+     * → { data, times, won: [field], lost: [{ cols, kept, replaced, mine }] }
+     */
+    function syncMerge(mine, theirs, shift) {
+        const key = syncKeyOf(mine.tbl);
+        const data = {};
+        const times = Object.assign({}, theirs.times || { '*': theirs.at });
+        const lost = [];
+        const won = [];
+        const groups = SYNC_GROUPS[mine.tbl] || [];
+        const done = new Set([key]);
+        for (const col of Object.keys(mine.data)) {
+            if (done.has(col)) continue;
+            const cols = groups.find((g) => g.includes(col)) || [col];
+            cols.forEach((c) => done.add(c));
+            const has = (c) => Object.prototype.hasOwnProperty.call(theirs.data, c);
+            if (cols.every((c) => isStamp(mine.tbl, c))) {
+                const a = mine.data[col];
+                const b = theirs.data[col];
+                data[col] = col === 'created_by' ? (has(col) ? b : a) : (String(b || '') > String(a || '') ? b : a);
+                continue;
+            }
+            const edited = cols.filter((c) => mine.edits[c]);
+            const take = (from) => cols.forEach((c) => { data[c] = from === theirs.data && !has(c) ? mine.data[c] : from[c]; });
+            if (!edited.length) {
+                take(theirs.data);
+                continue;
+            }
+            const at = Math.max(...edited.map((c) => mine.edits[c].at)) + shift;
+            /* A photo is compared by time only: the old one is not kept twice. */
+            const changed = cols.filter((c) => has(c) && (mine.tbl === 'member_photos' || !sameValue(theirs.data[c], mine.edits[c] ? mine.edits[c].was : mine.data[c])));
+            const theirAt = Math.max(0, ...changed.map((c) => times[c] || times['*'] || theirs.at));
+            const wins = !changed.length || at >= theirAt;
+            const differs = cols.some((c) => has(c) && !sameValue(theirs.data[c], mine.data[c]));
+            if (wins) cols.forEach((c) => { times[c] = Math.round(at); won.push(c); });
+            if (changed.length && differs && mine.tbl !== 'member_photos') {
+                const [kept, other] = wins ? [mine.data, theirs.data] : [theirs.data, mine.data];
+                lost.push({ cols, kept: cols.map((c) => kept[c]), replaced: cols.map((c) => other[c]), mine: wins });
+            }
+            take(wins ? mine.data : theirs.data);
+        }
+        data[key] = mine.id;
+        return { data, times, won, lost };
+    }
+
+    /**
+     * 1.53: what syncMerge made is the shared row now: [{ tbl, id, seq, at, data|null, changed, won }]. Puts it here too and
+     * marks it as sent. A row that was changed again meanwhile stays waiting; the next round compares with what is shared now.
+     * → how many are settled
+     */
+    function syncSettle(list) {
+        let settled = 0;
+        transaction(() => {
+            setApplying(true);
+            try {
+                for (const r of list) {
+                    if (Number(value('SELECT seq FROM sync_outbox WHERE tbl = :t AND row_id = :id', { t: r.tbl, id: r.id })) !== Number(r.seq)) {
+                        for (const c of (r.data && r.won) || []) db.run('UPDATE sync_edits SET was = ? WHERE tbl = ? AND row_id = ? AND col = ? AND sent = 0', [r.data[c], r.tbl, r.id, c]);
+                        continue;
+                    }
+                    db.exec('SAVEPOINT sync_row');
+                    try {
+                        if (r.changed) applyRow({ tbl: r.tbl, id: r.id, data: r.data, at: Date.now() });
+                        markSent(r);
+                        db.exec('RELEASE sync_row');
+                        settled += 1;
+                    } catch (error) {
+                        /* Its service or post is not here yet: it stays waiting, and comes right with the next round. */
+                        db.exec('ROLLBACK TO sync_row');
+                        db.exec('RELEASE sync_row');
+                        console.warn('sync: not settled', r.tbl, r.id, error && error.message);
+                    }
+                }
+            } finally {
+                setApplying(false);
+            }
+        });
+        pendingChanges = true;
+        return settled;
+    }
+
+    function markSent(r) {
+        db.run('UPDATE sync_outbox SET sent = seq WHERE tbl = ? AND row_id = ? AND seq = ?', [r.tbl, r.id, r.seq]);
+        if (db.getRowsModified()) db.run('UPDATE sync_edits SET sent = 1 WHERE tbl = ? AND row_id = ?', [r.tbl, r.id]);
+    }
+
+    /** 1.53: what the row is called on the screen: "Thursday Fellowship, 2026-12-31", "Reyes, Ana". */
+    function syncTitle(table, row) {
+        if (!row) return '';
+        const event = (id) => { const e = id && one('SELECT event_type, event_date FROM events WHERE id = :id', { id }); return e ? `${e.event_type}, ${e.event_date}` : ''; };
+        const member = (id) => (id && value('SELECT full_name FROM members WHERE id = :id', { id })) || '';
+        const role = (id) => (id && value('SELECT role_name FROM roles WHERE id = :id', { id })) || '';
+        const parts = {
+            events: () => [`${row.event_type}, ${row.event_date}`],
+            members: () => [row.full_name],
+            member_photos: () => [member(row.member_id)],
+            roles: () => [row.role_name],
+            event_roles: () => [role(row.role_id), event(row.event_id)],
+        }[table];
+        return (parts ? parts() : [member(row.member_id), event(row.event_id)]).filter(Boolean).join(' · ');
+    }
+
+    /** Keeps notes about replaced edits: [{ id, at, ...}]. The same note twice is kept once. */
+    function syncNote(list) {
+        for (const n of list) {
+            if (!n || !n.id || !(n.at > Date.now() - SYNC_NOTE_DAYS * 86400000)) continue;
+            db.run('INSERT OR IGNORE INTO sync_notes (id, at, body) VALUES (?, ?, ?)', [n.id, n.at, JSON.stringify(n)]);
+            pendingChanges = true;
+        }
+    }
+    const syncNotes = () => all('SELECT body FROM sync_notes ORDER BY at DESC LIMIT 100').map((r) => JSON.parse(r.body));
 
     /** Marks rows as sent, unless they changed again meanwhile. */
     function syncDone(list) {
         transaction(() => {
             for (const r of list) {
-                db.run('UPDATE sync_outbox SET sent = seq WHERE tbl = ? AND row_id = ? AND seq = ?', [r.tbl, r.id, r.seq]);
+                markSent(r);
             }
         });
         pendingChanges = true;
@@ -872,15 +1068,33 @@
 
     const syncPendingCount = () => Number(value('SELECT COUNT(*) FROM sync_outbox WHERE seq > sent')) || 0;
 
-    /** Queues rows to be sent; with no list, every row of every synced table. */
-    function syncEnqueue(keys) {
+    const syncRow = (table, id) => (SYNC_TABLES[table] ? one(`SELECT * FROM ${table} WHERE ${syncKeyOf(table)} = :id`, { id }) : null);
+
+    /**
+     * Queues rows to be sent; with no list, every row of every synced table.
+     * was (1.53, undo) = Map 'table:id' → the row before the undo: only the fields that went back are meant.
+     */
+    function syncEnqueue(keys, was) {
         transaction(() => {
             const bump = () => {
                 db.run('UPDATE sync_flags SET seq = seq + 1 WHERE k = 1');
                 return syncCounter();
             };
-            const put = (tbl, id, seq) => db.run(`INSERT INTO sync_outbox (tbl, row_id, seq, sent) VALUES (?, ?, ?, 0)
-                ON CONFLICT (tbl, row_id) DO UPDATE SET seq = excluded.seq`, [tbl, id, seq]);
+            const whole = 'ON CONFLICT (tbl, row_id, col) DO UPDATE SET at = excluded.at, sent = 0';
+            const put = (tbl, id, seq) => {
+                db.run(`INSERT INTO sync_outbox (tbl, row_id, seq, sent) VALUES (?, ?, ?, 0)
+                    ON CONFLICT (tbl, row_id) DO UPDATE SET seq = excluded.seq`, [tbl, id, seq]);
+                const old = was && was.get(tbl + ':' + id);
+                const now = old && syncRow(tbl, id);
+                if (now) {
+                    for (const c of Object.keys(now).filter((x) => !isStamp(tbl, x) && !sameValue(now[x], old[x]))) {
+                        db.run(`INSERT INTO sync_edits (tbl, row_id, col, was, at) VALUES (?, ?, ?, ?, ?)
+                            ON CONFLICT (tbl, row_id, col) DO UPDATE SET was = CASE WHEN sent = 1 THEN excluded.was ELSE was END, at = excluded.at, sent = 0`, [tbl, id, c, old[c], Date.now()]);
+                    }
+                    return;
+                }
+                db.run(`INSERT INTO sync_edits (tbl, row_id, col, at) VALUES (?, ?, '*', ?) ${whole}`, [tbl, id, Date.now()]);
+            };
             if (keys) {
                 for (const k of keys) if (SYNC_TABLES[k.tbl]) put(k.tbl, k.id, bump());
             } else {
@@ -888,6 +1102,7 @@
                 for (const [table, key] of Object.entries(SYNC_TABLES)) {
                     db.run(`INSERT INTO sync_outbox (tbl, row_id, seq, sent) SELECT '${table}', ${key}, ${seq}, 0 FROM ${table} WHERE true
                         ON CONFLICT (tbl, row_id) DO UPDATE SET seq = excluded.seq`);
+                    db.run(`INSERT INTO sync_edits (tbl, row_id, col, at) SELECT '${table}', ${key}, '*', ${Date.now()} FROM ${table} WHERE true ${whole}`);
                 }
             }
         });
@@ -904,14 +1119,29 @@
         return tableColumns[table];
     }
 
-    /** Settles a clash with a local row on another UNIQUE key. Returns false to skip the incoming row. */
-    function resolveUnique(table, key, incoming) {
+    /* 1.53: two leaders made the same thing with different values: told to them after syncApply(). */
+    let clashes = [];
+
+    /** Runs work as this computer's own change, in the middle of applying the others': it is sent to them. */
+    function asOwnChange(work) {
+        setApplying(false);
+        try { work(); } finally { setApplying(true); }
+    }
+
+    /**
+     * Settles a clash with a local row on another UNIQUE key. Returns false to skip the incoming row, or a function
+     * to run once the incoming row is in (1.53). at = when the incoming row was last edited.
+     */
+    function resolveUnique(table, key, incoming, at) {
+        const after = [];
+        const active = table === 'assignments' ? " AND status IN ('Assigned', 'Served')" : '';
+        if (active && !['Assigned', 'Served'].includes(incoming.status)) return true;
         for (const cols of SYNC_UNIQUE[table] || []) {
             if (cols.some((c) => incoming[c] === null || incoming[c] === undefined)) continue;
             const where = cols.map((c, i) => `${c} = :u${i}`).join(' AND ');
             const params = { me: incoming[key] };
             cols.forEach((c, i) => { params['u' + i] = incoming[c]; });
-            const local = one(`SELECT ${key} AS k FROM ${table} WHERE ${where} AND ${key} <> :me`, params);
+            const local = one(`SELECT ${key} AS k FROM ${table} WHERE ${where} AND ${key} <> :me${active}`, params);
             if (!local) continue;
             const incomingWins = Number(incoming[key]) < Number(local.k);
             if (table === 'members') {
@@ -921,13 +1151,42 @@
                 continue;
             }
             if (!incomingWins) return false;
-            /* The local twin loses: delete it (and what hangs off it) and tell the other phone. */
-            db.run(`DELETE FROM ${table} WHERE ${key} = ?`, [local.k]);
-            db.run(`INSERT INTO sync_outbox (tbl, row_id, seq, sent) VALUES (?, ?, (SELECT seq FROM sync_flags WHERE k = 1) + 1, 0)
-                ON CONFLICT (tbl, row_id) DO UPDATE SET seq = excluded.seq`, [table, local.k]);
-            db.run('UPDATE sync_flags SET seq = seq + 1 WHERE k = 1');
+            /*
+             * The local twin goes, and the others are told. 1.53: what hangs off it moves to the row that stays, and
+             * when the twin was edited here later than that row, its values are the ones kept.
+             */
+            const twin = one(`SELECT * FROM ${table} WHERE ${key} = :id`, { id: local.k });
+            const twinAt = Number(value('SELECT MAX(at) FROM sync_edits WHERE tbl = :t AND row_id = :id', { t: table, id: local.k })) || 0;
+            const unique = SYNC_UNIQUE[table][0];
+            /* Out of the way of the UNIQUE key until its children have moved. */
+            const aside = { events: "event_date = 'moving-' || id", roles: "role_name = 'moving-' || id", event_roles: 'event_id = -id' }[table];
+            const children = (SYNC_CHILDREN[table] || []).map(([t, c]) => [t, c, all(`SELECT ${SYNC_TABLES[t]} AS id FROM ${t} WHERE ${c} = :id`, { id: local.k }).map((r) => r.id)]).filter((x) => x[2].length);
+            if (children.length && aside) {
+                db.exec('PRAGMA defer_foreign_keys = ON');
+                db.run(`UPDATE ${table} SET ${aside} WHERE ${key} = ?`, [local.k]);
+            }
+            const drop = () => {
+                asOwnChange(() => db.run(`DELETE FROM ${table} WHERE ${key} = ?`, [local.k]));
+            };
+            if (!children.length) drop();
+            after.push(() => {
+                if (children.length) {
+                    asOwnChange(() => {
+                        for (const [t, c, ids] of children) for (const id of ids) db.run(`UPDATE OR IGNORE ${t} SET ${c} = ? WHERE ${SYNC_TABLES[t]} = ?`, [incoming[key], id]);
+                    });
+                    drop();
+                }
+                const cols = Object.keys(twin).filter((c) => c !== key && !unique.includes(c) && !isStamp(table, c) && !sameValue(twin[c], incoming[c]));
+                if (!cols.length) return;
+                const later = twinAt > at;
+                const [kept, other] = later ? [twin, incoming] : [incoming, twin];
+                clashes.push({ tbl: table, id: incoming[key], data: Object.assign({}, incoming), cols, kept: cols.map((c) => kept[c]), replaced: cols.map((c) => other[c]), mine: later });
+                if (!later) return;
+                asOwnChange(() => db.run(`UPDATE ${table} SET ${cols.map((c) => c + ' = ?').join(', ')} WHERE ${key} = ?`, cols.map((c) => twin[c]).concat(incoming[key])));
+                db.run('UPDATE sync_edits SET at = ? WHERE tbl = ? AND row_id = ? AND sent = 0', [twinAt, table, incoming[key]]);
+            });
         }
-        return true;
+        return after.length ? () => after.forEach((f) => f()) : true;
     }
 
     function applyRow(change) {
@@ -947,22 +1206,25 @@
             /* Leaders' log-ins stay on each phone. */
             if (!value('SELECT 1 FROM users WHERE id = :id', { id: incoming.created_by })) incoming.created_by = null;
         }
-        if (!resolveUnique(table, key, incoming)) throw Object.assign(new Error('duplicate'), { skip: true });
+        const then = resolveUnique(table, key, incoming, Number(change.at) || 0);
+        if (!then) throw Object.assign(new Error('duplicate'), { skip: true });
         const cols = Object.keys(incoming);
         const params = {};
         cols.forEach((c, i) => { params['v' + i] = incoming[c]; });
         const updates = cols.filter((c) => c !== key).map((c) => `${c} = excluded.${c}`).join(', ');
         db.run(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((_, i) => ':v' + i).join(', ')})
                 ON CONFLICT (${key}) DO ${updates ? 'UPDATE SET ' + updates : 'NOTHING'}`, normalizeParams(params));
+        if (typeof then === 'function') then();
     }
 
     /**
      * Applies rows from the other leader: [{ tbl, id, data|null }]. Rows this
-     * phone changed and has not sent yet are skipped (this computer's save wins).
-     * → { applied, skipped }
+     * phone changed and has not sent yet are skipped: the next sending puts both together (syncMerge).
+     * → { applied, skipped, lost }; lost (1.53) = [{ tbl, id, data, cols, kept, replaced, mine }]
      */
     function syncApply(changes) {
-        const out = { applied: 0, skipped: 0 };
+        const out = { applied: 0, skipped: 0, lost: [] };
+        clashes = [];
         if (!changes || !changes.length) return out;
         const pending = new Set(all('SELECT tbl, row_id FROM sync_outbox WHERE seq > sent').map((r) => r.tbl + ':' + r.row_id));
         const rank = (t) => SYNC_ORDER.indexOf(t);
@@ -973,11 +1235,12 @@
         transaction(() => {
             setApplying(true);
             try {
-                for (const change of upserts.concat(deletes)) {
+                const put = (change, last) => {
                     if (pending.has(change.tbl + ':' + change.id)) {
                         out.skipped += 1;
-                        continue;
+                        return true;
                     }
+                    const told = clashes.length;
                     db.exec('SAVEPOINT sync_row');
                     try {
                         applyRow(change);
@@ -986,18 +1249,28 @@
                             ON CONFLICT (tbl, row_id) DO NOTHING`, [change.tbl, change.id]);
                         db.exec('RELEASE sync_row');
                         out.applied += 1;
+                        return true;
                     } catch (error) {
                         db.exec('ROLLBACK TO sync_row');
                         db.exec('RELEASE sync_row');
+                        clashes.length = told;
+                        if (!last) return false;
                         if (!error.skip) console.warn('sync: skipped', change.tbl, change.id, error && error.message);
                         out.skipped += 1;
+                        return true;
                     }
-                }
+                };
+                /* 1.53: deletions first, so that a post given up and given again is not taken for a double. One that
+                   something still hangs on to is tried again after the changed rows. */
+                const again = deletes.filter((c) => !put(c, false));
+                for (const change of upserts.concat(again)) put(change, true);
             } finally {
                 setApplying(false);
             }
         });
         if (out.applied) pendingChanges = true;
+        out.lost = clashes;
+        clashes = [];
         return out;
     }
 
@@ -1008,6 +1281,7 @@
             try {
                 for (const table of SYNC_ORDER.slice().reverse()) db.run(`DELETE FROM ${table}`);
                 db.run('DELETE FROM sync_outbox');
+                db.run('DELETE FROM sync_edits');
             } finally {
                 setApplying(false);
             }
@@ -1313,6 +1587,13 @@
         try { backupAt = db ? getMeta('last_backup_at') : null; } catch (_) { /* no meta */ }
         const before = outboxBeforeSwap();
         const handle = new SQL.Database(data);
+        const was = new Map();
+        try {
+            const from = handle.exec('SELECT seq FROM sync_flags WHERE k = 1')[0];
+            for (const r of before.filter((x) => from && Number(x.seq) > Number(from.values[0][0]))) was.set(r.tbl + ':' + r.id, syncRow(r.tbl, r.id));
+        } catch (error) {
+            console.warn('sync: the undone fields are sent as whole rows', error);
+        }
         try {
             swapIn(handle);
         } catch (error) {
@@ -1323,7 +1604,7 @@
         try {
             const since = syncCounter();
             const touched = before.filter((r) => Number(r.seq) > since);
-            if (touched.length) syncEnqueue(touched);
+            if (touched.length) syncEnqueue(touched, was);
         } catch (error) {
             console.warn('sync: could not queue the undone rows', error);
         }
@@ -1604,8 +1885,13 @@
             tables: SYNC_TABLES,
             take: syncTake,
             done: syncDone,
+            merge: syncMerge,
+            settle: syncSettle,
+            title: syncTitle,
+            note: syncNote,
+            notes: syncNotes,
             apply: syncApply,
-            enqueue: syncEnqueue,
+            enqueue: (keys) => syncEnqueue(keys),
             pendingCount: syncPendingCount,
             clearLocal: syncClearLocal,
             isEmptyCopy,

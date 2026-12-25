@@ -188,6 +188,22 @@
     margin-top: var(--space-2);
 }
 
+/* 1.53: a leader's phone that is not connected. */
+.leader-offline {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    color: var(--color-text);
+    background: var(--color-warning-soft);
+    border-bottom: 1px solid var(--color-border);
+}
+.leader-offline > .icon { width: 22px; height: 22px; flex: none; color: var(--color-warning); }
+.leader-offline p { margin: 0; }
+.leader-offline span { display: block; font-size: var(--text-sm); }
+@media print { .leader-offline { display: none; } }
+
 /* --- 1.7 usher availability --- */
 .usher-avail-reason {
     color: var(--color-text-muted);
