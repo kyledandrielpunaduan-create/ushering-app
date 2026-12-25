@@ -648,7 +648,7 @@
         <div class="field">
             <label for="notes">Notes <span class="field-optional">(optional)</span></label>
             <textarea id="notes" name="notes" rows="3" maxlength="2000" aria-describedby="${fe.has('notes') ? 'err-notes ' : ''}help-notes"${fe.has('notes') ? ' aria-invalid="true"' : ''}>${esc(v.notes || '')}</textarea>
-            <p class="form-help" id="help-notes">Service preferences, times they can’t serve, or anything the team should know.</p>
+            <p class="form-help" id="help-notes">Service preferences, times they can’t serve, or anything the leaders should know. Only leaders see this.</p>
             ${fe.error('notes')}
         </div>
         <div class="form-actions">
@@ -934,15 +934,7 @@
         }
         const p = { member_id: memberId };
 
-        const stats = DB.one(`
-            SELECT
-                (SELECT COUNT(*) FROM service_records sr WHERE sr.member_id = :member_id) AS total_services,
-                (SELECT MAX(e.event_date) FROM service_records sr INNER JOIN events e ON e.id = sr.event_id
-                  WHERE sr.member_id = :member_id) AS last_service_date,
-                (SELECT COUNT(*) FROM assignments a WHERE a.member_id = :member_id AND a.assignment_type = 'Replacement') AS replacement_count,
-                (SELECT COUNT(*) FROM attendance att WHERE att.member_id = :member_id AND att.status = 'Absent') AS absent_count,
-                (SELECT COUNT(*) FROM attendance att WHERE att.member_id = :member_id AND att.status = 'Late') AS late_count
-        `, p);
+        const stats = window.App.Serving.stats(memberId);
 
         const assignmentHistory = DB.all(`
             SELECT a.event_id, a.assignment_type, a.status, a.assigned_at,
@@ -1126,7 +1118,8 @@
         ${nextPost}
     </div>
     <div class="profile-notes" data-bio-of="${member.id}" hidden><h2 class="profile-notes-title">Bio</h2><p class="profile-bio"></p></div>
-    ${member.notes !== null && String(member.notes).trim() !== '' ? `<div class="profile-notes"><h2 class="profile-notes-title">Notes</h2><p>${nl2br(member.notes)}</p></div>` : ''}
+    ${member.notes !== null && String(member.notes).trim() !== '' ? `<div class="profile-notes"><h2 class="profile-notes-title">Notes · leaders only</h2><p>${nl2br(member.notes)}</p></div>` : ''}
+    <div class="profile-notes profile-for" data-note-of="${member.id}" data-first="${esc(first)}" hidden></div>
     <section class="profile-history" aria-label="History">
         ${tabs}
     </section>`, {

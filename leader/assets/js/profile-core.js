@@ -8,9 +8,10 @@
  * Every joined member and the leaders see them. A member who never chose a picture keeps the one the leaders set
  * (config/faces), or the initials.
  *
- *   ProfileCore.create({ T, esc, core, icon, db, stamp, me, theirs, wait, plain, sheet, crop, key, extra })
+ *   ProfileCore.create({ T, esc, core, icon, db, stamp, me, theirs, wait, plain, sheet, crop, key, extra, serving })
  *     theirs(id) = the leaders' picture of a member; sheet(title, html) → { el, close }; crop = App.cropPhoto;
- *     key = where this device keeps the small pictures; extra() = more cards on "My profile".
+ *     key = where this device keeps the small pictures; extra() = more cards on "My profile";
+ *     serving = ServingCore's parts for that page (serving-core.js).
  */
 (function () {
     'use strict';
@@ -185,7 +186,9 @@
                     <section class="uh-card uh-pad pf-bio"><h3>Bio</h3>${bioHtml()}</section>
                     <button type="button" class="button-secondary pf-change" data-pf="photo">${T('Change picture', 'Palitan ang picture')}</button>
                 </div>
-                <div class="pf-side">${o.extra ? o.extra() : ''}
+                ${o.serving.slot('note', 'pf-narrow')}
+                ${o.serving.slot('stats', 'pf-serving')}
+                <div class="pf-side">${o.serving.slot('note', 'pf-wide')}${o.extra ? o.extra() : ''}
                     <p class="help pf-seen">${T('Your picture and bio are seen by all members and leaders who use the app.', 'Nakikita ng lahat ng member at leader na gumagamit ng app ang picture at bio mo.')}</p></div>`;
             page.el.classList.toggle('is-busy', page.busy);
             if (page.busy) page.el.querySelectorAll('.pf-main button, .pf-main textarea').forEach((el) => { el.disabled = true; });
@@ -193,6 +196,7 @@
 
         /** Fills the page: at once with what this device has, then with what the server has. */
         async function show(el) {
+            o.serving.fresh();
             Object.assign(page, { el, data: null, note: null, editing: false, busy: false, retry: null });
             draw();
             try {

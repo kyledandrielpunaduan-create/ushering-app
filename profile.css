@@ -78,10 +78,44 @@ img:is(.chat-avatar, .profile-dot, .pc-face, .lineup-face, .uh-face, .pf-face) {
 .pf-person .pf-face { width: 160px; height: 160px; font-size: 52px; }
 .pf-person p { max-width: 40ch; margin: 0; }
 
+/* ---------------------------------------- serving: numbers, history, note */
+.sv-slot:empty, .pf-wide { display: none; }
+.uh-job > .sv-slot { display: contents; }
+.sv-words, .profile-for p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.uh-job .sv-words { font-size: 16px; font-weight: 500; }
+.pf-serving { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.sv-sum { padding: 0 4px; }
+.sv-stats { font-weight: 700; line-height: 1.4; }
+.sv-stats span { white-space: nowrap; }
+.sv-last { color: var(--color-text-muted); font-size: 16px; }
+.sv-note { display: grid; gap: 6px; }
+.sv-note h3, .sv-none h3 { margin: 0; color: var(--color-text-muted); font-size: 15px; line-height: 1.3; letter-spacing: 0; }
+.sv-note p, .sv-none p { margin: 0; }
+.sv-none { display: grid; gap: 6px; }
+.sv-list { margin: 0; padding: 0; list-style: none; }
+.sv-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.sv-row + .sv-row { border-top: 1px solid var(--color-border); }
+.sv-row:focus { outline: none; }
+.sv-row .uh-pill { flex: none; }
+.sv-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sv-text strong, .sv-text small { display: block; line-height: 1.35; }
+.sv-text small { color: var(--color-text-muted); font-size: 15px; font-weight: 400; }
+/* The leader's side: the card on the Member page and its sheet. */
+.profile-for > button { margin-top: 10px; }
+.pf-note-sheet form { display: grid; gap: 10px; }
+.pf-note-sheet textarea { width: 100%; margin: 0; resize: vertical; }
+.pf-note-sheet p { margin: 0; }
+
 /* On a computer: one card, the picture at the left and the two buttons at the right. */
 @media (min-width: 1024px) {
     .pf-page { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
-    .pf-note { grid-column: 1 / -1; max-width: 760px; }
+    .pf-note { grid-column: 1 / -1; grid-row: 1; max-width: 760px; }
+    .pf-page { grid-template-rows: auto auto 1fr; }
+    .pf-main { grid-row: 2; }
+    .pf-serving { grid-column: 1; grid-row: 3; }
+    .pf-side { grid-column: 2; grid-row: 2 / span 2; }
+    .pf-narrow { display: none; }
+    .pf-wide:not(:empty) { display: block; }
     .pf-main { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 28px; align-items: start; padding: 28px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; }
     .pf-who, .pf-bio { display: contents; }
     .pf-photo { grid-row: 1 / span 3; }

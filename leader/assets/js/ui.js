@@ -1990,10 +1990,10 @@
     /* A tap that may leave the page saves the search first (capture runs before core). */
     document.addEventListener('click', flushFilterState, true);
 
-    /* A form submitted from a sheet: the sheet closes with its result. */
+    /* A form submitted from a sheet: the sheet closes with its result (data-stays: the form closes it itself). */
     document.addEventListener('submit', (event) => {
         flushFilterState();
-        if (!sheet || !(event.target instanceof HTMLFormElement) || !sheet.panel.contains(event.target)) return;
+        if (!sheet || !(event.target instanceof HTMLFormElement) || !sheet.panel.contains(event.target) || event.target.hasAttribute('data-stays')) return;
         sheetSubmitPending = true;
         clearTimeout(sheetSubmitTimer);
         sheetSubmitTimer = setTimeout(() => { sheetSubmitPending = false; }, 15000);

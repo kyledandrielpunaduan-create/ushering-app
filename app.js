@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.42';
+    const APP_VERSION = 'web-1.43';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -66,7 +66,7 @@
     }
     const T = (en, tl) => (lang() === 'tl' && tl ? tl : en);
     /* web-1.22: the members' Home on a phone (home.js). */
-    const HV = window.HomeView && window.BoardCore ? window.HomeView.create({ T, esc, core: window.BoardCore, today: () => todayIso(), me: () => load() || {}, avatar: (id, name, cls) => PF.avatar(id, name, cls) }) : null;
+    const HV = window.HomeView && window.BoardCore ? window.HomeView.create({ T, esc, core: window.BoardCore, today: () => todayIso(), me: () => load() || {}, noteLine: () => SV.slot('hero'), avatar: (id, name, cls) => PF.avatar(id, name, cls) }) : null;
     const onPhone = () => !!HV && !wide.matches;
     const REASON_TL = { Work: 'Trabaho', Sick: 'May sakit', 'Out of town': 'Wala sa bayan', Family: 'Pamilya', Other: 'Iba pa' };
     function reasonLabel(text) {
@@ -105,6 +105,7 @@
             else {
                 [STORE, HOME_KEY, FACES_KEY].forEach((k) => localStorage.removeItem(k));
                 PF.forget();
+                SV.forget();
             }
         } catch (_) { /* private mode */ }
     }
@@ -1612,12 +1613,18 @@
         };
     }
     /* web-1.42: the members' own pictures and bios (profile.js, the same file as in the Android app). */
+    /* web-1.43: the member's own numbers, past services and the leaders' note (serving.js, the same file as in the Android app). */
+    const SV = window.ServingCore.create({
+        T, esc, icon: (name) => HV.icon(name), key: 'usher-web-serving', pill: (tone, text) => HV.pill(tone, text), day: (date) => HV.day(date), today: () => todayIso(),
+        db: () => ensureFirebase().db, me: () => Number((load() || {}).memberId) || 0,
+    });
     const PF = window.ProfileCore.create({
         T, esc, core: B, icon: (name) => HV.icon(name), key: 'usher-web-member-faces', plain: (error) => plain(error),
         db: () => ensureFirebase().db, stamp: ts, wait: (promise, ms) => withTimeout(promise, ms),
         me: () => { const i = load() || {}; return { id: Number(i.memberId), name: i.name }; },
         theirs: (id) => faces['m' + Number(id)],
         crop: (file, options) => window.PhotoCrop.cropPhoto(file, options),
+        serving: SV,
         sheet: (title, html) => { const el = openSheet('uh-profile', title, html, () => {}); el.classList.add('pf-sheet'); return { el, close: () => el.close() }; },
         extra: () => `<section class="uh-card uh-pad"><h3>${T('Theme', 'Kulay ng app')}</h3>${themeSwitch()}
             <p class="help">${T('System follows the light or dark setting of this device. Your choice stays on this device only.', 'Sinusunod ng System ang light o dark na setting ng device na ito. Sa device na ito lang ang pinili mo.')}</p></section>`,
@@ -1631,6 +1638,7 @@
         try { await withTimeout(ensureFirebase().ready, NET_MS); } catch (error) { console.warn(error); }
         if (!el.isConnected) return;
         PF.start();
+        SV.start();
         await PF.show(el);
     }
     const docsOf = (snap) => {
@@ -1814,7 +1822,7 @@
     function openMenu() {
         const info = load();
         if (!info) return;
-        openSheet('uh-menu', esc(niceName(info.name)) || 'Menu', `<a class="button button-block" href="#profile">${HV.icon('user')}<span>${T('My profile', 'Profile ko')}</span></a>
+        openSheet('uh-menu', esc(niceName(info.name)) || 'Menu', `<a class="button button-block" href="#profile">${HV.icon('user')}<span>${T('My profile and serving', 'Profile at mga serve ko')}</span></a>
             ${langSwitch()}
             ${askEntry()}
             ${notifyBox() || `<p class="help">${T('Notifications are on.', 'Naka-on ang notifications.')}</p>`}
@@ -2168,7 +2176,7 @@
         main.innerHTML = html;
         placeBell();
         placeRail();
-        if (fb && fb.auth.currentUser && load()) PF.start();
+        if (fb && fb.auth.currentUser && load()) { PF.start(); SV.start(); }
         const first = main.querySelector('[autofocus]');
         if (first && !isIos()) first.focus();
     }
@@ -2747,7 +2755,7 @@
 
         /* The dark card: the next duty that is still this member's. */
         const next = upcoming.find((d) => (d.status === 'Assigned' || d.status === 'Served') && !cancelled(d));
-        let hero = HV.noDuty();
+        let hero = HV.noDuty() + SV.slot('home');
         if (next) {
             const st = standing(next);
             const word = replyOf(next) || answers.get(Number(next.eventId));
