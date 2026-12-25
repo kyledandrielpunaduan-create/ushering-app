@@ -426,7 +426,7 @@
     }
 
     function scheduleSync(delay) {
-        if (!onlineEnabled() || !config()) return;
+        if (!window.App.isOpen() || !onlineEnabled() || !config()) return;
         clearTimeout(leader.sync.timer);
         clearTimeout(leader.sync.boardTimer);
         const run = async (opts) => {
@@ -926,7 +926,7 @@
     }
 
     function schedulePush(delay) {
-        if (!onlineEnabled() || !config() || usherMode()) return;
+        if (!window.App.isOpen() || !onlineEnabled() || !config() || usherMode()) return;
         clearTimeout(data.timer);
         data.timer = setTimeout(() => { pushData().catch((e) => console.warn(e)); }, delay === undefined ? DATA_PUSH_DELAY_MS : delay);
     }
@@ -2298,13 +2298,17 @@
     function start() {
         if (usherMode()) {
             setTimeout(() => { registerPush(false); }, 1500);
-        } else if (onlineEnabled() && config()) {
-            setTimeout(() => {
-                if (Session.user) {
-                    schedulePush(0);
-                    scheduleSync(0);
-                }
-            }, 4000);
+        } else {
+            /* 1.50: only once the data is open. Before, a second window of the leader app also listened, without data. */
+            document.addEventListener('ushering-open', () => {
+                if (!onlineEnabled() || !config()) return;
+                setTimeout(() => {
+                    if (Session.user) {
+                        schedulePush(0);
+                        scheduleSync(0);
+                    }
+                }, 4000);
+            }, { once: true });
         }
         /* Keep the shared schedule coming in while a leader is signed in to the app. */
         setInterval(() => {
