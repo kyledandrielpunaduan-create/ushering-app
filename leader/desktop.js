@@ -604,7 +604,7 @@
     }
 
     function rowHtml(x) {
-        const post = `<th scope="row">${esc(x.post)}${x.group ? `<small>${esc(x.group)}</small>` : ''}</th>`;
+        const post = `<th scope="row"><span class="dt-clip" title="${esc(x.post)}">${esc(x.post)}</span>${x.group ? `<small>${esc(x.group)}</small>` : ''}</th>`;
         if (x.open) {
             return `<tr data-key="${x.key}" class="is-open">${post}
             <td><span class="dt-usher"><span class="dt-plus">${icon('plus')}</span>Open place</span></td><td></td><td class="dt-served"></td>
@@ -612,8 +612,8 @@
         }
         const replace = x.request || (x.assigned && x.tone === 'no' ? `<button type="button" class="button-secondary" data-ops-replace="${x.id}">Replace<span class="sr-only"> ${esc(x.name)}</span></button>` : '');
         return `<tr data-key="${x.key}"${x.tone ? ` data-tone="${x.tone}"` : ''}>${post}
-            <td><button type="button" class="dt-usher" data-dt-main data-ops-person="${x.id}">${x.face}<span>${esc(x.name)}</span></button></td>
-            <td><span class="dt-answer">${x.state}</span></td>
+            <td><button type="button" class="dt-usher" data-dt-main data-ops-person="${x.id}">${x.face}<span class="dt-clip" title="${esc(x.name)}">${esc(x.name)}</span></button></td>
+            <td><span class="dt-answer" title="${esc(x.answer)}">${x.state}</span></td>
             <td class="dt-served">${x.served ? `${esc(App.formatDate(x.served, 'short'))} · ${x.times}×` : 'Not yet'}</td>
             <td class="dt-act">${replace}<a class="button-icon button-ghost dt-quiet" href="#/chats/view?with=m${x.member}" aria-label="Message ${esc(x.name)}" title="Message">${icon('message')}</a><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
     }
@@ -701,7 +701,7 @@
             <div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search name or post</span><input type="search" placeholder="Search name or post" autocomplete="off" value="${esc(board.q)}"></label>
                 <div class="dt-chips" role="group" aria-label="Show">${Object.entries(FILTERS).map(([key, [label, test]]) => `<button type="button" data-dt-show="${key}">${label} ${board.rows.filter(test).length}</button>`).join('')}</div>
                 <span class="sr-only dt-count" role="status"></span></div>
-            <table><thead></thead><tbody></tbody></table>
+            <table aria-label="Posts and ushers"><thead></thead><tbody></tbody></table>
             <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close <span>Right-click a row for more</span></p>
         </section>
         <aside class="card dt-panel" aria-label="Details" tabindex="-1"></aside>
@@ -795,9 +795,10 @@
         }
         const x = o.kind === 'person' || o.kind === 'replace' ? byId(o.id) : null;
         const offers = o.kind === 'replace' ? offersHtml(o.id) : null;
-        panel.innerHTML = `<header><div><h2>${esc(x ? (o.kind === 'replace' ? 'Replace ' : '') + x.name : o.title)}</h2>${x ? `<p>${esc([x.post, x.answer].filter(Boolean).join(' · '))}</p>` : ''}</div>
+        const heading = esc(x ? (o.kind === 'replace' ? 'Replace ' : '') + x.name : o.title);
+        panel.innerHTML = `<header><div><h2>${heading}</h2>${x ? `<p>${esc([x.post, x.answer].filter(Boolean).join(' · '))}</p>` : ''}</div>
             <button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header>
-            <div class="dt-panel-body ops-sheet">${offers ? offers.html : ''}${o.html}</div>
+            <div class="dt-panel-body ops-sheet" tabindex="0" role="region" aria-label="${heading}">${offers ? offers.html : ''}${o.html}</div>
             ${x && x.member ? `<footer><a class="button-ghost" href="#/chats/view?with=m${x.member}">${icon('message')}<span>Message</span></a>${x.phone.length > 2 ? `<a class="button-ghost" href="tel:${esc(x.phone)}" title="${esc(x.phone)}">${icon('phone')}<span>Call</span></a>` : ''}${o.kind === 'replace' ? `<button type="button" class="button-ghost dt-danger" data-dt-remove="${x.id}">Remove</button>` : ''}</footer>` : ''}`;
         const body = panel.querySelector('.dt-panel-body');
         body.scrollTop = 0;
