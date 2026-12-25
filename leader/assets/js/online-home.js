@@ -70,7 +70,7 @@
             title: B().niceName(info.name) || 'Menu',
             id: 'usher-menu',
             className: 'uh-menu',
-            html: `<a class="button button-block" href="#/usher/profile" data-sheet-close>${icon('user')}<span class="button-label">${T('My profile', 'Profile ko')}</span></a>
+            html: `<a class="button button-block" href="#/usher/profile" data-sheet-close>${icon('user')}<span class="button-label">${T('My profile and serving', 'Profile at mga serve ko')}</span></a>
                 ${App.UsherLang.switcher()}
                 <div data-uh-menu-more></div>
                 <button type="button" class="button-secondary button-block" data-usher-refresh data-sheet-close>${icon('refresh')}<span class="button-label">${T('Refresh', 'I-refresh')}</span></button>
@@ -159,7 +159,7 @@
             <h2 class="uh-when" id="uh-when">${esc(day(d.date))}<br>${[time, d.venue].filter(Boolean).map(esc).join(' · ')}</h2>
             <p class="uh-sub">${[d.eventType, daysLeft(d.date)].filter(Boolean).map(esc).join(' · ')}</p>
             <dl class="uh-job usher-duty-team"><dt>${T('Your post', 'Duty mo')}</dt><dd>${esc(d.role)}</dd>
-                <dt>${T('With', 'Kasama mo')}</dt><dd data-uh-mates>${mates(o.ev, o.board, d.role)}</dd></dl>
+                <dt>${T('With', 'Kasama mo')}</dt><dd data-uh-mates>${mates(o.ev, o.board, d.role)}</dd>${App.MyServing.slot('hero')}</dl>
             ${o.sent === null || o.sent === undefined ? '' : `<p class="uh-note">${o.sent ? T('Sent to your Director.', 'Naipadala na sa Director.') : T('Not sent yet. It goes out when you are online.', 'Hindi pa naipapadala. Ipapadala ito kapag may internet ka na.')}</p>`}
             ${o.box}
         </section>`;

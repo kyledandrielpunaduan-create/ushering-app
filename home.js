@@ -125,7 +125,7 @@
                 <h2 class="uh-when" id="uh-when">${esc(day(d.date))}<br>${[B.timeText(d.start), d.venue].filter(Boolean).map(esc).join(' · ')}</h2>
                 <p class="uh-sub">${[d.eventType, daysLeft(d.date)].filter(Boolean).map(esc).join(' · ')}</p>
                 <dl class="uh-job"><dt>${T('Your post', 'Duty mo')}</dt><dd>${esc(d.role)}</dd>
-                    <dt>${T('With', 'Kasama mo')}</dt><dd data-uh-mates>${mates(v.ev, v.board, d.role)}</dd></dl>
+                    <dt>${T('With', 'Kasama mo')}</dt><dd data-uh-mates>${mates(v.ev, v.board, d.role)}</dd>${o.noteLine()}</dl>
                 ${v.sent === null || v.sent === undefined ? '' : `<p class="uh-note">${v.sent ? T('Sent to your Director.', 'Naipadala na sa Director.') : T('Not sent yet. It goes out when you are online.', 'Hindi pa naipapadala. Ipapadala ito kapag may internet ka na.')}</p>`}
                 ${v.box}
             </section>`;

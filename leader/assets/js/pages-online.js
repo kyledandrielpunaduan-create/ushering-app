@@ -350,7 +350,7 @@
     /** Events and assignments from WINDOW_DAYS ago onwards, as Firestore documents. */
     function buildSnapshot() {
         const since = addDays(todayIso(), -WINDOW_DAYS);
-        const events = DB.all(`SELECT id, event_type, event_date, start_time, end_time, venue, status, notes
+        const events = DB.all(`SELECT id, event_type, event_date, start_time, end_time, venue, status
                                FROM events WHERE event_date >= :since`, { since });
         const rows = DB.all(`
             SELECT a.id, a.event_id, a.event_role_id, a.member_id, a.assignment_type, a.status,
@@ -405,7 +405,6 @@
                 end: e.end_time || null,
                 venue: e.venue || '',
                 status: e.status,
-                notes: e.notes || null,
                 roster: rosters.get(e.id) || [],
                 slots: slots.get(e.id) || [],
             });
@@ -413,6 +412,8 @@
         if (AV()) AV().addDocs(docs, since);
         /* 1.17: the live board of the next 4 weeks (online-board.js). */
         if (window.App.OnlineBoard) window.App.OnlineBoard.addDocs(docs);
+        /* 1.53: each member's own numbers and past services (serving.js). */
+        window.App.Serving.addDocs(docs);
         return docs;
     }
 
@@ -495,8 +496,9 @@
                 try { extra = await AV().beforePublish(writes); } catch (error) { console.warn(error); }
             }
             /* 1.17: the live board goes in its own batches, so rules from before 1.17 (no board/)
-               can't stop the schedule itself from being published; it is tried again next time. */
-            const isBoard = (w) => w[1].startsWith('board/');
+               can't stop the schedule itself from being published; it is tried again next time.
+               1.53: the same for serving/ (rules 1.54). */
+            const LATER = ['board/', 'serving/'];
             const commitAll = async (list) => {
                 for (let i = 0; i < list.length; i += 400) {
                     const batch = fb.db.batch();
@@ -508,14 +510,15 @@
                     await withTimeout(batch.commit(), 60000);
                 }
             };
-            await commitAll(writes.filter((w) => !isBoard(w)));
-            const boardWrites = writes.filter(isBoard);
-            if (boardWrites.length) {
+            await commitAll(writes.filter((w) => !LATER.some((place) => w[1].startsWith(place))));
+            for (const place of LATER) {
+                const placeWrites = writes.filter((w) => w[1].startsWith(place));
+                if (!placeWrites.length) continue;
                 try {
-                    await commitAll(boardWrites);
+                    await commitAll(placeWrites);
                 } catch (error) {
                     console.warn(error);
-                    for (const [kind, path] of boardWrites) {
+                    for (const [kind, path] of placeWrites) {
                         if (kind === 'set') delete next[path];
                         else next[path] = published[path];
                     }
@@ -2339,7 +2342,7 @@
 
         /* The dark card: the next duty that is still this member's. */
         const next = upcoming.find((d) => (d.status === 'Assigned' || d.status === 'Served') && !isCancelled(d, events.get(d.eventId)));
-        let top = H.noDuty();
+        let top = H.noDuty() + window.App.MyServing.slot('home');
         if (next) {
             const st = standing(next);
             const word = replyOf(next) || answers.get(Number(next.eventId));
@@ -2447,6 +2450,7 @@
         setItem(KEYS.home, null);
         setItem('ushering-online-saved-token', null);
         window.App.Profiles.forget();
+        window.App.MyServing.forget();
         return redirect('auth/login');
     }, { public: true, post: true });
 

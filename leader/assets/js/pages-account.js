@@ -916,7 +916,7 @@
                 if (version) return version;
             } catch (_) { /* fall through */ }
         }
-        return '1.40';
+        return '1.41';
     }
 
     function lockMeta(available) {
