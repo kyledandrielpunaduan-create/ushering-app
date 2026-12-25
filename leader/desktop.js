@@ -1728,7 +1728,7 @@
         const from = plan.page * PLAN_PAGE;
         const rows = all.slice(from, from + PLAN_PAGE);
         const columns = planColumns(rows);
-        table.tHead.innerHTML = `<tr>${sortHead([['date', 'Service']], plan.sort, plan.down)}${columns.own.map((post) => `<th scope="col">${esc(post)}</th>`).join('')}${columns.rest ? '<th scope="col">Other posts</th>' : ''}${sortHead([['places', 'Places']], plan.sort, plan.down)}<th scope="col"><span class="sr-only">Actions</span></th></tr>`;
+        table.tHead.innerHTML = `<tr>${sortHead([['date', 'Service']], plan.sort, plan.down)}${columns.own.map((post) => `<th scope="col"><span class="dt-clip" title="${esc(post)}">${esc(post)}</span></th>`).join('')}${columns.rest ? '<th scope="col">Other posts</th>' : ''}${sortHead([['places', 'Places']], plan.sort, plan.down)}<th scope="col"><span class="sr-only">Actions</span></th></tr>`;
         const none = plan.q ? 'No service matches this search.' : { coming: 'No coming services.', open: 'Every coming service is complete.', past: 'No past services yet.' }[plan.show];
         table.tBodies[0].innerHTML = rows.map((x) => planRow(x, columns)).join('')
             || `<tr class="dt-none"><td colspan="3"><p>${none}</p>${plan.q || plan.show !== 'coming' ? '<button type="button" class="button-secondary" data-dt-clear>Show coming services</button>' : '<a class="button-secondary" href="#/events/create">Create event</a>'}</td></tr>`;
@@ -1771,7 +1771,7 @@
         <div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search name, post or date</span><input type="search" placeholder="Search name, post or date" autocomplete="off" value="${esc(plan.q)}"></label>
             <div class="dt-chips" role="group" aria-label="Show">${Object.entries(PLAN_SHOW).map(([key, [label]]) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`).join('')}</div>
             <span class="sr-only dt-count" role="status"></span></div>
-        <table><thead></thead><tbody></tbody></table>
+        <table aria-label="Services and who serves"><thead></thead><tbody></tbody></table>
         ${PAGER}
         <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> choose <span>Right-click a service for more</span></p>
     </section>`;

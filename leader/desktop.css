@@ -486,6 +486,11 @@
     /* --------------------------------------------------- Schedule */
 
     .dt-plan .dt-table { overflow: clip; }
+    /* The search and the post names stay in view; the rows show every name, so they keep their own height. */
+    .dt-plan .dt-table-tools { position: sticky; z-index: 3; top: var(--topbar-h, 56px); min-height: 64px; background: var(--color-surface); }
+    .dt-plan thead th { position: sticky; z-index: 2; top: calc(var(--topbar-h, 56px) + 63px); background: var(--color-surface); border-radius: 0; box-shadow: inset 0 -1px 0 var(--color-border); }
+    .dt-plan .table-scroll { overflow: visible; }
+    .dt-plan tbody :is(a, button) { scroll-margin-top: 190px; }
     .dt-plan ~ .ops-sched > .screen-only { display: none; }
     .dt-plan table { table-layout: fixed; }
     .dt-plan .dt-search { flex: 0 0 270px; max-width: 270px; }
@@ -493,7 +498,8 @@
     .dt-plan th.dt-date { width: 208px; }
     .dt-plan th.dt-places { width: 124px; }
     .dt-plan :is(thead, tbody) th, .dt-plan-when { white-space: normal; overflow-wrap: anywhere; }
-    .dt-plan thead th { line-height: 1.25; }
+    .dt-plan thead th { padding-block: 6px; line-height: 1.25; }
+    .dt-plan thead .dt-clip { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
     .dt-plan thead th:last-child { width: 56px; }
     .dt-plan tbody :is(th, td) { padding-block: 8px; vertical-align: top; }
     .dt-plan tbody :is(td:nth-last-child(2), .dt-act) { padding-top: 12px; }
@@ -502,7 +508,7 @@
     .dt-plan-when { display: block; padding: 4px 0; color: var(--color-text); text-decoration: none; }
     .dt-plan-when:hover { text-decoration: underline; }
     .dt-plan td ul { margin: 0; padding: 4px 0; list-style: none; }
-    .dt-plan td li { margin: 0; padding: 0; line-height: 1.6; }
+    .dt-plan td li { margin: 0; padding: 2px 0; line-height: 20px; }
     .dt-plan td small { margin-left: 6px; color: var(--color-text-muted); font-size: 13px; }
     .dt-plan td > small { display: block; margin: 4px 0 0; }
     .dt-plan mark { color: inherit; background: var(--color-warning-soft); border-radius: 4px; box-shadow: 0 0 0 2px var(--color-warning-soft); }
@@ -510,7 +516,7 @@
     .dt-plan-served .icon { display: inline; width: 14px; height: 14px; margin-left: 5px; color: var(--color-success); vertical-align: -2px; }
     .dt-plan-no { color: var(--color-text-muted); }
     .dt-plan td > .dt-plan-no, .dt-plan td[colspan]:not(.dt-none td) { line-height: 2.1; }
-    .dt-plan a.dt-plan-open { display: inline; min-height: 0; margin: 0; padding: 0; color: var(--color-warning); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+    .dt-plan a.dt-plan-open { display: inline-block; min-height: 24px; margin: -2px 0; padding: 0; line-height: 24px; color: var(--color-warning); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
     .dt-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--color-border); }
     .dt-pager[hidden] { display: none; }
     .dt-pager span { margin-right: 8px; color: var(--color-text-muted); font-size: 14px; }
@@ -1010,7 +1016,6 @@
     .dt-report .report-event > .dt-tools-end { grid-column: 1; grid-row: auto; justify-self: start; margin: 14px 0 0; }
     .dt-plan th.dt-date { width: 184px; }
     .dt-plan th.dt-places { width: 116px; }
-    .dt-plan thead th { padding-block: 6px; }
     .dt-plan .dt-tools .event-bar { flex-shrink: 0; }
     .dt-plan .dt-progress { display: none; }
     .dt-plan .dt-tools { gap: 10px; }
