@@ -4193,6 +4193,14 @@
     let choosing = false;
     let lastPath = '';
 
+    /** What of a page came in when its list stays beside it (App 1.53, core.js moveIn); null = the whole page. */
+    App.motionPane = (from, to) => {
+        const [module, page] = to.split('/');
+        if (!wide.matches || from.split('/')[0] !== module || (from === to && page === 'index')) return null;
+        const pane = { members: '.dt-crew .dt-panel', events: '.dt-events .dt-panel', chats: '.dt-chats .dt-talk-panel' }[module];
+        return pane ? document.querySelector(pane) : null;
+    };
+
     document.addEventListener('ushering-render', (event) => {
         ready = true;
         const { path } = event.detail || {};

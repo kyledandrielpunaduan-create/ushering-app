@@ -277,6 +277,7 @@
             app.innerHTML = page(`<div class="uh-home" data-uh-loading data-saved>${old}</div>`);
             app.querySelectorAll('[data-saved] :is(button, input, select, textarea)').forEach((el) => { el.disabled = true; });
             window.scrollTo(0, 0);
+            App.moveIn();
             return () => {
                 const y = window.scrollY;
                 if (y) document.addEventListener('ushering-render', () => requestAnimationFrame(() => { if (App.currentRoute().path === path) window.scrollTo(0, y); }), { once: true });
@@ -289,6 +290,7 @@
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(45, 26)}${bar(80, 30)}${bar(60, 30)}${bar(100, 52)}</div>
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(70, 20)}${bar(90, 16)}</div></div>`);
             window.scrollTo(0, 0);
+            App.moveIn();
         }, SLOW_MS);
         return () => clearTimeout(timer);
     }

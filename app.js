@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.44';
+    const APP_VERSION = 'web-1.45';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -2204,6 +2204,25 @@
         if (fb && fb.auth.currentUser && load()) { PF.start(); PR.start(); SV.start(); }
         const first = main.querySelector('[autofocus]');
         if (first && !isIos()) first.focus();
+        moveIn();
+    }
+
+    /*
+     * web-1.45: how a screen comes in (motion.js, the same file as in the Android app). On a phone a page opened from
+     * another one slides in, and out the other way; the tabs, and every page on a computer, fade. Drawn again = no motion.
+     */
+    const isTab = (at) => /^(home|schedule|availability|chats|profile)$/.test(at);
+    let moved = null;
+    function moveIn() {
+        const was = moved;
+        moved = !load() ? 'join' : screen === 'home' ? viewNow() : screen;
+        /* On a computer the list of chats stays beside the open one. */
+        const pane = wide.matches && was && /^chat/.test(was) && /^chat/.test(moved) ? main.querySelector('.chat-main') : null;
+        if (moved === was) window.PageMotion.keep(pane || main);
+        else if (was) {
+            const how = wide.matches || isTab(was) === isTab(moved) || was === 'join' || moved === 'join' ? 'fade' : isTab(was) ? 'in' : 'back';
+            window.PageMotion.play(how, pane || main);
+        }
     }
     function flashHtml() {
         if (!flash) return '';
