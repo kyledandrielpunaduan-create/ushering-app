@@ -51,8 +51,8 @@
         root().innerHTML = `
     <main class="dt-message" id="main-content">
         <img src="assets/img/logo-heart.png" width="80" height="66" alt="">
-        <h1>The app is open in another tab</h1>
-        <p>Use one tab at a time, so your changes are never saved over each other.</p>
+        <h1>The app is open in another tab or window</h1>
+        <p>It may be the installed app. Use one at a time, so your changes are never saved over each other.</p>
         ${problem ? `<p class="dt-problem" role="alert">${esc(problem)}</p>` : ''}
         <button type="button" class="button" data-dt-use-here>Use it here</button>
     </main>`;
@@ -4258,7 +4258,7 @@
             const typing = Array.from(document.querySelectorAll('input:not([type="hidden"]), textarea')).some((el) => el.type !== 'checkbox' && el.type !== 'radio' && el.value !== el.defaultValue);
             const quiet = document.hidden || performance.now() < 20000;
             if (!quiet || typing || (App.isDirty && App.isDirty()) || document.querySelector('dialog[open], [role="dialog"], [aria-busy="true"]')) { setTimeout(openNewer, 3000); return; }
-            if (Session.user) await DB.persist();
+            if (Session.user && App.isOpen()) await DB.persist();
             location.reload();
         };
         navigator.serviceWorker.addEventListener('controllerchange', () => {

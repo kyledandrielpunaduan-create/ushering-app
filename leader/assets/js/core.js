@@ -839,6 +839,8 @@
     }
 
     function renderCurrent() {
+        /* 1.50: without the data open (another window has it, or it could not be read) there is no page to draw. */
+        if (!booted) return Promise.resolve();
         if (lock.active) {
             lock.pendingRender = true;
             return Promise.resolve();
@@ -2656,6 +2658,7 @@ ${content}
         booted = true;
         bootFailed = false;
         window.addEventListener('hashchange', onHashChange);
+        document.dispatchEvent(new CustomEvent('ushering-open'));
         const hash = location.hash;
         if (pendingOpenRoute) {
             history.replaceState(null, '', toHash(withTodaysEvent(pendingOpenRoute)));
@@ -2831,6 +2834,8 @@ ${content}
         appPaused,
         appResumed,
         boot,
+        /* True once the data is open. The online part waits for the 'ushering-open' event. */
+        isOpen: () => booted,
         rerender: renderCurrent,
         /* 1.14.1: the same page again with newer data, without jumping to the top. */
         refresh: () => { rememberScroll(); return renderCurrent(); },
