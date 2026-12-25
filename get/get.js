@@ -1,7 +1,10 @@
 /*
  * One download link for every device: finds out what opened the page and shows the app with the one button for it.
  *  - Android: the APK in this folder. iPhone and iPad: no file, the web app goes on the Home Screen.
- *  - Computer: the browser installs the web app when it can, else it opens it.
+ *  - Computer: opens the web app, which offers to install itself.
+ * This folder stands on its own: it is /get/ on GitHub Pages and also the whole site on Cloudflare Pages
+ * (usheringministry.pages.dev), which takes it from the main branch by itself. A web app can only be installed
+ * from its own address, so on both sites every button for an iPhone or computer leads to the app on GitHub Pages.
  * Messenger's own browser often blocks downloads and installing, so there the button first goes to Chrome or Safari.
  * A link like …/get/#code=ABCD1234 also shows the invite code and hands it to the web app.
  *
@@ -12,16 +15,10 @@
     'use strict';
 
     const APK = { version: '1.51', file: 'UsheringMinistry-1.51.apk', size: '1.4 MB', android: '7' };
-    const APP = '../';
+    const APP = 'https://kyledandrielpunaduan-create.github.io/ushering-app/';
     const LANG_KEY = 'ushering-usher-lang'; // the web app's own choice of language
     const page = document.getElementById('page');
     const ua = navigator.userAgent;
-
-    /* On the Home Screen or installed: this is the app, not the download page. */
-    if (navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) {
-        location.replace(APP + location.hash);
-        return;
-    }
 
     const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { /* private mode */ } return null; };
     let lang = store(LANG_KEY) === 'en' ? 'en' : 'tl';
@@ -48,12 +45,11 @@
 
     /* Android reads what follows the last "#" as the intent, so the code before it survives. */
     const chromeLink = 'intent://' + here.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
-    const safariLink = 'x-safari-' + here;
+    const safariLink = 'x-safari-' + appLink;
 
-    let installPrompt = null;
     let copied = '';
 
-    const link = (href, text, more) => `<a class="main-button" href="${href}"${more || ''}>${text}</a>`;
+    const link = (href, text) => `<a class="main-button" href="${href}">${text}</a>`;
     const steps = (list) => `<ol class="steps">${list.map((s) => `<li>${s}</li>`).join('')}</ol>`;
     const copyButton = (what, text, cls) => `<button type="button" class="${cls}" data-act="copy-${what}">${copied === what ? T('Copied', 'Nakopya na') : text}</button>`;
     const share = '<span class="share-icon" aria-hidden="true"></span>';
@@ -89,11 +85,11 @@
                    <p>${away ? T('It can’t be installed inside Messenger. If the button does nothing, tap ••• and choose “Open in external browser”, or copy the link and paste it in Safari.', 'Hindi ito mai-install sa loob ng Messenger. Kung walang nangyari sa button, pindutin ang ••• at piliin ang “Open in external browser”, o kopyahin ang link at i-paste sa Safari.')
         : T('Notifications need the app to be added from Safari. If the button does nothing, copy the link and paste it in Safari.', 'Para gumana ang abiso, sa Safari dapat i-install ang app. Kung walang nangyari sa button, kopyahin ang link at i-paste sa Safari.')}</p>
                    <p>${copyButton('link', T('Copy the link', 'Kopyahin ang link'), 'link-button')}</p>`
-                : `${link('#install', T('Install on iPhone', 'I-install sa iPhone'), ' data-act="to-steps"')}
-                   <p>${T('No file to download: you add the app to your Home Screen in 3 steps.', 'Walang file na ida-download: ilalagay mo ang app sa Home Screen sa 3 hakbang.')}</p>`,
+                : `${link(appLink, T('Install on iPhone', 'I-install sa iPhone'))}
+                   <p>${T('No file to download: the app opens, then you add it to your Home Screen.', 'Walang file na ida-download: bubukas ang app, tapos ilalagay mo ito sa Home Screen.')}</p>`,
             title: T('Add it to your Home Screen', 'Ilagay sa Home Screen'),
             steps: steps([
-                T(`In Safari, tap <strong>Share</strong> ${share}. If you don’t see it, tap <strong>•••</strong> first.`, `Sa Safari, pindutin ang <strong>Share</strong> ${share}. Kung wala, pindutin muna ang <strong>•••</strong>.`),
+                T(`Tap the pink button. When the app opens in Safari, tap <strong>Share</strong> ${share}. If you don’t see it, tap <strong>•••</strong> first.`, `Pindutin ang pink na button. Pagbukas ng app sa Safari, pindutin ang <strong>Share</strong> ${share}. Kung wala, pindutin muna ang <strong>•••</strong>.`),
                 T('Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.', 'Mag-scroll pababa at pindutin ang <strong>Add to Home Screen</strong>, tapos <strong>Add</strong>.'),
                 T('Open <strong>Ushering</strong> from your Home Screen and type your invite code.', 'Buksan ang <strong>Ushering</strong> sa Home Screen mo at i-type ang invite code mo.'),
             ]),
@@ -102,20 +98,16 @@
     }
 
     function pc() {
-        const open = T('Open the app', 'Buksan ang app');
-        const how = macSafari ? T('In Safari, choose <strong>File</strong>, then <strong>Add to Dock</strong>.', 'Sa Safari, piliin ang <strong>File</strong>, tapos <strong>Add to Dock</strong>.')
-            : (firefox ? T('To install it like a program, open this link in <strong>Chrome</strong> or <strong>Edge</strong>.', 'Para ma-install na parang program, buksan ang link na ito sa <strong>Chrome</strong> o <strong>Edge</strong>.')
-                : T('In Chrome or Edge, click the <strong>install icon</strong> at the right end of the address bar, then <strong>Install</strong>.', 'Sa Chrome o Edge, i-click ang <strong>install icon</strong> sa dulong kanan ng address bar, tapos <strong>Install</strong>.'));
+        const how = macSafari ? T('To keep it on this computer, choose <strong>File</strong> in Safari, then <strong>Add to Dock</strong>.', 'Para nasa computer mo na ito, piliin ang <strong>File</strong> sa Safari, tapos <strong>Add to Dock</strong>.')
+            : (firefox ? T('To install it like a program, open the app in <strong>Chrome</strong> or <strong>Edge</strong>.', 'Para ma-install na parang program, buksan ang app sa <strong>Chrome</strong> o <strong>Edge</strong>.')
+                : T('To install it like a program, click <strong>Install the app</strong> on the app’s home screen (Chrome or Edge).', 'Para ma-install na parang program, i-click ang <strong>I-install ang app</strong> sa home screen ng app (Chrome o Edge).'));
         return {
-            action: installPrompt
-                ? `<button type="button" class="main-button" data-act="install">${T('Install on this computer', 'I-install sa computer na ito')}</button>
-                   <p><a href="${appLink}">${T('Or open it in the browser', 'O buksan na lang sa browser')}</a></p>`
-                : `${link(appLink, open)}<p>${T('Works right in the browser, nothing to download.', 'Gumagana agad sa browser, walang ida-download.')}</p>`,
-            title: T('How to install it', 'Paano i-install'),
+            action: `${link(appLink, T('Open the app', 'Buksan ang app'))}<p>${T('Works right in the browser, nothing to download.', 'Gumagana agad sa browser, walang ida-download.')}</p>`,
+            title: T('How to start', 'Paano magsimula'),
             steps: steps([
-                installPrompt ? T('Click <strong>Install on this computer</strong>, then <strong>Install</strong>.', 'I-click ang <strong>I-install sa computer na ito</strong>, tapos <strong>Install</strong>.') : how,
-                T('Open <strong>Ushering Ministry</strong> from your desktop or Start menu.', 'Buksan ang <strong>Ushering Ministry</strong> sa desktop o Start menu.').replace(/desktop (or|o) Start menu/, macSafari ? 'Dock' : '$&'),
+                T('Click <strong>Open the app</strong>.', 'I-click ang <strong>Buksan ang app</strong>.'),
                 T('Type your invite code.', 'I-type ang invite code mo.'),
+                how,
             ]),
             extra: '',
         };
@@ -134,7 +126,7 @@
         page.innerHTML = `
             <header class="hero"><div class="hero-in">
                 <div class="say">
-                    <div class="top"><img src="../logo-heart.png" width="96" height="79" alt=""><div class="langs" role="group" aria-label="${T('Language', 'Wika')}">${langs}</div></div>
+                    <div class="top"><img src="logo-heart.png" width="96" height="79" alt=""><div class="langs" role="group" aria-label="${T('Language', 'Wika')}">${langs}</div></div>
                     <h1>Ushering Ministry</h1>
                     <p class="lead">${T('See your duties, answer your leader and message fellow ushers.', 'Makita ang duty mo, sumagot sa leader at mag-message sa kapwa usher.')}</p>
                     <div class="action" id="action">${v.action}</div>
@@ -142,7 +134,7 @@
                 <div class="shot"><img src="${wide ? 'pc.webp' : 'phone.webp'}" width="${wide ? 1425 : 588}" height="${wide ? 640 : 1279}" alt="${T('The app’s home screen: your next duty, with buttons to accept or decline.', 'Home screen ng app: ang susunod mong duty, may button para tanggapin o tanggihan.')}"></div>
             </div></header>
             <main>
-                <section class="how" id="install" tabindex="-1"><h2>${v.title}</h2>
+                <section class="how"><h2>${v.title}</h2>
                     ${shown ? `<p class="code">${T('Your invite code:', 'Ang invite code mo:')} <strong>${shown}</strong> ${copyButton('code', T('Copy', 'Kopyahin'), 'second-button')}</p>` : ''}
                     ${v.steps}
                     ${shown ? '' : `<p class="quiet">${T('No invite code yet? Ask your leader for one.', 'Wala ka pang invite code? Humingi sa leader mo.')}</p>`}
@@ -175,24 +167,13 @@
         }, 2500);
     }
 
-    page.addEventListener('click', async (e) => {
+    page.addEventListener('click', (e) => {
         const el = e.target.closest('[data-act]');
         if (!el) return;
         const act = el.getAttribute('data-act');
         const value = el.getAttribute('data-value');
-        if (act === 'to-steps') {
-            e.preventDefault(); // the address keeps its code
-            const how = document.getElementById('install');
-            how.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-            how.focus({ preventScroll: true });
-        } else if (act === 'copy-code' || act === 'copy-link') {
+        if (act === 'copy-code' || act === 'copy-link') {
             copy(act.slice(5));
-        } else if (act === 'install' && installPrompt) {
-            const p = installPrompt;
-            installPrompt = null; // a browser lets it be used once
-            p.prompt();
-            await p.userChoice.catch(() => {});
-            draw();
         } else if (act === 'lang' || act === 'device') {
             if (act === 'lang') { lang = value; store(LANG_KEY, value); } else device = value;
             draw();
@@ -200,13 +181,6 @@
             const b = page.querySelector(`[data-act="${act}"][data-value="${value}"]`);
             if (b) b.focus({ preventScroll: true });
         }
-    });
-
-    window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        if (found !== 'pc') return;
-        installPrompt = e;
-        if (device === 'pc') draw();
     });
 
     draw();
