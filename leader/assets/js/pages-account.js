@@ -916,7 +916,7 @@
                 if (version) return version;
             } catch (_) { /* fall through */ }
         }
-        return '1.37';
+        return '1.38';
     }
 
     function lockMeta(available) {
@@ -1012,19 +1012,25 @@
         if (meta) meta.textContent = reminderMeta();
     }
 
+    /** The theme row as it is now: picked here or in another tab, or changed by the computer (System). */
+    function refreshThemeRow() {
+        const row = document.querySelector('.setting-theme');
+        if (!row || typeof window.App.themePref !== 'function') return;
+        const pref = window.App.themePref();
+        row.querySelectorAll('[data-theme-pref]').forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute('data-theme-pref') === pref)));
+        row.querySelector('[data-theme-note]').textContent = THEME_NOTES[pref];
+        row.querySelector('[data-theme-icon]').innerHTML = icon(document.documentElement.getAttribute('data-theme') === 'dark' ? 'moon' : 'sun');
+    }
+    window.addEventListener('ushering-theme-change', refreshThemeRow);
+    window.addEventListener('storage', refreshThemeRow);
+
     document.addEventListener('click', (event) => {
         const target = event.target instanceof Element ? event.target : null;
         if (!target) return;
         const choice = target.closest('[data-theme-pref]');
         if (choice && typeof window.App.setThemePref === 'function') {
-            const pref = choice.getAttribute('data-theme-pref');
-            const theme = window.App.setThemePref(pref);
-            const group = choice.closest('.theme-choice');
-            if (group) group.querySelectorAll('[data-theme-pref]').forEach((b) => b.setAttribute('aria-pressed', String(b === choice)));
-            const note = document.querySelector('[data-theme-note]');
-            if (note) note.textContent = THEME_NOTES[pref] || THEME_NOTES.system;
-            const lead = document.querySelector('[data-theme-icon]');
-            if (lead) lead.innerHTML = icon(theme === 'dark' ? 'moon' : 'sun');
+            window.App.setThemePref(choice.getAttribute('data-theme-pref'));
+            refreshThemeRow();
             haptic('tap');
             return;
         }

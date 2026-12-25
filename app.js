@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.39';
+    const APP_VERSION = 'web-1.40';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -79,6 +79,16 @@
         const cur = lang();
         const b = (v, label) => `<button type="button" class="lang-btn" data-act="lang" data-lang="${v}" aria-pressed="${cur === v}">${label}</button>`;
         return `<div class="lang" role="group" aria-label="${T('Language', 'Wika')}"><span class="lang-label">${T('Language', 'Wika')}:</span>${b('tl', 'Taglish')}${b('en', 'English')}</div>`;
+    }
+
+    /* web-1.40: light, dark, or as this device. Only on this device; index.html applies it before the first paint. */
+    const THEME_KEY = 'ushering-theme';
+    function themeSwitch() {
+        let cur = null;
+        try { cur = localStorage.getItem(THEME_KEY); } catch (_) { /* private mode */ }
+        if (cur !== 'light' && cur !== 'dark') cur = 'system';
+        const b = (v, label) => `<button type="button" class="lang-btn" data-act="theme" data-theme-pref="${v}" aria-pressed="${cur === v}">${label}</button>`;
+        return `<div class="lang" role="group" aria-label="${T('Theme', 'Kulay ng app')}"><span class="lang-label">${T('Theme', 'Kulay')}:</span>${b('system', 'System')}${b('light', 'Light')}${b('dark', 'Dark')}</div>`;
     }
 
     /* ---------------------------------------------------------------- helpers */
@@ -1696,6 +1706,7 @@
         chats: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
         news: '<path d="M4 10v4h4l8 5V5L8 10zM19.5 9.5v5"/>',
         inbox: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+        theme: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>',
         leave: '<path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/>',
         ask: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.6v.1"/>',
     };
@@ -1771,11 +1782,18 @@
         const info = load();
         if (!info) return;
         openSheet('uh-menu', esc(niceName(info.name)) || 'Menu', `${langSwitch()}
+            ${themeSwitch()}
             ${askEntry()}
             ${notifyBox() || `<p class="help">${T('Notifications are on.', 'Naka-on ang notifications.')}</p>`}
             <button type="button" class="button-secondary button-block" data-act="refresh">${T('Refresh', 'I-refresh')}</button>
             <button type="button" class="button-ghost button-block" data-act="leave">${T('Leave the schedule', 'Umalis sa schedule')}</button>
             <p class="help version">${versionLine()}</p>`, (el, e) => { if (el.hasAttribute('data-act')) onAct(e); });
+    }
+    /** On a computer the theme has its own button in the menu at the left. */
+    function openTheme() {
+        openSheet('uh-theme', T('Theme', 'Kulay ng app'), `${themeSwitch()}
+            <p class="help">${T('System follows the light or dark setting of this device. Your choice stays on this device only.', 'Sinusunod ng System ang light o dark na setting ng device na ito. Sa device na ito lang ang pinili mo.')}</p>`,
+        (el, e) => { if (el.hasAttribute('data-act')) onAct(e); });
     }
     const versionLine = () => `Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}`;
 
@@ -1822,7 +1840,7 @@
             + item('chats', '#chats', T('Messages', 'Mensahe'), chatCount)
             + (B ? `<p class="rail-label">${T('News', 'Balita')}</p>` + item('news', '#news', T('Announcements', 'Mga anunsyo'), 0) + item('inbox', '#inbox', T('Notifications', 'Mga abiso'), bellCount) : '')
             + (helperOn ? `<p class="rail-label">${T('Help', 'Tulong')}</p>` + item('ask', '#ask', 'AI helper', 0) : '')
-            + `<div class="rail-end"><button type="button" data-act="leave">${railIcon('leave')}<span>${T('Leave the schedule', 'Umalis sa schedule')}</span></button><p>${versionLine()}</p></div>`;
+            + `<div class="rail-end"><button type="button" data-act="theme-open">${railIcon('theme')}<span>${T('Theme', 'Kulay ng app')}</span></button><button type="button" data-act="leave">${railIcon('leave')}<span>${T('Leave the schedule', 'Umalis sa schedule')}</span></button><p>${versionLine()}</p></div>`;
         nav.setAttribute('aria-label', T('Menu', 'Menu'));
         if (nav.railHtml === html && nav.firstChild) return;
         /* Drawn again while a link has the focus (keyboard): the same link gets it back. */
@@ -2884,6 +2902,11 @@
             return show();
         }
         if (/^cal-/.test(act)) return calClick(act, el.getAttribute('data-day'));
+        if (act === 'theme-open') return openTheme();
+        if (act === 'theme') {
+            try { localStorage.setItem(THEME_KEY, el.getAttribute('data-theme-pref')); } catch (_) { /* private mode */ }
+            return window.applyTheme();
+        }
         if (act === 'lang') {
             try { localStorage.setItem(LANG_KEY, el.getAttribute('data-lang') === 'en' ? 'en' : 'tl'); } catch (_) { /* private mode */ }
             /* web-1.27: a code already typed stays. */

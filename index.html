@@ -6,6 +6,24 @@
 <title>Ushering Ministry</title>
 <meta name="description" content="Your ushering duties and notifications.">
 <meta name="theme-color" content="#262224">
+<script>
+/*
+ * web-1.40: the theme of this device, before the first paint: what was picked ('ushering-theme', the same choice as in
+ * the leader app on this computer), else what the device uses. app.js calls it again after a new choice.
+ */
+window.applyTheme = function () {
+    var pref = null, root = document.documentElement;
+    try { pref = localStorage.getItem('ushering-theme'); } catch (_) { /* private mode */ }
+    var dark = pref === 'dark' || (pref !== 'light' && !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches));
+    root.setAttribute('data-theme', dark ? 'dark' : 'light');
+    root.style.colorScheme = dark ? 'dark' : 'light';
+    /* The title bar of the window: --frame of colors.css, which is not loaded yet. */
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#2b2528' : '#262224');
+};
+applyTheme();
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (_) { /* an old browser: at the next opening */ }
+addEventListener('storage', function (e) { if (e.key === 'ushering-theme') applyTheme(); });
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ushering">
@@ -15,6 +33,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="leader/assets/css/colors.css">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="board.css">
 <link rel="stylesheet" href="home.css">

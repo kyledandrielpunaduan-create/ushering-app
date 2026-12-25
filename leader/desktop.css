@@ -53,8 +53,8 @@
         min-width: 20px;
         margin-left: auto;
         padding: 0 6px;
-        color: #fff;
-        background: #c8131e;
+        color: var(--on-count);
+        background: var(--count-bg);
         border-radius: 10px;
         font-size: 12px;
         line-height: 20px;
@@ -83,8 +83,8 @@
         text-decoration: none;
         white-space: nowrap;
     }
-    .dt-sync::before { content: ""; width: 8px; height: 8px; background: #74d6a0; border-radius: 50%; }
-    .dt-sync[data-tone="wait"]::before, .dt-sync[data-tone="no"]::before { background: #f2b862; }
+    .dt-sync::before { content: ""; width: 8px; height: 8px; background: var(--on-frame-ok); border-radius: 50%; }
+    .dt-sync[data-tone="wait"]::before, .dt-sync[data-tone="no"]::before { background: var(--on-frame-warn); }
     .app-topbar .dt-sync:hover { color: var(--on-frame); background: rgba(255, 255, 255, .12); }
     .app-topbar .dt-sync:focus-visible { outline: 3px solid var(--frame-accent); outline-offset: 0; }
     .dt-offline { padding-inline: 24px; }
@@ -715,7 +715,7 @@
     .dt-talk-text > span { color: var(--color-text-muted); font-size: 14px; }
     .dt-talk-text > span:last-child { grid-column: 1 / -1; }
     .dt-talk-text time { color: var(--color-text-muted); font-size: 13px; }
-    .dt-talk-text b { justify-self: end; padding: 0 8px; color: #fff; background: var(--color-danger); border-radius: 999px; font-size: 12px; line-height: 20px; }
+    .dt-talk-text b { justify-self: end; padding: 0 8px; color: var(--color-on-danger); background: var(--color-danger-fill); border-radius: 999px; font-size: 12px; line-height: 20px; }
     .dt-talks .is-unread :is(strong, .dt-talk-text > span) { color: var(--color-text); font-weight: 700; }
     .dt-talks li > .button-icon { position: absolute; top: 50%; right: 6px; width: 36px; min-width: 36px; height: 36px; min-height: 36px; transform: translateY(-50%); }
     .dt-talks li > .button-icon .icon { width: 18px; height: 18px; }

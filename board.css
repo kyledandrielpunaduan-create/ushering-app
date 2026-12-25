@@ -365,7 +365,7 @@
     height: 20px;
     padding: 0 5px;
     border-radius: 10px;
-    background: var(--color-accent, #e51421);
+    background: #e51421; /* also in dark mode: white on the lighter dark-mode red was hard to read (1.47) */
     color: #fff;
     font-size: .72rem;
     font-weight: 800;
