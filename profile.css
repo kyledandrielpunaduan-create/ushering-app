@@ -1,0 +1,260 @@
+/*
+ * 1.53: a member's own picture and bio ("My profile", the sheet of another member, the crop editor), and the small
+ * pictures in the lists. The Android app, the leader app and the members' web app have this same file; its colours
+ * are the shared ones (colors.css).
+ */
+
+/* ------------------------------------------------------------ pictures */
+/* A list can hold a picture where it held initials. */
+img:is(.chat-avatar, .profile-dot, .pc-face, .lineup-face, .uh-face, .pf-face) { object-fit: cover; background: none; }
+/* The name of a person in the line-up opens their picture and bio; the whole line can be tapped. */
+.pf-open { display: block; width: auto; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; color: inherit; box-shadow: none; font: inherit; line-height: 1.3; text-align: left; white-space: normal; cursor: pointer; }
+:is(.lineup-person, .uh-person):has(> .pf-open) { position: relative; }
+.pf-open::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.pf-open:active { color: inherit; background: none; transform: none; }
+.pf-open:focus-visible { outline: none; }
+.pf-open:focus-visible::after { outline: 3px solid var(--color-focus); outline-offset: 0; }
+.pf-open:hover { text-decoration: underline; }
+/* The partner in the dark card of the next duty. */
+.uh-with .uh-mate,
+.uh-mate { display: flex; align-items: center; gap: 8px; }
+.uh-mate + .uh-mate { margin-top: 4px; }
+.uh-mate > .uh-mate-face { display: grid; flex: none; width: 30px; height: 30px; place-items: center; border-radius: 50%; color: var(--color-on-primary-soft); background: var(--color-primary-soft); font-size: 12px; font-weight: 700; line-height: 1; }
+.uh-mate > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+/* Whose chat it is, beside the name on top. */
+.pf-band { display: grid; flex: none; width: 48px; height: 48px; min-height: 0; margin: 0 -4px 0 -8px; padding: 0; place-items: center; background: none; border: 0; border-radius: 50%; box-shadow: none; cursor: pointer; }
+.pf-band > * { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: var(--color-on-brand-pink); background: var(--color-brand-pink); font-size: 14px; font-weight: 700; line-height: 1; }
+.pf-band:focus-visible { outline: 3px solid var(--color-brand-pink); outline-offset: -3px; }
+
+/* ---------------------------------------------------------- My profile */
+.pf-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pf-page > *, .pf-page p, .pf-page h2, .pf-page h3 { margin: 0; }
+.pf-note:empty { display: none; }
+.pf-note { display: grid; justify-items: start; gap: 8px; }
+.pf-note p { width: 100%; padding: 12px 14px; border: 1px solid; border-radius: 12px; }
+.pf-note .is-wait { color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-border); }
+.pf-note .is-ok { color: var(--color-success); background: var(--color-success-soft); border-color: var(--color-success-border); }
+.pf-note .is-bad { color: var(--color-danger); background: var(--color-danger-soft); border-color: var(--color-danger-border); }
+.pf-main, .pf-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pf-who { display: flex; align-items: center; gap: 16px; }
+.pf-photo { position: relative; flex: none; width: auto; min-width: 0; min-height: 0; padding: 3px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 50%; box-shadow: none; cursor: pointer; }
+.pf-photo:active { background: var(--color-surface); transform: scale(.98); }
+.pf-photo:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.pf-face { display: grid; width: 96px; height: 96px; place-items: center; border-radius: 50%; color: var(--color-on-primary-soft); background: var(--color-primary-soft); font-size: 34px; font-weight: 700; line-height: 1; }
+.pf-cam { position: absolute; right: -4px; bottom: -2px; display: grid; width: 36px; height: 36px; place-items: center; color: var(--color-on-primary); background: var(--color-primary); border: 2px solid var(--color-bg); border-radius: 50%; }
+.pf-cam svg { width: 18px; height: 18px; }
+.pf-name { min-width: 0; font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+.pf-bio { display: grid; justify-items: start; gap: 8px; }
+.pf-bio h3, .pf-side h3 { color: var(--color-text-muted); font-size: 15px; line-height: 1.3; letter-spacing: 0; }
+.pf-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pf-text.is-empty { color: var(--color-text-muted); }
+.pf-form { display: grid; gap: 8px; width: 100%; }
+.pf-form textarea { width: 100%; min-height: 112px; margin: 0; resize: vertical; }
+.pf-page .help, .pf-sheet .help, .uh-menu .pf-help { color: var(--color-text-muted); font-size: 15px; line-height: 1.4; }
+.pf-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.pf-buttons > * { flex: 1 1 120px; min-height: 48px; }
+.pf-change { display: none; }
+.pf-side > .uh-card { display: grid; gap: 8px; }
+.pf-side .lang { margin: 0; }
+.pf-side .lang-label { display: none; }
+.pf-seen { padding: 0 4px; }
+/* The way to it in the member's menu. */
+.uh-menu a.button { gap: 10px; text-decoration: none; }
+.uh-menu a.button > svg { width: 22px; height: 22px; }
+
+/* Choosing a picture, and somebody's profile. */
+.pf-pick { position: relative; gap: 10px; cursor: pointer; }
+.pf-pick svg { flex: none; width: 22px; height: 22px; }
+.pf-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pf-pick:focus-within { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.pf-remove { color: var(--color-danger); }
+.pf-person { display: grid; justify-items: center; gap: 14px; padding: 4px 0 8px; text-align: center; }
+.pf-person .pf-face { width: 160px; height: 160px; font-size: 52px; }
+.pf-person p { max-width: 40ch; margin: 0; }
+
+/* On a computer: one card, the picture at the left and the two buttons at the right. */
+@media (min-width: 1024px) {
+    .pf-page { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+    .pf-note { grid-column: 1 / -1; max-width: 760px; }
+    .pf-main { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 28px; align-items: start; padding: 28px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; }
+    .pf-who, .pf-bio { display: contents; }
+    .pf-photo { grid-row: 1 / span 3; }
+    .pf-face { width: 136px; height: 136px; font-size: 46px; }
+    .pf-cam { border-color: var(--color-surface); }
+    .pf-name { grid-column: 2; align-self: center; font-size: 26px; }
+    .pf-bio h3 { display: none; }
+    .pf-text { grid-column: 2; max-width: 60ch; }
+    .pf-change { display: inline-flex; grid-column: 3; grid-row: 1; }
+    .pf-edit { grid-column: 3; grid-row: 2; }
+    .pf-form { grid-column: 2 / -1; max-width: 560px; }
+    .pf-buttons > * { flex: 0 0 auto; min-width: 120px; }
+}
+
+/* ---------------------------------------------- photo crop and zoom (1.10) */
+
+html.photo-crop-open,
+html.photo-crop-open body {
+    overflow: hidden;
+}
+
+.photo-crop-root {
+    position: fixed;
+    z-index: 1150;
+    inset: 0;
+    background: #111;
+    color: #fff;
+}
+
+.photo-crop,
+.photo-crop-step {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.photo-crop-step[hidden] {
+    display: none;
+}
+
+.photo-crop-step {
+    padding: calc(env(safe-area-inset-top, 0px) + var(--space-3, 12px)) max(var(--space-4, 16px), env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + var(--space-4, 16px)) max(var(--space-4, 16px), env(safe-area-inset-left, 0px));
+    gap: var(--space-3, 12px);
+}
+
+.photo-crop-head {
+    text-align: center;
+}
+
+.photo-crop-title {
+    margin: 0;
+    font-size: var(--text-lg, 18px);
+    color: #fff;
+}
+
+.photo-crop-help {
+    margin: 4px 0 0;
+    font-size: var(--text-sm, 14px);
+    color: rgba(255, 255, 255, .75);
+}
+
+.photo-crop-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 200px;
+    overflow: hidden;
+    border-radius: var(--radius-md, 12px);
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.photo-crop-stage:active {
+    cursor: grabbing;
+}
+
+.photo-crop-image {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    max-width: none;
+    transform-origin: 50% 50%;
+    pointer-events: none;
+}
+
+/* The round frame; everything outside it is dimmed. */
+.photo-crop-frame {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 0 0 9999px rgba(0, 0, 0, .6);
+    pointer-events: none;
+}
+
+.photo-crop-tools {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2, 8px);
+    max-width: 560px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+.photo-crop-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: var(--tap, 48px);
+    accent-color: var(--color-brand-pink, #f89bad);
+}
+
+.photo-crop-tools .button-icon {
+    flex: 0 0 auto;
+    min-width: var(--tap, 48px);
+    min-height: var(--tap, 48px);
+    color: #fff;
+    background: rgba(255, 255, 255, .12);
+    border: 0;
+    border-radius: var(--radius-pill, 999px);
+    font-size: 24px;
+    line-height: 1;
+}
+
+.photo-crop-rotate svg {
+    width: 24px;
+    height: 24px;
+}
+
+.photo-crop-actions {
+    display: flex;
+    gap: var(--space-3, 12px);
+    max-width: 560px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+.photo-crop-actions > * {
+    flex: 1 1 0;
+    min-height: var(--tap, 48px);
+}
+
+.photo-crop-actions .button {
+    background: var(--color-brand-pink, #f89bad);
+    color: var(--color-on-brand-pink, #292929);
+    border-color: var(--color-brand-pink, #f89bad);
+}
+
+.photo-crop-actions .button-secondary {
+    background: transparent;
+    color: #fff;
+    border-color: rgba(255, 255, 255, .6);
+}
+
+.photo-crop-result {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+}
+
+.photo-crop-preview {
+    width: min(70vw, 50vh, 320px);
+    height: min(70vw, 50vh, 320px);
+    border-radius: 50%;
+    object-fit: cover;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, .9);
+}
+
+.photo-crop-question {
+    margin: 0 auto;
+    max-width: 480px;
+    text-align: center;
+    font-size: var(--text-base, 16px);
+}
+
+.photo-crop-question strong {
+    color: var(--color-brand-pink, #f89bad);
+}
+

@@ -11,11 +11,20 @@
  *   ask: 'save' (the photo is saved at once), 'use' (it is saved with the
  *   form) or 'none' (the page asks by itself).
  * The result is a square JPEG of OUT_SIDE pixels.
+ *
+ * Version 1.53: members crop their own picture with it too, in the Android app and in their web app (the same
+ * file, there without window.App: PhotoCrop.cropPhoto). words = the texts in the member's language.
  */
 (function () {
     'use strict';
 
-    const { esc } = window.App;
+    const host = window.App || (window.PhotoCrop = {});
+    const esc = host.esc || ((v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    const WORDS = {
+        crop: 'Crop photo', help: 'Drag to move. Pinch or use the slider to zoom.', stage: 'Photo. Drag to move it, pinch to zoom.',
+        zoom: 'Zoom', zoomOut: 'Zoom out', zoomIn: 'Zoom in', rotate: 'Rotate', cancel: 'Cancel', done: 'Done', again: 'Crop again',
+        preview: 'The cropped photo', bad: 'That file is not a picture this phone can open. Choose a JPEG or PNG photo.',
+    };
 
     const OUT_SIDE = 480;
     const QUALITY = 0.82;
@@ -30,7 +39,7 @@
             const url = URL.createObjectURL(blob);
             const img = new Image();
             img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file is not a picture this phone can open. Choose a JPEG or PNG photo.')); };
+            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(WORDS.bad)); };
             img.src = url;
         });
     }
@@ -56,39 +65,42 @@
         const who = o.name ? ` of <strong>${esc(o.name)}</strong>` : '';
         let question = `Save this as the profile photo${who}?`;
         let okLabel = 'Save photo';
+        const w = Object.assign({}, WORDS, o.words);
         if (o.ask === 'use') {
             question = `Use this as the photo${who}? It is saved when you save the member.`;
             okLabel = 'Use photo';
         }
+        if (w.question) question = esc(w.question);
+        if (w.save) okLabel = esc(w.save);
         return `
     <div class="photo-crop" role="dialog" aria-modal="true" aria-labelledby="photo-crop-title">
         <div class="photo-crop-step" data-crop-step="edit">
             <div class="photo-crop-head">
-                <h2 class="photo-crop-title" id="photo-crop-title">Crop photo</h2>
-                <p class="photo-crop-help">Drag to move. Pinch or use the slider to zoom.</p>
+                <h2 class="photo-crop-title" id="photo-crop-title">${esc(w.crop)}</h2>
+                <p class="photo-crop-help">${esc(w.help)}</p>
             </div>
-            <div class="photo-crop-stage" data-crop-stage aria-label="Photo. Drag to move it, pinch to zoom.">
+            <div class="photo-crop-stage" data-crop-stage aria-label="${esc(w.stage)}">
                 <div class="photo-crop-frame" aria-hidden="true"></div>
             </div>
             <div class="photo-crop-tools">
-                <button type="button" class="button-icon photo-crop-zoom-btn" data-crop-zoom="-1" aria-label="Zoom out">−</button>
-                <input type="range" class="photo-crop-slider" data-crop-slider min="0" max="1000" value="0" aria-label="Zoom">
-                <button type="button" class="button-icon photo-crop-zoom-btn" data-crop-zoom="1" aria-label="Zoom in">+</button>
-                <button type="button" class="button-icon photo-crop-rotate" data-crop-rotate aria-label="Rotate">${ROTATE_ICON}</button>
+                <button type="button" class="button-icon photo-crop-zoom-btn" data-crop-zoom="-1" aria-label="${esc(w.zoomOut)}">−</button>
+                <input type="range" class="photo-crop-slider" data-crop-slider min="0" max="1000" value="0" aria-label="${esc(w.zoom)}">
+                <button type="button" class="button-icon photo-crop-zoom-btn" data-crop-zoom="1" aria-label="${esc(w.zoomIn)}">+</button>
+                <button type="button" class="button-icon photo-crop-rotate" data-crop-rotate aria-label="${esc(w.rotate)}">${ROTATE_ICON}</button>
             </div>
             <div class="photo-crop-actions">
-                <button type="button" class="button-secondary" data-crop-cancel>Cancel</button>
-                <button type="button" class="button" data-crop-done>Done</button>
+                <button type="button" class="button-secondary" data-crop-cancel>${esc(w.cancel)}</button>
+                <button type="button" class="button" data-crop-done>${esc(w.done)}</button>
             </div>
         </div>
         <div class="photo-crop-step" data-crop-step="ask" hidden>
             <div class="photo-crop-head">
-                <h2 class="photo-crop-title">${o.ask === 'use' ? 'Use this photo?' : 'Save this photo?'}</h2>
+                <h2 class="photo-crop-title">${w.title ? esc(w.title) : (o.ask === 'use' ? 'Use this photo?' : 'Save this photo?')}</h2>
             </div>
-            <div class="photo-crop-result"><img class="photo-crop-preview" data-crop-preview alt="The cropped photo"></div>
+            <div class="photo-crop-result"><img class="photo-crop-preview" data-crop-preview alt="${esc(w.preview)}"></div>
             <p class="photo-crop-question">${question}</p>
             <div class="photo-crop-actions">
-                <button type="button" class="button-secondary" data-crop-back>Crop again</button>
+                <button type="button" class="button-secondary" data-crop-back>${esc(w.again)}</button>
                 <button type="button" class="button" data-crop-save>${okLabel}</button>
             </div>
         </div>
@@ -371,7 +383,7 @@
         return true;
     }
 
-    Object.assign(window.App, {
+    Object.assign(host, {
         cropPhoto,
         isPhotoCropOpen: () => !!editor,
         photoCropBack: goBack,

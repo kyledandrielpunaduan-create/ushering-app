@@ -6,13 +6,15 @@
  * Display only: app.js loads what Home always loaded and passes it on; the buttons are the ones that
  * reply.js and app.js always had.
  *
- *   HomeView.create({ T, esc, core: BoardCore, today: () => iso, me: () => { memberId, name } })
+ *   HomeView.create({ T, esc, core: BoardCore, today: () => iso, me: () => { memberId, name }, avatar: (id, name, class) => html })
  */
 (function () {
     'use strict';
 
     const PATHS = {
         home: '<path d="m3 11 9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+        camera: '<path d="M3 8a2 2 0 0 1 2-2h2.5L9 4h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><circle cx="12" cy="13" r="3.5"/>',
+        user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/>',
         calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
         check: '<path d="M20 6 9 17l-5-5"/>',
         message: '<path d="M6 4h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 2-2Z"/>',
@@ -111,7 +113,7 @@
             if (!people.length) return `<span class="uh-mate">${T('Just you on this post', 'Ikaw lang sa post na ito')}</span>`;
             return people.map((r) => {
                 const word = said(board, r.memberId);
-                return `<span class="uh-mate">${esc(B.niceName(r.name))}${word ? ` <small>· ${{ ok: T('accepted', 'tinanggap na'), no: T('can’t serve', 'hindi puwede'), wait: T('no answer yet', 'wala pang sagot') }[word]}</small>` : ''}</span>`;
+                return `<span class="uh-mate">${o.avatar(r.memberId, r.name, 'uh-mate-face')}<span>${esc(B.niceName(r.name))}${word ? ` <small>· ${{ ok: T('accepted', 'tinanggap na'), no: T('can’t serve', 'hindi puwede'), wait: T('no answer yet', 'wala pang sagot') }[word]}</small>` : ''}</span></span>`;
             }).join('');
         }
 
@@ -200,9 +202,8 @@
             const person = (r) => {
                 const me = Number(r.memberId) === Number(c.me);
                 const tone = said(board, r.memberId);
-                const src = B.safeFace(c.face(Number(r.memberId)));
-                const face = src ? `<img class="uh-face" src="${esc(src)}" alt="">` : `<span class="uh-face" aria-hidden="true">${esc(B.initials(r.name))}</span>`;
-                return `<li class="uh-person${me ? ' is-me' : ''}"${tone ? ` data-tone="${tone}"` : ''}>${face}<span class="uh-name">${me ? T('You', 'Ikaw') : esc(B.niceName(r.name))}</span>${tone
+                const face = o.avatar(r.memberId, r.name, 'uh-face');
+                return `<li class="uh-person${me ? ' is-me' : ''}"${tone ? ` data-tone="${tone}"` : ''}>${face}${me ? `<span class="uh-name">${T('You', 'Ikaw')}</span>` : `<button type="button" class="uh-name pf-open" data-person="${Number(r.memberId)}" data-name="${esc(r.name)}">${esc(B.niceName(r.name))}</button>`}${tone
                     ? `<span class="uh-word">${words[tone]}</span><span class="uh-mark">${icon({ ok: 'check', no: 'x', wait: 'question' }[tone])}</span>` : ''}</li>`;
             };
             const all = B.posts(ev).list;
@@ -386,13 +387,13 @@
          * chats = [{ other, name, unread, text, time }], people = [{ key, name, find }]; open = the chat beside the list (computer).
          */
         function chats({ chats: list, people: names, open }) {
-            const face = (name) => `<span class="chat-avatar" aria-hidden="true">${esc(B.initials(name))}</span>`;
+            const face = (key, name) => o.avatar(/^m/.test(key) ? key.slice(1) : 0, name, 'chat-avatar');
             const role = (key) => (/^l/.test(key) ? ' <span class="chat-role">Leader</span>' : '');
             const talked = new Set(list.map((c) => c.other));
-            const rows = list.map((c) => `<li><a class="uh-row chat-row${c.unread ? ' is-unread' : ''}" href="#chat=${esc(c.other)}"${open && c.other === open ? ' aria-current="page"' : ''}>${face(c.name)}
+            const rows = list.map((c) => `<li><a class="uh-row chat-row${c.unread ? ' is-unread' : ''}" href="#chat=${esc(c.other)}"${open && c.other === open ? ' aria-current="page"' : ''}>${face(c.other, c.name)}
                 <span class="uh-row-text"><strong>${esc(c.name)}${role(c.other)}</strong><span class="chat-last">${esc(c.text)}</span>
                     <span class="uh-chat-when">${c.unread ? newPill() : ''}${esc(c.time)}</span></span>${icon('chevron')}</a></li>`).join('');
-            const pick = names.map((p) => `<li><a class="uh-row chat-person" href="#chat=${esc(p.key)}" data-name="${esc(p.find)}">${face(p.name)}
+            const pick = names.map((p) => `<li><a class="uh-row chat-person" href="#chat=${esc(p.key)}" data-name="${esc(p.find)}">${face(p.key, p.name)}
                 <span class="uh-row-text"><strong>${esc(p.name)}${role(p.key)}</strong>${talked.has(p.key) ? `<span>${T('You have a chat', 'May usapan na kayo')}</span>` : ''}</span>${icon('chevron')}</a></li>`).join('');
             const search = T('Search by name', 'Hanapin ang pangalan');
             return `<details class="chat-new">

@@ -890,6 +890,7 @@
             DB.run('DELETE FROM member_photos WHERE member_id = :id', { id: memberId });
             DB.run('DELETE FROM members WHERE id = :id', { id: memberId });
         });
+        App.Profiles.removed(memberId);
         setFlash('success', `${member.full_name} was deleted.`, { undo: true });
         return redirect('members/index');
     }, { post: true });
@@ -1124,6 +1125,7 @@
         ${stats.last_service_date ? `<p class="profile-last">Last served ${esc(fmtDate(stats.last_service_date, 'medium'))}</p>` : ''}
         ${nextPost}
     </div>
+    <div class="profile-notes" data-bio-of="${member.id}" hidden><h2 class="profile-notes-title">Bio</h2><p class="profile-bio"></p></div>
     ${member.notes !== null && String(member.notes).trim() !== '' ? `<div class="profile-notes"><h2 class="profile-notes-title">Notes</h2><p>${nl2br(member.notes)}</p></div>` : ''}
     <section class="profile-history" aria-label="History">
         ${tabs}

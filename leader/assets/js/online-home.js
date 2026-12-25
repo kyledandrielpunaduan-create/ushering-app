@@ -61,7 +61,7 @@
     /** The member's initials, top right: language, AI helper, notifications, refresh, leave. */
     function menuButton() {
         const name = (I().usherInfo() || {}).name;
-        return `<button type="button" class="uh-me" data-uh-menu aria-haspopup="dialog" aria-label="${T('Menu', 'Menu')}"><span class="profile-dot" aria-hidden="true">${esc(B().initials(name))}</span></button>`;
+        return `<button type="button" class="uh-me" data-uh-menu aria-haspopup="dialog" aria-label="${T('Menu', 'Menu')}">${App.Profiles.avatar(myId(), name, 'profile-dot')}</button>`;
     }
 
     function openMenu() {
@@ -70,7 +70,8 @@
             title: B().niceName(info.name) || 'Menu',
             id: 'usher-menu',
             className: 'uh-menu',
-            html: `${App.UsherLang.switcher()}
+            html: `<a class="button button-block" href="#/usher/profile" data-sheet-close>${icon('user')}<span class="button-label">${T('My profile', 'Profile ko')}</span></a>
+                ${App.UsherLang.switcher()}
                 <div data-uh-menu-more></div>
                 <button type="button" class="button-secondary button-block" data-usher-refresh data-sheet-close>${icon('refresh')}<span class="button-label">${T('Refresh', 'I-refresh')}</span></button>
                 <form method="post" data-action="usher/leave" data-confirm="${T('This phone will stop showing your duties and getting notifications. You will need a new code from your leader to join again.', 'Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Kailangan mo ng bagong code mula sa leader para makasali ulit.')}" data-confirm-title="${T('Leave the schedule?', 'Umalis sa schedule?')}" data-confirm-ok="${T('Leave', 'Umalis')}" data-confirm-cancel="${T('Cancel', 'Huwag')}">
@@ -133,7 +134,7 @@
         if (!people.length) return `<span class="uh-mate">${T('Just you on this post', 'Ikaw lang sa post na ito')}</span>`;
         return people.map((r) => {
             const word = said(board, r.memberId);
-            return `<span class="uh-mate">${esc(B().niceName(r.name))}${word ? ` <small>· ${{ ok: T('accepted', 'tinanggap na'), no: T('can’t serve', 'hindi puwede'), wait: T('no answer yet', 'wala pang sagot') }[word]}</small>` : ''}</span>`;
+            return `<span class="uh-mate">${App.Profiles.avatar(r.memberId, r.name, 'lineup-face uh-mate-face')}<span>${esc(B().niceName(r.name))}${word ? ` <small>· ${{ ok: T('accepted', 'tinanggap na'), no: T('can’t serve', 'hindi puwede'), wait: T('no answer yet', 'wala pang sagot') }[word]}</small>` : ''}</span></span>`;
         }).join('');
     }
 
@@ -232,9 +233,8 @@
         const person = (r) => {
             const me = Number(r.memberId) === Number(c.me);
             const tone = said(board, r.memberId);
-            const src = B().safeFace(c.face(Number(r.memberId)));
-            const face = src ? `<img class="lineup-face" src="${esc(src)}" alt="">` : `<span class="lineup-face" aria-hidden="true">${esc(B().initials(r.name))}</span>`;
-            return `<li class="lineup-person${me ? ' is-me' : ''}"${tone ? ` data-tone="${tone}"` : ''}>${face}<span class="lineup-name">${me ? T('You', 'Ikaw') : esc(B().niceName(r.name))}</span>${tone
+            const face = App.Profiles.avatar(r.memberId, r.name, 'lineup-face');
+            return `<li class="lineup-person${me ? ' is-me' : ''}"${tone ? ` data-tone="${tone}"` : ''}>${face}${me ? `<span class="lineup-name">${T('You', 'Ikaw')}</span>` : `<button type="button" class="lineup-name pf-open" data-person="${Number(r.memberId)}" data-name="${esc(r.name)}">${esc(B().niceName(r.name))}</button>`}${tone
                 ? `<span class="lineup-word">${words[tone]}</span><span class="lineup-mark">${icon({ ok: 'check', no: 'x', wait: 'question' }[tone])}</span>` : ''}</li>`;
         };
         const all = B().posts(ev).list;

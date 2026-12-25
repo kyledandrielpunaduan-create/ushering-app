@@ -11,7 +11,7 @@ body:is(.has-tabs, .has-sub) .band-heart { width: 34px; margin: 0; }
 body:is(.has-tabs, .has-sub) .band-brand { flex: 1; min-width: 0; overflow: hidden; font-size: 20px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 body:is(.has-tabs, .has-sub) .bd-bell { width: 48px; height: 48px; margin-left: auto; }
 .uh-me { display: grid; flex: none; width: 48px; height: 48px; padding: 0; place-items: center; background: none; border: 0; border-radius: 50%; font: inherit; cursor: pointer; }
-.uh-me span { display: grid; width: 36px; height: 36px; place-items: center; color: var(--on-frame-accent); background: var(--pink); border-radius: 50%; font-size: 14px; font-weight: 700; line-height: 1; }
+.uh-me-face { display: grid; width: 36px; height: 36px; place-items: center; color: var(--on-frame-accent); background: var(--pink); border-radius: 50%; font-size: 14px; font-weight: 700; line-height: 1; }
 .uh-me:focus-visible { outline: 3px solid var(--pink); outline-offset: -3px; }
 
 .uh-back { display: grid; flex: none; width: 48px; height: 48px; margin-left: -8px; place-items: center; color: var(--on-frame); border-radius: 50%; }
@@ -44,7 +44,6 @@ body.has-tabs .main > .bd-page-head, body.has-tabs .main > .back-link { display:
 .uh-menu-head h2 { min-width: 0; margin: 0; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
 .uh-menu .button-block { min-height: 52px; }
 .uh-menu .lang-btn { min-height: 48px; }
-#uh-theme .lang-label { display: none; } /* the same word is the heading */
 
 
 /* ------------------------------------------------------------- home */

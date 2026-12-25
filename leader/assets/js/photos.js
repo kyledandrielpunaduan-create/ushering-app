@@ -56,8 +56,14 @@
         } catch (_) { /* private mode: nothing to remember */ }
     }
 
-    /** Object URL of a member's photo, or null when there is none. */
+    /** The picture to show: the member's own choice first (1.53, online-profile.js), then the leaders' photo; null = initials. */
     function photoUrl(memberId, stamp) {
+        const chosen = App.Profiles ? App.Profiles.chosen(memberId) : null;
+        return chosen !== null ? chosen || null : leaderPhotoUrl(memberId, stamp);
+    }
+
+    /** Object URL of the photo the leaders set, or null when there is none. */
+    function leaderPhotoUrl(memberId, stamp) {
         const updatedAt = stamp !== undefined ? stamp : DB.value('SELECT updated_at FROM member_photos WHERE member_id = :id', { id: memberId });
         const cached = cache.get(memberId);
         if (!updatedAt) {
@@ -83,9 +89,10 @@
         const stamp = stamps ? (stamps.get(memberId) || null) : undefined;
         const url = photoUrl(memberId, stamp);
         const cls = 'avatar' + (size ? ' avatar-' + size : '');
+        const mark = App.Profiles ? App.Profiles.mark(memberId, initials(name)) : '';
         return url
-            ? `<img class="${cls}" src="${url}" alt="">`
-            : `<span class="${cls} avatar-initials" aria-hidden="true">${esc(initials(name))}</span>`;
+            ? `<img class="${cls}"${mark} src="${url}" alt="">`
+            : `<span class="${cls} avatar-initials"${mark} aria-hidden="true">${esc(initials(name))}</span>`;
     }
 
     /** A picture outline for "Choose from gallery" (the shared set has no picture icon). */
@@ -106,6 +113,8 @@
      */
     function photoField(memberId, name, options) {
         const opts = options || {};
+        const chosen = memberId && App.Profiles ? App.Profiles.chosen(memberId) : null;
+        if (chosen !== null) return photoSheetHtml(memberId, name);
         const pending = typeof opts.pending === 'string' && opts.pending.startsWith(DATA_PREFIX) ? opts.pending : '';
         const removing = !pending && opts.removing === '1';
         const hasPhoto = !removing && (pending !== '' || !!(memberId && photoUrl(memberId)));
@@ -138,6 +147,12 @@
      * from gallery or Remove photo. The choice saves at once (members/photo).
      */
     function photoSheetHtml(memberId, name) {
+        const chosen = App.Profiles ? App.Profiles.chosen(memberId) : null;
+        if (chosen !== null) {
+            /* 1.53: the member's own choice; only they can change it. */
+            return `<div class="photo-field photo-sheet-field"><div class="photo-preview">${avatar(memberId, name, 'large')}</div>
+                <p class="form-help">${esc(chosen ? `${name} chose this picture in their own app. Only they can change it.` : `${name} chose to have no picture. Only they can change that, in their own app.`)}</p></div>`;
+        }
         const hasPhoto = !!photoUrl(memberId);
         return `
     <form method="post" data-action="members/photo" class="photo-sheet-form">
@@ -353,6 +368,8 @@
 
         const key = storageGet(PENDING_KEY) || 'new';
         storageSet(PENDING_KEY, null);
+        /* 1.53: a member was taking their own picture: "My profile" goes on with it. */
+        if (App.Online && App.Online.usherMode()) return key === 'me' && App.Profiles ? App.Profiles.takePending(base64ToBlob(photo.base64, photo.mime)) : false;
         let dataUrl;
         try {
             const blob = base64ToBlob(photo.base64, photo.mime);
@@ -405,6 +422,7 @@
         photoField,
         photoStamps,
         photoUrl,
+        leaderPhotoUrl,
         savePhotoFromPost,
         initials,
         openPhotoSheet,

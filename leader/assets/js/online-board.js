@@ -49,7 +49,7 @@
         return {
             T, esc, today: I().todayIso(), me: me || 0,
             /* 1.17.1: photos. Leader: from this phone's database. Member: the small copies the leader phone shares. */
-            face: u ? (id) => memberFaces['m' + id] || '' : (id) => { try { return App.photoUrl ? App.photoUrl(id) : ''; } catch (_) { return ''; } },
+            face: u ? (id) => App.Profiles.face(id) : (id) => { try { return App.photoUrl ? App.photoUrl(id) : ''; } catch (_) { return ''; } },
             links: u ? {
                 schedule: '#/usher/schedule', news: '#/usher/news', inbox: '#/usher/inbox', home: '#/usher/home',
                 proxy: (id) => '#/usher/home?proxy=' + encodeURIComponent(id), chat: (key) => '#/usher/chat?with=' + encodeURIComponent(key),
@@ -231,8 +231,7 @@
         const person = (r) => {
             const [tone, mark] = ownWord(people['m' + Number(r.memberId)]);
             const word = { ok: 'Accepted', no: 'Can’t', wait: 'No answer' }[tone];
-            const src = B().safeFace(c.face(Number(r.memberId)));
-            const face = src ? `<img class="lineup-face" src="${esc(src)}" alt="">` : `<span class="lineup-face" aria-hidden="true">${esc(B().initials(r.name))}</span>`;
+            const face = App.Profiles.avatar(r.memberId, r.name, 'lineup-face');
             return `<li class="lineup-person" data-tone="${tone}">${face}<span class="lineup-name">${esc(nice(r.name))}</span><span class="lineup-word">${word}</span><span class="lineup-mark">${icon(mark)}</span></li>`;
         };
         const posts = B().posts(b.ev).list.map((p) => {

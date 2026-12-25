@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.41';
+    const APP_VERSION = 'web-1.42';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -66,7 +66,7 @@
     }
     const T = (en, tl) => (lang() === 'tl' && tl ? tl : en);
     /* web-1.22: the members' Home on a phone (home.js). */
-    const HV = window.HomeView && window.BoardCore ? window.HomeView.create({ T, esc, core: window.BoardCore, today: () => todayIso(), me: () => load() || {} }) : null;
+    const HV = window.HomeView && window.BoardCore ? window.HomeView.create({ T, esc, core: window.BoardCore, today: () => todayIso(), me: () => load() || {}, avatar: (id, name, cls) => PF.avatar(id, name, cls) }) : null;
     const onPhone = () => !!HV && !wide.matches;
     const REASON_TL = { Work: 'Trabaho', Sick: 'May sakit', 'Out of town': 'Wala sa bayan', Family: 'Pamilya', Other: 'Iba pa' };
     function reasonLabel(text) {
@@ -102,7 +102,10 @@
     function save(v) {
         try {
             if (v) localStorage.setItem(STORE, JSON.stringify(v));
-            else [STORE, HOME_KEY, FACES_KEY].forEach((k) => localStorage.removeItem(k));
+            else {
+                [STORE, HOME_KEY, FACES_KEY].forEach((k) => localStorage.removeItem(k));
+                PF.forget();
+            }
         } catch (_) { /* private mode */ }
     }
     function withTimeout(promise, ms, message) {
@@ -1414,8 +1417,8 @@
         /* On a phone the name and the way back are in the band. */
         const box = `
             ${phone ? `<h1 class="title">${esc(niceName(name))}</h1>${offline ? HV.updated(true, 'chat', T('These are the saved messages. You can send when you have internet again.', 'Ito ang mga naka-save na mensahe. Makakapag-send ka kapag may internet na.')) : ''}` : `<div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
-                ${HV ? `<span class="chat-avatar" aria-hidden="true">${esc(initials(niceName(name)))}</span>` : ''}
-                <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div><div id="chat-offline"></div>`}
+                ${HV ? PF.avatar(/^m/.test(other) ? other.slice(1) : 0, name, 'chat-avatar') : ''}
+                <h1 class="title chat-title">${/^m/.test(other) ? `<button type="button" class="pf-open" data-person="${esc(other.slice(1))}" data-name="${esc(name)}">${esc(niceName(name))}</button>` : esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div><div id="chat-offline"></div>`}
             <div class="chat-screen">
                 <div id="chat-request" data-with="${esc(other)}"></div>
                 <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}"${phone ? '' : ' tabindex="0"'} aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
@@ -1604,9 +1607,31 @@
     function bctx(info) {
         return {
             T, esc, today: todayIso(), me: info ? Number(info.memberId) : 0,
-            face: (id) => faces['m' + id] || '',
+            face: (id) => PF.face(id),
             links: { schedule: '#schedule', news: '#news', inbox: '#inbox', home: '#', proxy: (id) => '#proxy=' + id, chat: (k) => '#chat=' + k },
         };
+    }
+    /* web-1.42: the members' own pictures and bios (profile.js, the same file as in the Android app). */
+    const PF = window.ProfileCore.create({
+        T, esc, core: B, icon: (name) => HV.icon(name), key: 'usher-web-member-faces', plain: (error) => plain(error),
+        db: () => ensureFirebase().db, stamp: ts, wait: (promise, ms) => withTimeout(promise, ms),
+        me: () => { const i = load() || {}; return { id: Number(i.memberId), name: i.name }; },
+        theirs: (id) => faces['m' + Number(id)],
+        crop: (file, options) => window.PhotoCrop.cropPhoto(file, options),
+        sheet: (title, html) => { const el = openSheet('uh-profile', title, html, () => {}); el.classList.add('pf-sheet'); return { el, close: () => el.close() }; },
+        extra: () => `<section class="uh-card uh-pad"><h3>${T('Theme', 'Kulay ng app')}</h3>${themeSwitch()}
+            <p class="help">${T('System follows the light or dark setting of this device. Your choice stays on this device only.', 'Sinusunod ng System ang light o dark na setting ng device na ito. Sa device na ito lang ang pinili mo.')}</p></section>`,
+    });
+    /** My profile: picture, bio and the colours of the app. */
+    async function profileScreen() {
+        stopLive();
+        stopFollow();
+        render(`<h1 class="title">${T('My profile', 'Profile ko')}</h1><div class="pf-page" id="pf-page"></div>`);
+        const el = document.getElementById('pf-page');
+        try { await withTimeout(ensureFirebase().ready, NET_MS); } catch (error) { console.warn(error); }
+        if (!el.isConnected) return;
+        PF.start();
+        await PF.show(el);
     }
     const docsOf = (snap) => {
         const out = [];
@@ -1707,7 +1732,6 @@
         chats: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
         news: '<path d="M4 10v4h4l8 5V5L8 10zM19.5 9.5v5"/>',
         inbox: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
-        theme: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>',
         leave: '<path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/>',
         ask: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.6v.1"/>',
     };
@@ -1715,7 +1739,7 @@
     function placeTabs(info) {
         const nav = document.getElementById('tabs');
         const band = document.querySelector('.band');
-        const at = { home: { availability: 'answer', schedule: 'schedule' }[viewNow()] || 'home', schedule: 'schedule', chats: 'messages' }[screen];
+        const at = { home: { availability: 'answer', schedule: 'schedule' }[viewNow()] || 'home', schedule: 'schedule', chats: 'messages', profile: 'profile' }[screen];
         const on = !!info && !!at && onPhone();
         document.body.classList.toggle('has-tabs', on);
         /* web-1.25: a page opened from another one has its name and the way back in the band. */
@@ -1727,13 +1751,20 @@
         document.body.classList.toggle('has-chat', !!chat || ask);
         if (!nav || !band) return;
         const name = info ? HV && HV.first(info.name) : '';
-        const title = sub || !on ? sub || 'Ushering Ministry' : { home: `Hi${name ? ', ' + name : ''}!`, answer: T('Answer', 'Sagot'), schedule: 'Schedule', messages: T('Messages', 'Mga mensahe') }[at];
+        const title = sub || !on ? sub || 'Ushering Ministry' : { home: `Hi${name ? ', ' + name : ''}!`, answer: T('Answer', 'Sagot'), schedule: 'Schedule', messages: T('Messages', 'Mga mensahe'), profile: T('My profile', 'Profile ko') }[at];
         const brand = band.querySelector('.band-brand');
         if (brand.textContent !== title) brand.textContent = title;
         const html = on ? HV.tabs(at, { answer: unanswered, messages: chatCount }) : '';
         if (nav.tabsHtml !== html) { nav.innerHTML = html; nav.tabsHtml = html; }
         nav.hidden = !on;
         let back = band.querySelector('.uh-back');
+        /* web-1.42: whose chat it is: a tap shows the picture and the bio. */
+        const face = band.querySelector('.pf-band');
+        const who = /^m/.test(chat) && chatWith && chatWith.key === chat && chatWith.name ? chat.slice(1) : '';
+        if (face && face.dataset.person !== who) face.remove();
+        if (who && !(face && face.isConnected)) {
+            brand.insertAdjacentHTML('beforebegin', `<button type="button" class="pf-band" data-person="${esc(who)}" data-name="${esc(chatWith.name)}" aria-label="${T('Picture and bio of', 'Picture at bio ni')} ${esc(chatWith.name)}">${PF.avatar(who, chatWith.name, '')}</button>`);
+        }
         if (sub && !back) {
             band.insertAdjacentHTML('afterbegin', `<a class="uh-back">${HV.icon('back')}</a>`);
             back = band.querySelector('.uh-back');
@@ -1754,7 +1785,7 @@
         if (!me) return;
         if (!on) { me.remove(); return; }
         if (band.lastElementChild !== me) band.append(me);
-        me.firstChild.textContent = B.initials(info.name);
+        me.innerHTML = PF.avatar(info.memberId, info.name, 'uh-me-face');
         me.setAttribute('aria-label', 'Menu');
     }
 
@@ -1776,25 +1807,20 @@
             if (el) pick(el, e);
         });
         sheet.showModal();
+        return sheet;
     }
 
     /** The menu behind the initials: language, AI helper, notifications, refresh, leave. */
     function openMenu() {
         const info = load();
         if (!info) return;
-        openSheet('uh-menu', esc(niceName(info.name)) || 'Menu', `${langSwitch()}
-            ${themeSwitch()}
+        openSheet('uh-menu', esc(niceName(info.name)) || 'Menu', `<a class="button button-block" href="#profile">${HV.icon('user')}<span>${T('My profile', 'Profile ko')}</span></a>
+            ${langSwitch()}
             ${askEntry()}
             ${notifyBox() || `<p class="help">${T('Notifications are on.', 'Naka-on ang notifications.')}</p>`}
             <button type="button" class="button-secondary button-block" data-act="refresh">${T('Refresh', 'I-refresh')}</button>
             <button type="button" class="button-ghost button-block" data-act="leave">${T('Leave the schedule', 'Umalis sa schedule')}</button>
             <p class="help version">${versionLine()}</p>`, (el, e) => { if (el.hasAttribute('data-act')) onAct(e); });
-    }
-    /** On a computer the theme has its own button in the menu at the left. */
-    function openTheme() {
-        openSheet('uh-theme', T('Theme', 'Kulay ng app'), `${themeSwitch()}
-            <p class="help">${T('System follows the light or dark setting of this device. Your choice stays on this device only.', 'Sinusunod ng System ang light o dark na setting ng device na ito. Sa device na ito lang ang pinili mo.')}</p>`,
-        (el, e) => { if (el.hasAttribute('data-act')) onAct(e); });
     }
     const versionLine = () => `Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}`;
 
@@ -1806,10 +1832,10 @@
         if (!bar) return;
         const first = info && HV ? HV.first(info.name) : '';
         const title = screen === 'home' ? ({ availability: T('Answer', 'Sagot'), schedule: 'Schedule' }[viewNow()] || `Hi${first ? ', ' + esc(first) : ''}!`)
-            : { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), ask: 'AI helper' }[screen] || T('Messages', 'Mensahe');
+            : { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), ask: 'AI helper', profile: T('My profile', 'Profile ko') }[screen] || T('Messages', 'Mensahe');
         const html = !info || !wide.matches ? '' : `<p class="pc-title" aria-hidden="true">${title}</p>
-            ${['home', 'news', 'inbox'].includes(screen) ? `${langSwitch()}<button type="button" class="button-secondary" data-act="refresh">${T('Refresh', 'I-refresh')}</button>` : ''}
-            <span class="pc-who"><span>${esc(niceName(info.name))}</span>${B ? `<span class="pc-face" aria-hidden="true">${esc(B.initials(info.name))}</span>` : ''}</span>`;
+            ${['home', 'news', 'inbox', 'profile'].includes(screen) ? `${langSwitch()}<button type="button" class="button-secondary" data-act="refresh">${T('Refresh', 'I-refresh')}</button>` : ''}
+            <a class="pc-who" href="#profile"${screen === 'profile' ? ' aria-current="page"' : ''} aria-label="${T('My profile', 'Profile ko')}: ${esc(niceName(info.name))}"><span>${esc(niceName(info.name))}</span>${PF.avatar(info.memberId, info.name, 'pc-face')}</a>`;
         if (bar.barHtml === html) return;
         /* Chosen with the keyboard: the same button keeps the focus. */
         const at = bar.contains(document.activeElement) ? document.activeElement : null;
@@ -1841,7 +1867,7 @@
             + item('chats', '#chats', T('Messages', 'Mensahe'), chatCount)
             + (B ? `<p class="rail-label">${T('News', 'Balita')}</p>` + item('news', '#news', T('Announcements', 'Mga anunsyo'), 0) + item('inbox', '#inbox', T('Notifications', 'Mga abiso'), bellCount) : '')
             + (helperOn ? `<p class="rail-label">${T('Help', 'Tulong')}</p>` + item('ask', '#ask', 'AI helper', 0) : '')
-            + `<div class="rail-end"><button type="button" data-act="theme-open">${railIcon('theme')}<span>${T('Theme', 'Kulay ng app')}</span></button><button type="button" data-act="leave">${railIcon('leave')}<span>${T('Leave the schedule', 'Umalis sa schedule')}</span></button><p>${versionLine()}</p></div>`;
+            + `<div class="rail-end"><button type="button" data-act="leave">${railIcon('leave')}<span>${T('Leave the schedule', 'Umalis sa schedule')}</span></button><p>${versionLine()}</p></div>`;
         nav.setAttribute('aria-label', T('Menu', 'Menu'));
         if (nav.railHtml === html && nav.firstChild) return;
         /* Drawn again while a link has the focus (keyboard): the same link gets it back. */
@@ -2142,6 +2168,7 @@
         main.innerHTML = html;
         placeBell();
         placeRail();
+        if (fb && fb.auth.currentUser && load()) PF.start();
         const first = main.querySelector('[autofocus]');
         if (first && !isIos()) first.focus();
     }
@@ -2794,7 +2821,7 @@
         const h = location.hash || '';
         if (h === '#chats') return 'chats';
         if (h === '#schedule' && HV) return 'home';
-        if (h === '#schedule' || h === '#news' || h === '#inbox' || (h === '#ask' && helper)) return h.slice(1);
+        if (h === '#schedule' || h === '#news' || h === '#inbox' || (h === '#profile' && HV) || (h === '#ask' && helper)) return h.slice(1);
         const c = /^#chat=([ml][A-Za-z0-9]{1,40})$/.exec(h);
         return c ? 'chat:' + c[1] : 'home';
     }
@@ -2808,6 +2835,7 @@
         if (info && B && screen === 'schedule') return scheduleScreen(info);
         if (info && B && screen === 'news') return newsScreen(info);
         if (info && B && screen === 'inbox') return inboxScreen(info);
+        if (info && screen === 'profile') return profileScreen();
         if (info && screen === 'ask') return askScreen(info);
         if (info && screen.startsWith('chat:')) return chatScreen(info, screen.slice(5));
         if (info) return homeScreen(info);
@@ -2960,7 +2988,6 @@
             return show();
         }
         if (/^cal-/.test(act)) return calClick(act, el.getAttribute('data-day'));
-        if (act === 'theme-open') return openTheme();
         if (act === 'theme') {
             try { localStorage.setItem(THEME_KEY, el.getAttribute('data-theme-pref')); } catch (_) { /* private mode */ }
             return window.applyTheme();
@@ -3070,7 +3097,8 @@
         const was = screen;
         show();
         /* web-1.22: a tab starts at its top (the browser itself would go to the part named #availability). */
-        if (HV && (was === 'home' || screen === 'home') && !/^#proxy=/.test(location.hash)) window.scrollTo(0, 0);
+        if (window.PhotoCrop.isPhotoCropOpen()) { window.PhotoCrop.photoCropBack(); window.PhotoCrop.photoCropBack(); }
+        if (HV && (was === 'home' || was === 'profile' || screen === 'home' || screen === 'profile') && !/^#proxy=/.test(location.hash)) window.scrollTo(0, 0);
     });
 
     document.addEventListener('visibilitychange', () => {
