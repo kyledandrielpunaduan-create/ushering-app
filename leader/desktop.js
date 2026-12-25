@@ -1116,7 +1116,7 @@
                 ${x.answer === 'present' || x.answer === 'late' ? `<input type="time" name="arrival_time" value="${esc(x.time)}" data-dt-col="time" aria-label="When ${esc(x.name)} arrived">` : ''}
                 <button type="submit" name="save_details" value="1" class="button-secondary">Save</button>${errorHtml(x)}</form>`;
         } else if (x.mark) said = textCell(x, x.reason, 'Add note');
-        return `<td class="dt-post-cell">${esc(x.post)}</td>
+        return `<td class="dt-post-cell"><span class="dt-clip" title="${esc(x.post)}">${esc(x.post)}</span></td>
             <td><form method="post" data-action="attendance/mark" class="dt-answer-form">${hidden(Object.assign({}, base, { arrival_time: x.time, notes: x.note }))}<div class="segmented" role="group" aria-label="Attendance for ${esc(x.name)}">
                 ${markButtons(x, [['Present', 'present', 'Present', 'ok'], ['Late', 'late', 'Late', 'warn'], ['Absent', 'absent', 'Absent', 'danger'], ['Excused', 'excused', 'Excused', 'muted']])}</div></form></td>
             <td class="dt-reason-cell">${said}</td>`;
@@ -1124,7 +1124,7 @@
 
     const personHtml = (x) => `<tr data-key="${x.key}" data-answer="${x.answer}"${people.ticked.has(x.member) ? ' class="is-picked"' : ''}>
             <td class="dt-tick"><label><input type="checkbox" data-dt-tick="${x.member}" data-dt-col="tick"${people.ticked.has(x.member) ? ' checked' : ''}><span class="sr-only">Select ${esc(x.name)}</span></label></td>
-            <th scope="row"><a class="dt-usher" href="#/members/view?id=${x.member}" data-dt-main data-dt-col="name">${x.face}<span><span class="dt-clip" title="${esc(x.name)}">${esc(x.name)}</span><small class="dt-post-under">${esc(x.post)}</small></span></a>${x.pills || ''}</th>
+            <th scope="row"><a class="dt-usher" href="#/members/view?id=${x.member}" data-dt-main data-dt-col="name">${x.face}<span><span class="dt-clip" title="${esc(x.name)}">${esc(x.name)}</span><small class="dt-post-under" title="${esc(x.post)}">${esc(x.post)}</small></span></a>${x.pills || ''}</th>
             ${people.kind.cells(x)}
             <td class="dt-act"><a class="button-icon button-ghost dt-quiet" href="#/chats/view?with=m${x.member}" aria-label="Message ${esc(x.name)}" title="Message">${icon('message')}</a><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
 
