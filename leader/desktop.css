@@ -694,7 +694,7 @@
     .dt-chats .dt-table-tools { flex: none; gap: 10px; margin: 0; border-bottom: 1px solid var(--color-border); }
     .dt-chats .dt-search { min-width: 0; flex: 1; }
     .dt-chats .dt-chips[hidden] { display: none; }
-    .dt-talks { min-height: 0; flex: 1; overflow-y: auto; scrollbar-width: thin; }
+    .dt-talks { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .dt-page .dt-talks :is(ul, li, li > *) { margin: 0; }
     .dt-talks ul { padding: 0; list-style: none; }
     .dt-talks h2 { margin: 0; padding: 14px 18px 8px; font-size: 16px; }
@@ -730,7 +730,8 @@
     .dt-talk-body .chat-not-joined { margin: auto; }
     .dt-talk-body .chat-screen { min-height: 0; flex: 1; gap: 0; }
     /* The app measures the height for a phone screen; here the panel gives it. */
-    .dt-talk-body .chat-log { height: auto !important; min-height: 0 !important; max-height: none !important; flex: 1; padding: 16px 20px; scrollbar-width: thin; }
+    .dt-talk-body .chat-log { height: auto !important; min-height: 0 !important; max-height: none !important; flex: 1; padding: 16px 10px 16px 20px; scrollbar-width: thin; scrollbar-gutter: stable; }
+    .dt-talk-body .chat-log:focus-visible { outline-offset: -3px; }
     .dt-talk-body .chat-log > :first-child { margin-top: auto; }
     .dt-talk-body .chat-msg { max-width: min(76%, 600px); }
     .dt-talk-body .chat-form { position: static; padding: 12px 20px; background: none; border-top: 1px solid var(--color-border); }
@@ -877,7 +878,7 @@
     .dt-helper .chat-msg [data-dt-copy]:hover { color: var(--color-text); }
     .dt-helper .chat-msg [data-dt-copy] .icon { width: 16px; height: 16px; }
     .dt-helper .ask-more { display: inline; min-height: 32px; width: auto; margin: 0 0 0 8px; }
-    .dt-helper > .dt-helper-side { align-self: start; max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
+    .dt-helper > .dt-helper-side { align-self: start; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .dt-helper-side > * { flex: none; margin: 0; }
     .dt-helper-side h2 { padding: 16px 20px 4px; font-size: 18px; }
     .dt-helper-side h3 { padding: 12px 20px 4px; color: var(--color-text-muted); font-size: 14px; font-weight: 600; }
