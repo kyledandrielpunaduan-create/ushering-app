@@ -303,7 +303,7 @@
     .dt-menu .overflow-item.is-danger { color: var(--color-danger); }
     /* --------------------------------------------------- Assignments: the table always fits, its search and header stay in view */
 
-    html:has(.dt-assign) { scroll-padding-top: calc(var(--topbar-h, 56px) + 110px); }
+    .dt-assign tbody :is(a, button, input, select, textarea) { scroll-margin-top: 112px; }
     .dt-assign .dt-table { overflow: clip; }
     .dt-assign .dt-table table { table-layout: fixed; }
     .dt-assign .dt-table-tools { position: sticky; z-index: 3; top: var(--topbar-h, 56px); min-height: 64px; background: var(--color-surface); }
@@ -389,7 +389,7 @@
     .dt-replace a { width: auto; min-height: 36px; margin: 0; padding: 0 12px; font-size: 14px; white-space: nowrap; }
 
     /* The header stays under the search bar, and rows keep one height; only a row being edited, or one that says why it was refused, grows. */
-    html:has(.dt-people) { scroll-padding-top: calc(var(--topbar-h, 56px) + 110px); }
+    .dt-people tbody :is(a, button, input, select, textarea) { scroll-margin-top: 112px; }
     .dt-people thead th { position: sticky; z-index: 2; top: calc(var(--topbar-h, 56px) + 63px); background: var(--color-surface); border-radius: 0; box-shadow: inset 0 -1px 0 var(--color-border); }
     .dt-avail th.dt-post { width: 26%; }
     /* The app wraps a table in its own scroll box after a save. These tables always fit, and inside that box the header would slip down over the rows. */
