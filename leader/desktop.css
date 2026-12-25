@@ -599,8 +599,8 @@
     .dt-events .dt-what { overflow-wrap: anywhere; }
     .dt-events tbody .dt-what > span.dt-clip { -webkit-line-clamp: 1; overflow-wrap: anywhere; }
     /* Delete stands apart from the other choices. */
-    :is(body:has(.dt-events, .dt-roster) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger { position: relative; margin-top: 13px; }
-    :is(body:has(.dt-events, .dt-roster) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger::before { position: absolute; top: -7px; right: 0; left: 0; border-top: 1px solid var(--color-border); content: ""; }
+    :is(body:has(.dt-events, .dt-roster, .dt-notices) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger { position: relative; margin-top: 13px; }
+    :is(body:has(.dt-events, .dt-roster, .dt-notices) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger::before { position: absolute; top: -7px; right: 0; left: 0; border-top: 1px solid var(--color-border); content: ""; }
     .dt-events tr.is-cancelled :is(.dt-usher, .dt-what) { color: var(--color-text-muted); }
     .dt-events tr.is-cancelled .dt-what { text-decoration: line-through; }
     .dt-seats { display: grid; width: 76px; gap: 5px; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -745,18 +745,24 @@
     .dt-notice-columns { display: grid; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; gap: 20px; }
     .dt-notice-columns > .card { min-width: 0; margin: 0; padding: 0; overflow: clip; }
     .dt-notice-columns > .card > * { margin: 0; }
-    .dt-notices .dt-table-tools { border-bottom: 1px solid var(--color-border); }
+    .dt-notices .dt-table-tools { position: sticky; z-index: 3; top: calc(var(--topbar-h, 56px) - 1px); background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+    .dt-notice-list :is(a, button) { scroll-margin-top: 84px; }
     .dt-notice-list > ul { margin: 0; padding: 0; list-style: none; }
     .dt-notice-list > .notice-danger { margin: 18px; }
     .dt-notice-list .news-row { margin: 0; padding: 16px 12px 18px 20px; }
     .dt-notice-list .news-row[hidden], .dt-notice-list .dt-none[hidden] { display: none; }
     .dt-notice-list .news-row h3 { font-size: 17px; }
     .dt-notice-list .news-row-body { max-width: 72ch; padding: 6px 12px 0 0; }
-    .dt-notice-act { display: flex; flex: none; gap: 2px; margin-top: -4px; }
+    .dt-notice-act { display: flex; flex: none; gap: 17px; margin-top: -4px; }
+    /* Delete stands apart from Pin. */
+    .dt-notice-act [data-dt-notice="delete"] { position: relative; }
+    .dt-notice-act [data-dt-notice="delete"]::before { position: absolute; top: 8px; bottom: 8px; left: -10px; border-left: 1px solid var(--color-border-strong); content: ""; }
     .dt-notice-act button { display: inline-flex; width: auto; min-height: 36px; align-items: center; gap: 6px; margin: 0; padding: 0 10px; font-size: 14px; }
     .dt-notice-act .icon { width: 16px; height: 16px; }
     .dt-notice-list .dt-hint button { width: auto; min-height: 44px; }
     .dt-notice-panel { position: sticky; top: calc(var(--topbar-h, 56px) + 16px); }
+    /* In a low window, or with a tall message box, the button to post can still be reached. */
+    .dt-notice-columns > .dt-notice-panel { max-height: calc(100vh - var(--topbar-h, 56px) - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .dt-notice-panel > header { padding: 16px 20px 14px; border-bottom: 1px solid var(--color-border); }
     .dt-notice-panel h2 { margin: 0; font-size: 20px; line-height: 1.25; }
     .dt-notice-panel header p { margin: 6px 0 0; color: var(--color-text-muted); font-size: 14px; }
@@ -1061,6 +1067,9 @@
 }
 
 @media screen and (min-width: 1025px) and (max-width: 1139px) and (min-height: 501px) {
+    .dt-notice-list .news-row-head { flex-wrap: wrap; }
+    .dt-notice-list .news-row-head .dash-row-text { flex: 1 1 100%; }
+    .dt-notice-act { margin: 0 0 0 -10px; }
     .dt-report-columns { grid-template-columns: 236px minmax(0, 1fr); }
     .dt-report .dt-table :is(th, td) { padding-inline: 5px; }
     .dt-report .dt-table :is(th, td):first-child { padding-left: 14px; }
