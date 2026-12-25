@@ -1088,7 +1088,7 @@
     const hidden = (fields) => Object.entries(fields).map(([name, value]) => `<input type="hidden" name="${name}" value="${esc(value)}">`).join('');
 
     const markButtons = (x, list) => list.map(([value, key, label, tone]) => `<button type="submit" name="status" value="${value}" class="segment" data-tone="${tone}" data-dt-col="${key}" aria-pressed="${x.answer === key}">${label}</button>`).join('');
-    const textCell = (x, text, empty) => `<button type="button" class="dt-reason${text ? '' : ' is-empty'}" data-dt-reason="${x.member}" title="${text ? 'Edit' : ''}">${text ? esc(text) : empty}${icon('edit')}<span class="sr-only"> (${esc(x.name)})</span></button>`;
+    const textCell = (x, text, empty) => `<button type="button" class="dt-reason${text ? '' : ' is-empty'}" data-dt-reason="${x.member}" title="${text ? 'Edit' : ''}">${text ? `<span class="dt-clip" title="${esc(text)}">${esc(text)}</span>` : empty}${icon('edit')}<span class="sr-only"> (${esc(x.name)})</span></button>`;
     const errorHtml = (x) => (x.error ? `<span class="field-error">${esc(x.error)}</span>` : '');
 
     /** Answer, reason and post. */
@@ -1103,7 +1103,7 @@
         return `<td><form method="post" data-action="availability/update" class="dt-answer-form">${hidden(base)}<div class="segmented" role="group" aria-label="Can ${esc(x.name)} serve?">
                 ${markButtons(x, [['Available', 'available', 'Available', 'ok'], ['Unavailable', 'unavailable', 'Can’t', 'danger']])}</div></form>${x.leader ? '<small title="The member can’t change it">Set by leader</small>' : ''}</td>
             <td class="dt-reason-cell">${reason}</td>
-            <td>${x.conflict ? `<div class="dt-conflict">${x.conflict}</div>` : esc(x.post)}${x.replace ? `<div class="dt-replace">${x.replace}</div>` : ''}</td>`;
+            <td><div class="dt-post-line">${x.conflict ? `<div class="dt-conflict">${x.conflict}</div>` : `<span class="dt-clip" title="${esc(x.post)}">${esc(x.post)}</span>`}${x.replace ? `<div class="dt-replace">${x.replace}</div>` : ''}</div></td>`;
     }
 
     /** Post, mark, and the arrival time with the note. */
@@ -1124,7 +1124,7 @@
 
     const personHtml = (x) => `<tr data-key="${x.key}" data-answer="${x.answer}"${people.ticked.has(x.member) ? ' class="is-picked"' : ''}>
             <td class="dt-tick"><label><input type="checkbox" data-dt-tick="${x.member}" data-dt-col="tick"${people.ticked.has(x.member) ? ' checked' : ''}><span class="sr-only">Select ${esc(x.name)}</span></label></td>
-            <th scope="row"><a class="dt-usher" href="#/members/view?id=${x.member}" data-dt-main data-dt-col="name">${x.face}<span>${esc(x.name)}<small class="dt-post-under">${esc(x.post)}</small></span></a>${x.pills || ''}</th>
+            <th scope="row"><a class="dt-usher" href="#/members/view?id=${x.member}" data-dt-main data-dt-col="name">${x.face}<span><span class="dt-clip" title="${esc(x.name)}">${esc(x.name)}</span><small class="dt-post-under">${esc(x.post)}</small></span></a>${x.pills || ''}</th>
             ${people.kind.cells(x)}
             <td class="dt-act"><a class="button-icon button-ghost dt-quiet" href="#/chats/view?with=m${x.member}" aria-label="Message ${esc(x.name)}" title="Message">${icon('message')}</a><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
 
@@ -1233,7 +1233,7 @@
             <div class="dt-table-tools"><label class="dt-search">${icon('search')}<span class="sr-only">Search name or post</span><input type="search" placeholder="Search name or post" autocomplete="off" value="${esc(people.q)}"></label>
                 <div class="dt-chips" role="group" aria-label="Show">${chip('all', 'All')}${Object.entries(kind.answers).map(([key, label]) => chip(key, label)).join('')}</div>
                 <span class="sr-only dt-count" role="status"></span><div class="dt-picked" hidden></div></div>
-            <table><thead></thead><tbody></tbody></table>
+            <table aria-label="${kind.label}"><thead></thead><tbody></tbody></table>
             <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Space</kbd> select <kbd>Enter</kbd> press <span>Right-click a row for more</span></p>
         </section>
     </div>`;
