@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.35';
+    const APP_VERSION = 'web-1.36';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1407,7 +1407,7 @@
                 <h1 class="title chat-title">${esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div><div id="chat-offline"></div>`}
             <div class="chat-screen">
                 <div id="chat-request" data-with="${esc(other)}"></div>
-                <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}" aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
+                <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}"${phone ? '' : ' tabindex="0"'} aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
                 <form class="chat-form" id="chat-form" data-with="${esc(other)}" data-name="${esc(name)}">
                     <label class="sr-only" for="chat-text">${T('Message to', 'Mensahe kay')} ${esc(niceName(name))}</label>
                     <textarea id="chat-text" name="text" rows="1" maxlength="${TEXT_MAX}" placeholder="${T('Message', 'Mensahe')}" enterkeyhint="send" autocomplete="off"></textarea>
