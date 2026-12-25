@@ -2882,7 +2882,7 @@
         }
         const x = talkPerson({ key: talks.chosen, saved: title });
         panel.setAttribute('aria-label', `Chat with ${x.name}`);
-        panel.innerHTML = `<header>${App.Profiles.avatar(x.member, x.name, 'avatar chat-avatar', App.ChatTools.initials(x.name))}<h2>${esc(x.name)}${x.leader ? '<span class="chat-role">Leader</span>' : ''}</h2>
+        panel.innerHTML = `<header>${App.Profiles.avatar(x.member, x.name, 'avatar chat-avatar', App.ChatTools.initials(x.name))}<h2>${esc(x.name)}${x.leader ? '<span class="chat-role">Leader</span>' : ''}${App.Presence.slot(x.member)}</h2>
             ${x.member ? `<a class="button-secondary" href="${esc(link('members/view', { id: x.member }))}">Open profile</a>` : ''}
             <button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header>
             <div class="dt-talk-body"></div>`;

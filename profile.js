@@ -8,10 +8,10 @@
  * Every joined member and the leaders see them. A member who never chose a picture keeps the one the leaders set
  * (config/faces), or the initials.
  *
- *   ProfileCore.create({ T, esc, core, icon, db, stamp, me, theirs, wait, plain, sheet, crop, key, extra, serving })
+ *   ProfileCore.create({ T, esc, core, icon, db, stamp, me, theirs, wait, plain, sheet, crop, key, extra, serving, presence })
  *     theirs(id) = the leaders' picture of a member; sheet(title, html) → { el, close }; crop = App.cropPhoto;
  *     key = where this device keeps the small pictures; extra() = more cards on "My profile";
- *     serving = ServingCore's parts for that page (serving-core.js).
+ *     serving = ServingCore's parts for that page (serving-core.js); presence = the online dot (presence-core.js).
  */
 (function () {
     'use strict';
@@ -80,13 +80,17 @@
             return src ? `<img class="${cls}"${mark} src="${esc(src)}" alt="">` : `<span class="${cls}"${mark} aria-hidden="true">${esc(letters)}</span>`;
         }
 
+        /** The picture itself: it can be in a round box, with the online dot (presence-core.js). */
+        const pictureIn = (el) => (el.tagName === 'IMG' ? el : el.querySelector(':scope > img'));
+
         /** Every picture on the page that is no longer the newest one is put right, without drawing the page again. */
         function repaint() {
             document.querySelectorAll('[data-face]').forEach((el) => {
                 const src = face(el.dataset.face);
-                if (src ? el.getAttribute('src') === src || el.dataset.small === src : el.tagName !== 'IMG') return;
+                const img = pictureIn(el);
+                if (src ? img && (img.getAttribute('src') === src || img.dataset.small === src) : !img) return;
                 const box = document.createElement('div');
-                box.innerHTML = avatar(el.dataset.face, '', el.className, el.dataset.letters);
+                box.innerHTML = avatar(el.dataset.face, '', el.className.replace(' pf-pic', ''), el.dataset.letters);
                 el.replaceWith(box.firstChild);
             });
         }
@@ -182,13 +186,14 @@
                 <div class="pf-note" role="status">${n ? `<p class="${n.bad ? 'is-bad' : n.wait ? 'is-wait' : 'is-ok'}">${esc(n.text)}</p>${n.bad && page.retry ? `<button type="button" class="button-secondary" data-pf="retry">${T('Try again', 'Subukan ulit')}</button>` : ''}` : ''}</div>
                 <div class="pf-main">
                     <div class="pf-who"><button type="button" class="pf-photo" data-pf="photo" aria-label="${T('Change your picture', 'Palitan ang picture mo')}">${big('pf-face')}<span class="pf-cam" aria-hidden="true">${o.icon('camera')}</span></button>
-                        <h2 class="pf-name">${esc(name())}</h2></div>
+                        <div class="pf-id"><h2 class="pf-name">${esc(name())}</h2>${o.presence.slot(o.me().id)}</div></div>
                     <section class="uh-card uh-pad pf-bio"><h3>Bio</h3>${bioHtml()}</section>
                     <button type="button" class="button-secondary pf-change" data-pf="photo">${T('Change picture', 'Palitan ang picture')}</button>
                 </div>
+                ${o.presence.choice('pf-narrow')}
                 ${o.serving.slot('note', 'pf-narrow')}
                 ${o.serving.slot('stats', 'pf-serving')}
-                <div class="pf-side">${o.serving.slot('note', 'pf-wide')}${o.extra ? o.extra() : ''}
+                <div class="pf-side">${o.serving.slot('note', 'pf-wide')}${o.extra ? o.extra() : ''}${o.presence.choice('pf-wide')}
                     <p class="help pf-seen">${T('Your picture and bio are seen by all members and leaders who use the app.', 'Nakikita ng lahat ng member at leader na gumagamit ng app ang picture at bio mo.')}</p></div>`;
             page.el.classList.toggle('is-busy', page.busy);
             if (page.busy) page.el.querySelectorAll('.pf-main button, .pf-main textarea').forEach((el) => { el.disabled = true; });
@@ -273,7 +278,7 @@
 
         /** Picture and bio of a member, from the line-up or a chat. */
         async function person(id, raw) {
-            const s = o.sheet(esc(B.niceName(raw)), `<div class="pf-person">${avatar(id, raw, 'pf-face')}<p class="pf-text" role="status">${T('Loading…', 'Naglo-load…')}</p></div>`);
+            const s = o.sheet(esc(B.niceName(raw)), `<div class="pf-person">${avatar(id, raw, 'pf-face')}${o.presence.slot(id)}<p class="pf-text" role="status">${T('Loading…', 'Naglo-load…')}</p></div>`);
             const text = s.el.querySelector('.pf-text');
             try {
                 const data = await read(id);
@@ -313,7 +318,7 @@
             send({ bio }, bio ? T('Your bio is saved.', 'Na-save ang bio mo.') : T('Your bio is removed.', 'Inalis na ang bio mo.'));
         }, true);
 
-        return { chosen, face, avatar, repaint, start, forget, read, show, take, person, typing: () => page.editing || page.busy, redraw: draw };
+        return { chosen, face, avatar, pictureIn, repaint, start, forget, read, show, take, person, typing: () => page.editing || page.busy, redraw: draw };
     }
 
     window.ProfileCore = { create, BIO_MAX, cleanBio, kindOf };

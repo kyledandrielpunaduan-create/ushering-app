@@ -22,6 +22,17 @@
         me: () => (usher() ? Number((I().usherInfo() || {}).memberId) || 0 : 0),
     });
 
+    /* The online dot (presence-core.js). A leader sees the members' dots and has none. */
+    const presence = window.PresenceCore.create({
+        T, styles: { group: 'usher-lang', button: 'usher-lang-btn' },
+        db: () => I().fb.db,
+        rt: () => I().realtime(),
+        uid: () => { const u = I().currentUser && I().currentUser(); return (u && u.uid) || ''; },
+        me: () => (usher() ? Number((I().usherInfo() || {}).memberId) || 0 : 0),
+        leader: () => !usher(),
+        wait: (promise, ms) => I().withTimeout(promise, ms),
+    });
+
     const core = window.ProfileCore.create({
         T, esc, icon, core: window.BoardCore,
         key: 'ushering-member-faces',
@@ -34,6 +45,7 @@
         sheet: (title, html) => ({ el: App.openSheet({ title, id: 'profile-sheet', className: 'uh-menu pf-sheet', html }), close: () => App.closeSheet() }),
         crop: (file, options) => App.cropPhoto(file, options),
         serving,
+        presence,
     });
 
     /** For the pictures of the leader app's own lists: they change by themselves too. */
@@ -55,8 +67,9 @@
             try {
                 const data = await core.read(id);
                 const src = core.chosen(id) ? window.BoardCore.safeFace(data.photo) : '';
-                const img = src && document.querySelector(`.profile-avatar-button [data-face="${id}"]`);
-                if (img && img.tagName === 'IMG') { img.dataset.small = core.face(id); img.src = src; }
+                const face = src && document.querySelector(`.profile-avatar-button [data-face="${id}"]`);
+                const img = face && core.pictureIn(face);
+                if (img) { img.dataset.small = core.face(id); img.src = src; }
                 box.querySelector('p').textContent = data.bio || '';
                 box.hidden = !data.bio;
             } catch (error) {
@@ -146,6 +159,7 @@
             if (core.chosen(x.id) !== null) await I().withTimeout(I().fb.db.doc('config/memberFaces').update({ ['faces.m' + x.id]: window.firebase.firestore.FieldValue.delete() }), 15000);
             await I().withTimeout(I().fb.db.doc('profiles/m' + x.id).delete(), 15000);
             await I().withTimeout(I().fb.db.doc('memberNotes/m' + x.id).delete(), 15000);
+            await presence.drop(null, x.id);
         }
         setGone(list.filter((x) => !due.includes(x)));
     }
@@ -166,6 +180,7 @@
         const info = usher() ? I().usherInfo() : null;
         if (I().fb.db && user && (usher() ? info && info.uid === user.uid : !user.isAnonymous)) {
             core.start();
+            presence.start();
             if (usher()) serving.start();
         }
         if (I().fb.db) fill();
@@ -174,6 +189,7 @@
             O().ensureFirebase().catch((error) => console.warn(error)).then(async () => {
                 if (!page.isConnected) return;
                 core.start();
+                presence.start();
                 serving.start();
                 await core.show(page);
                 if (pending) { const blob = pending; pending = null; core.take(blob); }
@@ -194,5 +210,6 @@
     }, true);
 
     App.MyServing = serving;
+    App.Presence = presence;
     App.Profiles = Object.assign(core, { mark, removed, clean, takePending });
 }());

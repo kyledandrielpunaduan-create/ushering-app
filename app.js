@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.43';
+    const APP_VERSION = 'web-1.44';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -106,6 +106,7 @@
                 [STORE, HOME_KEY, FACES_KEY].forEach((k) => localStorage.removeItem(k));
                 PF.forget();
                 SV.forget();
+                PR.forget();
             }
         } catch (_) { /* private mode */ }
     }
@@ -1419,7 +1420,7 @@
         const box = `
             ${phone ? `<h1 class="title">${esc(niceName(name))}</h1>${offline ? HV.updated(true, 'chat', T('These are the saved messages. You can send when you have internet again.', 'Ito ang mga naka-save na mensahe. Makakapag-send ka kapag may internet na.')) : ''}` : `<div class="chat-head"><a class="back-link" href="#chats" aria-label="${T('Back to messages', 'Bumalik sa mga mensahe')}">‹</a>
                 ${HV ? PF.avatar(/^m/.test(other) ? other.slice(1) : 0, name, 'chat-avatar') : ''}
-                <h1 class="title chat-title">${/^m/.test(other) ? `<button type="button" class="pf-open" data-person="${esc(other.slice(1))}" data-name="${esc(name)}">${esc(niceName(name))}</button>` : esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div><div id="chat-offline"></div>`}
+                <h1 class="title chat-title">${/^m/.test(other) ? `<button type="button" class="pf-open" data-person="${esc(other.slice(1))}" data-name="${esc(name)}">${esc(niceName(name))}</button>` : esc(niceName(name))}</h1>${/^l/.test(other) ? '<span class="chat-role">Leader</span>' : ''}${/^m/.test(other) ? PR.slot(other.slice(1), 'pr-chat') : ''}${/^m/.test(other) ? '<p class="wide-only chat-about" id="chat-about"></p>' : ''}</div><div id="chat-offline"></div>`}
             <div class="chat-screen">
                 <div id="chat-request" data-with="${esc(other)}"></div>
                 <ul class="chat-log" id="chat-log" data-chat-id="${esc(chatId)}"${phone ? '' : ' tabindex="0"'} aria-live="polite" aria-label="${T('Messages with', 'Mga mensahe kay')} ${esc(niceName(name))}"><li class="chat-empty">${T('Loading…', 'Naglo-load…')}</li></ul>
@@ -1618,6 +1619,27 @@
         T, esc, icon: (name) => HV.icon(name), key: 'usher-web-serving', pill: (tone, text) => HV.pill(tone, text), day: (date) => HV.day(date), today: () => todayIso(),
         db: () => ensureFirebase().db, me: () => Number((load() || {}).memberId) || 0,
     });
+    /* web-1.44: the online dot (presence.js, the same file as in the Android app). */
+    async function realtime() {
+        const { app } = ensureFirebase();
+        if (!firebase.database) {
+            await new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = 'vendor/firebase-database-compat.js';
+                s.onload = resolve;
+                s.onerror = () => { s.remove(); reject(new Error('offline')); };
+                document.head.append(s);
+            });
+        }
+        const rt = app.database(cfg.firebase.databaseURL || `https://${cfg.firebase.projectId}-default-rtdb.asia-southeast1.firebasedatabase.app`);
+        if (cfg.emulator && !fb.rt) rt.useEmulator('127.0.0.1', 9000);
+        fb.rt = rt;
+        return rt;
+    }
+    const PR = window.PresenceCore.create({
+        T, styles: { group: 'lang', button: 'lang-btn' }, rt: realtime, db: () => ensureFirebase().db, wait: (promise, ms) => withTimeout(promise, ms),
+        uid: () => (fb && fb.auth.currentUser ? fb.auth.currentUser.uid : ''), me: () => Number((load() || {}).memberId) || 0, leader: () => false,
+    });
     const PF = window.ProfileCore.create({
         T, esc, core: B, icon: (name) => HV.icon(name), key: 'usher-web-member-faces', plain: (error) => plain(error),
         db: () => ensureFirebase().db, stamp: ts, wait: (promise, ms) => withTimeout(promise, ms),
@@ -1625,6 +1647,7 @@
         theirs: (id) => faces['m' + Number(id)],
         crop: (file, options) => window.PhotoCrop.cropPhoto(file, options),
         serving: SV,
+        presence: PR,
         sheet: (title, html) => { const el = openSheet('uh-profile', title, html, () => {}); el.classList.add('pf-sheet'); return { el, close: () => el.close() }; },
         extra: () => `<section class="uh-card uh-pad"><h3>${T('Theme', 'Kulay ng app')}</h3>${themeSwitch()}
             <p class="help">${T('System follows the light or dark setting of this device. Your choice stays on this device only.', 'Sinusunod ng System ang light o dark na setting ng device na ito. Sa device na ito lang ang pinili mo.')}</p></section>`,
@@ -1638,6 +1661,7 @@
         try { await withTimeout(ensureFirebase().ready, NET_MS); } catch (error) { console.warn(error); }
         if (!el.isConnected) return;
         PF.start();
+        PR.start();
         SV.start();
         await PF.show(el);
     }
@@ -1761,7 +1785,6 @@
         const name = info ? HV && HV.first(info.name) : '';
         const title = sub || !on ? sub || 'Ushering Ministry' : { home: `Hi${name ? ', ' + name : ''}!`, answer: T('Answer', 'Sagot'), schedule: 'Schedule', messages: T('Messages', 'Mga mensahe'), profile: T('My profile', 'Profile ko') }[at];
         const brand = band.querySelector('.band-brand');
-        if (brand.textContent !== title) brand.textContent = title;
         const html = on ? HV.tabs(at, { answer: unanswered, messages: chatCount }) : '';
         if (nav.tabsHtml !== html) { nav.innerHTML = html; nav.tabsHtml = html; }
         nav.hidden = !on;
@@ -1769,6 +1792,8 @@
         /* web-1.42: whose chat it is: a tap shows the picture and the bio. */
         const face = band.querySelector('.pf-band');
         const who = /^m/.test(chat) && chatWith && chatWith.key === chat && chatWith.name ? chat.slice(1) : '';
+        const line = esc(title) + PR.slot(who, 'pr-band');
+        if (brand.line !== line) { brand.innerHTML = line; brand.line = line; }
         if (face && face.dataset.person !== who) face.remove();
         if (who && !(face && face.isConnected)) {
             brand.insertAdjacentHTML('beforebegin', `<button type="button" class="pf-band" data-person="${esc(who)}" data-name="${esc(chatWith.name)}" aria-label="${T('Picture and bio of', 'Picture at bio ni')} ${esc(chatWith.name)}">${PF.avatar(who, chatWith.name, '')}</button>`);
@@ -2176,7 +2201,7 @@
         main.innerHTML = html;
         placeBell();
         placeRail();
-        if (fb && fb.auth.currentUser && load()) { PF.start(); SV.start(); }
+        if (fb && fb.auth.currentUser && load()) { PF.start(); PR.start(); SV.start(); }
         const first = main.querySelector('[autofocus]');
         if (first && !isIos()) first.focus();
     }
@@ -2809,6 +2834,7 @@
         try {
             const { auth, db } = ensureFirebase();
             if (auth.currentUser) {
+                await PR.forget();
                 try { await withTimeout(db.doc('ushers/' + auth.currentUser.uid).delete(), 10000); } catch (e) { console.warn(e); }
                 await auth.signOut();
             }

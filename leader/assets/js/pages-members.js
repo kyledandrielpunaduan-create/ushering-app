@@ -1107,7 +1107,7 @@
             <h1 class="profile-name">${esc(name)}</h1>
             ${meta ? `<p class="profile-meta">${esc(meta)}</p>` : ''}
             ${member.phone ? `<p class="profile-phone">${esc(member.phone)}</p>` : ''}
-            <p class="profile-status">${statusPill(member.status)}</p>
+            <p class="profile-status">${statusPill(member.status)}${App.Presence.slot(member.id)}</p>
         </div>
     </div>
     ${contact}
