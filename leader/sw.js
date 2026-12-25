@@ -1,8 +1,9 @@
 /*
  * Keeps the leader app's own files, so it opens on this computer without internet.
- * Network first, so an update shows at once. Only touches its own cache, never the usher app's.
+ * From this computer at once (1.22), so it opens without waiting for the internet; each file is also checked in the
+ * background. A new version has a new cache name: it is fetched whole and desktop.js opens it. Only touches its own cache, never the usher app's.
  */
-const CACHE = 'ushering-leader-1.21-899946d3';
+const CACHE = 'ushering-leader-1.22-3588b6e5';
 const FILES = [
     "./",
     "assets/css/app.css",
@@ -73,12 +74,12 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
     const req = event.request;
     if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
-    event.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
-        if (res && res.ok) {
-            const copy = res.clone();
-            event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)));
-        }
+    const cache = caches.open(CACHE);
+    const kept = cache.then((c) => c.match(req, { ignoreSearch: true }));
+    const fresh = fetch(req, { cache: 'no-cache' }).then(async (res) => {
+        if (res && res.ok) await (await cache).put(req, res.clone());
         return res;
-    }).catch(() => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true })
-        .then((hit) => hit || (req.mode === 'navigate' ? c.match('./') : Response.error())))));
+    });
+    event.waitUntil(fresh.catch(() => {}));
+    event.respondWith(kept.then((hit) => hit || fresh.catch(async () => (req.mode === 'navigate' && await (await cache).match('./')) || Response.error())));
 });

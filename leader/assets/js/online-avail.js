@@ -141,16 +141,15 @@
 
     /* ============================================================ USHER */
 
-    /** The services of the next weeks that a member can answer for, and their own answers. */
-    async function loadServices(info) {
+    /** The services from today on that a member can answer for, soonest first. */
+    function comingEvents() {
         const { fb, todayIso, addDays } = I();
-        const today = todayIso();
-        const [evSnap, avSnap] = await Promise.all([
-            getDocs(fb.db.collection('events').where('date', '>=', today).where('date', '<=', addDays(today, DAYS_AHEAD)).orderBy('date').limit(40)),
-            getDocs(fb.db.collection('availability').where('memberId', '==', info.memberId)),
-        ]);
-        const answers = new Map();
-        avSnap.forEach((d) => { const v = d.data(); answers.set(Number(v.eventId), v); });
+        return getDocs(fb.db.collection('events').where('date', '>=', todayIso()).where('date', '<=', addDays(todayIso(), DAYS_AHEAD)).orderBy('date').limit(40));
+    }
+
+    /** The services of the next weeks and the member's own answers. jobs = { coming, answers }: already being loaded for the page. */
+    async function loadServices(info, jobs) {
+        const [evSnap, answers] = await Promise.all([jobs ? jobs.coming : comingEvents(), jobs ? jobs.answers : loadAnswers(info)]);
         const events = [];
         evSnap.forEach((d) => {
             const v = d.data();
@@ -173,8 +172,8 @@
     }
 
     /** 1.37: how many services still wait for this member's answer, for the Sagot tab. */
-    async function countOpen(info, duties, replies) {
-        const { events, answers } = await loadServices(info);
+    async function countOpen(info, duties, replies, jobs) {
+        const { events, answers } = await loadServices(info, jobs);
         return events.filter((e) => wordOn(e, answers, duties, replies).s === 'none').length;
     }
 
@@ -786,7 +785,7 @@
     }
 
     App.OnlineAvail = {
-        countOpen, startLeader, stopLeader, addDocs, beforePublish, afterPublish, leaderCard, handlePost,
+        countOpen, comingEvents, startLeader, stopLeader, addDocs, beforePublish, afterPublish, leaderCard, handlePost,
         registerLeaderDevice, callRelay, relayUrlFresh, applyAway, REASONS, relayUrl, loadAnswers, reasonPicker, reasonText, pendingNote,
         _state: leaderState,
     };

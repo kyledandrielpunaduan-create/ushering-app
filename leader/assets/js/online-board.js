@@ -559,18 +559,18 @@
     }
 
     /** Coming services, their boards and the announcements, for the member screens. */
-    async function loadShared() {
+    async function loadShared(comingJob) {
         const db = I().fb.db;
         const today = I().todayIso();
         const until = B().addDays(today, B().SCHEDULE_DAYS);
         const [evSnap, boardSnap, newsSnap, facesSnap] = await Promise.all([
-            getQuiet(db.collection('events').where('date', '>=', today).where('date', '<=', until).orderBy('date').limit(40)).catch(() => null),
+            (comingJob || getQuiet(db.collection('events').where('date', '>=', today).where('date', '<=', until).orderBy('date').limit(40))).catch(() => null),
             getQuiet(db.collection('board').where('date', '>=', today).limit(40)).catch(() => null),
             getQuiet(db.collection('announcements').orderBy('at', 'desc').limit(NEWS_MAX)).catch(() => null),
             getQuiet(db.doc('config/faces')).catch(() => null),
         ]);
         if (facesSnap && facesSnap.exists) memberFaces = (facesSnap.data() || {}).faces || {};
-        const events = evSnap ? list(evSnap).map((e) => Object.assign(e, { id: Number(e.id) })) : [];
+        const events = evSnap ? list(evSnap).filter((e) => e.date <= until).map((e) => Object.assign(e, { id: Number(e.id) })) : [];
         const boards = new Map(boardSnap ? list(boardSnap).map((b) => [Number(b.id), b]) : []);
         const news = newsSnap ? list(newsSnap) : [];
         /* known: the services that exist; null when they could not be read. */
@@ -603,31 +603,32 @@
         App.OnlineHome.redrawMates((eventId) => view(events, byId, requests, eventId));
     }
 
-    async function usherHome(me, duties, events, requests, answers) {
+    /** jobs = { shared: loadShared(), chats: unreadChats() }, already being loaded. */
+    async function usherHome(me, duties, events, requests, answers, jobs) {
         let shared = { events: [], boards: new Map(), news: [] };
-        try { shared = await loadShared(); } catch (error) { console.warn(error); }
-        /* The home screen loads the member's answers only when they have duties. */
-        let mine = answers;
-        if ((!mine || !mine.size) && App.OnlineAvail && App.OnlineAvail.loadAnswers) mine = await App.OnlineAvail.loadAnswers(me).catch(() => new Map());
-        const feed = await memberFeed(me, { duties, events, requests, answers: mine, news: shared.news, known: shared.known });
+        try { shared = await jobs.shared; } catch (error) { console.warn(error); }
+        const feed = await memberFeed(me, { duties, events, requests, answers, news: shared.news, known: shared.known, chats: jobs.chats });
         bell.count = memberStore().unread(feed);
         homeShown = B().homeSig(shared.events, me.memberId);
-        const card = homeCard(me, shared.events, shared.boards, requests);
+        return shared;
+    }
+
+    /** What Home shows of loadShared(): the newest announcement and the line-up. */
+    function homeParts(me, shared, requests) {
         return {
-            top: App.OnlineHome.newsRow(shared.news) + card,
+            top: App.OnlineHome.newsRow(shared.news) + homeCard(me, shared.events, shared.boards, requests),
             view: (eventId) => view(shared.events, shared.boards, requests, eventId),
             known: shared.known || null,
-            count: bell.count,
         };
     }
 
     async function memberFeed(me, src) {
         const c = ctx(me.memberId);
         let chats = [];
-        if (App.OnlineChat && App.OnlineChat.unreadChats) chats = await App.OnlineChat.unreadChats().catch(() => []);
+        if (App.OnlineChat && App.OnlineChat.unreadChats) chats = await (src.chats || App.OnlineChat.unreadChats()).catch(() => []);
         const reqs = src.requests ? Array.from(src.requests.values ? src.requests.values() : src.requests) : [];
         const calls = App.OnlineReply ? await App.OnlineReply.core.feedCalls() : [];
-        const items = B().usherFeed(c, Object.assign({ calls, me: me.memberId, chats: chats.map((x) => Object.assign({ unread: true }, x)), requests: reqs }, src), memberStore());
+        const items = B().usherFeed(c, Object.assign({ calls, me: me.memberId }, src, { chats: chats.map((x) => Object.assign({ unread: true }, x)), requests: reqs }), memberStore());
         /* 1.38: a leader's change of an answer shows on the Sagot page. */
         return items.map((i) => (i.key.startsWith('ovr:') ? Object.assign({}, i, { href: '#/usher/answer' }) : i));
     }
@@ -880,5 +881,5 @@
         bellTimer = setTimeout(() => { refreshLeaderBell(); }, 400);
     });
 
-    App.OnlineBoard = { addDocs, localFacts, dashboardLineup, postWords, markMine, usherHome, publishFaces, homeShown: () => homeShown, redrawHome, bellHtml, loadShared, leaderFeed, memberFeed, _bell: bell, docId };
+    App.OnlineBoard = { addDocs, localFacts, dashboardLineup, postWords, markMine, usherHome, homeParts, faces: (next) => { if (next) memberFaces = next; return memberFaces; }, publishFaces, homeShown: () => homeShown, redrawHome, bellHtml, loadShared, leaderFeed, memberFeed, _bell: bell, docId };
 }());

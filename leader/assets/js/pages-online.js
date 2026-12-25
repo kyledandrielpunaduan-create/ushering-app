@@ -37,6 +37,7 @@
         enabled: 'ushering-online-enabled',
         mode: 'ushering-online-mode',
         usher: 'ushering-online-usher',
+        home: 'ushering-online-home',
         link: 'ushering-online-download-link',
         lastSync: 'ushering-online-last-sync',
         emulator: 'ushering-online-emulator',
@@ -174,6 +175,7 @@
             if (existing && existing.dataset.loaded) return resolve();
             const s = document.createElement('script');
             s.src = src;
+            s.async = false; // fetched together, run in the order they were asked for
             s.dataset.src = src;
             s.onload = () => { s.dataset.loaded = '1'; resolve(); };
             s.onerror = () => reject(new Error('A part of the app could not be loaded (' + src + ').'));
@@ -188,9 +190,8 @@
         const cfg = config();
         if (!cfg) return Promise.reject(new Error('The online settings are not set up yet.'));
         fb.loading = (async () => {
-            if (!window.firebase || !window.firebase.initializeApp) await loadScript('vendor/firebase-app-compat.js');
-            if (!window.firebase.auth) await loadScript('vendor/firebase-auth-compat.js');
-            if (!window.firebase.firestore) await loadScript('vendor/firebase-firestore-compat.js');
+            const has = window.firebase && window.firebase.initializeApp ? window.firebase : {};
+            await Promise.all([['initializeApp', 'app'], ['auth', 'auth'], ['firestore', 'firestore']].filter(([k]) => !has[k]).map(([, part]) => loadScript(`vendor/firebase-${part}-compat.js`)));
             const app = window.firebase.apps.find((a) => a.name === 'leader') || window.firebase.initializeApp(cfg, 'leader');
             const auth = app.auth();
             const db = app.firestore();
@@ -1024,17 +1025,24 @@
             if (v.by === me) return;
             changes.push({ tbl: v.t, id: v.id, data: v.del ? null : decodeRow(v.d) });
         });
+        let saved = null;
         if (changes.length) {
             const result = DB.sync.apply(changes);
             if (result.applied) {
                 data.received += result.applied;
-                DB.persist().catch((e) => console.warn(e));
+                saved = DB.persist();
                 if (typeof window.App.cancelUndo === 'function') window.App.cancelUndo();
                 refreshAfterRemote();
                 scheduleSync(5000);
             }
         }
-        if (newest) setJson(dataKey('data-cursor'), { s: newest.seconds, n: newest.nanoseconds });
+        /* 1.49: only once the changes are really saved here. Closed before that (or no space), they are asked for again. */
+        if (newest) {
+            const key = dataKey('data-cursor');
+            const cursor = { s: newest.seconds, n: newest.nanoseconds };
+            if (saved) saved.then((ok) => { if (ok) setJson(key, cursor); });
+            else setJson(key, cursor);
+        }
         data.lastPull = Date.now();
     }
 
@@ -1995,7 +2003,14 @@
             </li>`;
     }
 
-    async function loadDuties(info) {
+    /** The past duties that Home lists, newest first. */
+    const pastDuties = (duties) => duties.filter((d) => d.date < todayIso()).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+
+    /**
+     * This member's duties and the services of those that are shown: the coming ones and the last ones.
+     * comingJob = online-avail.js comingEvents() when the page loads them anyway: those are not asked for one by one.
+     */
+    async function loadDuties(info, comingJob) {
         const db = fb.db;
         let snap;
         try {
@@ -2006,9 +2021,13 @@
         }
         const duties = [];
         snap.forEach((doc) => duties.push(Object.assign({ id: doc.id }, doc.data())));
-        const eventIds = [...new Set(duties.map((d) => d.eventId))];
+        const eventIds = [...new Set(duties.filter((d) => d.date >= todayIso()).concat(pastDuties(duties)).map((d) => d.eventId))];
+        const coming = new Map();
+        const comingSnap = comingJob ? await comingJob.catch(() => null) : null;
+        if (comingSnap) comingSnap.forEach((doc) => coming.set(Number(doc.id), doc.data()));
         const events = new Map();
         await Promise.all(eventIds.map(async (id) => {
+            if (coming.has(Number(id))) { events.set(id, coming.get(Number(id))); return; }
             try {
                 const ev = await withTimeout(db.doc('events/' + id).get(), 8000);
                 if (ev.exists) events.set(id, ev.data());
@@ -2041,6 +2060,124 @@
         return '';
     }
 
+    /** Everything Home shows. All of it is asked for at once (1.49), and each thing only once. */
+    async function loadHome(info) {
+        const App = window.App;
+        const RP = App.OnlineReply ? App.OnlineReply.core : null;
+        const chat = App.OnlineChat;
+        const jobs = {
+            coming: AV().comingEvents(), answers: AV().loadAnswers(info),
+            chats: chat ? chat.unreadChats() : Promise.resolve([]), people: chat ? chat.loadDirectory() : Promise.resolve([]),
+        };
+        jobs.shared = App.OnlineBoard.loadShared(jobs.coming);
+        const dutiesJob = loadDuties(info, jobs.coming);
+        /* One that fails is handled where it is used; another may have ended the page by then. */
+        Object.values(jobs).concat(dutiesJob).forEach((job) => job.catch(() => {}));
+        const [{ duties, events, fromCache }, answers, requests, replies, people, chats] = await Promise.all([dutiesJob, jobs.answers.catch(() => new Map()), PX().loadToday(),
+            RP ? RP.load() : null, jobs.people.catch(() => []), jobs.chats.catch(() => [])]);
+        /* 1.17: the newest announcement and the live board of the next service (online-board.js). */
+        const shared = await App.OnlineBoard.usherHome(info, duties, events, requests, answers, jobs).catch((e) => { console.warn(e); return null; });
+        const open = await AV().countOpen(info, duties.filter((d) => d.date >= todayIso()), replies, jobs).catch((e) => { console.warn(e); return 0; });
+        App.OnlineHome.setBadges({ messages: chats.length, answer: open });
+        return { duties, events, fromCache, answers, requests, replies, people, shared, badges: { messages: chats.length, answer: open } };
+    }
+
+    /*
+     * 1.49: the app opens with what Home showed last, while the schedule is loaded again. The data is kept, not
+     * the page: "tomorrow" is worked out again. online-home.js turns the buttons off until the new one is there.
+     */
+    function keepHome(info, x) {
+        const now = usherInfo();
+        if (!usherMode() || !now || now.uid !== info.uid) return; // left the schedule meanwhile
+        const BC = window.BoardCore;
+        try {
+            const duties = x.duties.filter((d) => d.date >= todayIso()).concat(pastDuties(x.duties));
+            localStorage.setItem(KEYS.home, JSON.stringify(BC.pack({ v: 1, uid: info.uid, day: todayIso(), at: Date.now(), bell: window.App.OnlineBoard._bell.count,
+                faces: window.App.OnlineBoard.faces(), x: Object.assign({}, x, { duties, people: x.people.filter((p) => p.kind === 'leader') }) })));
+        } catch (error) {
+            console.warn(error); // full: the next start loads first, as before
+            setItem(KEYS.home, null);
+        }
+    }
+
+    /** Home from the saved copy, or '' when there is none that can be used. */
+    function savedHome(info) {
+        try {
+            const kept = window.BoardCore.unpack(getJson(KEYS.home, null));
+            if (!kept || kept.v !== 1 || kept.uid !== info.uid || Date.now() - kept.at > 14 * 86400000) return '';
+            const x = kept.x;
+            if (kept.day !== todayIso()) x.requests = new Map();
+            x.shared.events = x.shared.events.filter((e) => e.date >= todayIso());
+            window.App.OnlineBoard.faces(kept.faces);
+            window.App.OnlineBoard._bell.count = kept.bell;
+            window.App.OnlineHome.setBadges(x.badges);
+            return homeBody(info, x, null, '', true);
+        } catch (error) {
+            console.warn(error);
+            return '';
+        }
+    }
+
+    /** The page itself, from what loadHome() gave. notify = notificationRow(); saved = from the saved copy. */
+    function homeBody(info, x, query, notify, saved) {
+        const H = window.App.OnlineHome;
+        const RP = window.App.OnlineReply ? window.App.OnlineReply.core : null;
+        const { duties, events, fromCache, answers, requests, replies, people, shared } = x;
+        const today = todayIso();
+        const upcoming = duties.filter((d) => d.date >= today).sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
+        const past = pastDuties(duties);
+        const lead = people.find((p) => p.kind === 'leader');
+        const leaderKey = lead ? lead.key : '';
+        const board = shared ? window.App.OnlineBoard.homeParts(info, shared, requests) : null;
+        const wanted = field(query && query.proxy);
+        const known = shared && shared.known;
+        const ctx = { events, answers, leaderKey, requests, people, replies };
+        const replyOf = (d) => (replies ? replies.replies.get(String(d.id)) : null);
+        const standing = (d) => H.standing(d, replyOf(d), answers.get(Number(d.eventId)), d.date === today && requests ? requests.get(String(d.id)) : null, isCancelled(d, events.get(d.eventId)));
+
+        /* The dark card: the next duty that is still this member's. */
+        const next = upcoming.find((d) => (d.status === 'Assigned' || d.status === 'Served') && !isCancelled(d, events.get(d.eventId)));
+        let top = H.noDuty();
+        if (next) {
+            const st = standing(next);
+            const word = replyOf(next) || answers.get(Number(next.eventId));
+            const view = board ? board.view(Number(next.eventId)) : {};
+            top = H.hero({
+                d: next, st, ev: view.ev || events.get(next.eventId), board: view.board, box: dutyActions(next, ctx).html,
+                sent: next.date > today && !st.none && word && (word.status === 'accepted' || word.status === 'declined' || word.by === 'member') ? !!word.at : null,
+            });
+        }
+
+        /* What else needs this member: posts that others declined, and their own other duties without an answer. */
+        const row = (d) => {
+            const st = standing(d);
+            const none = st.none && replies;
+            const has = String(d.id) === wanted;
+            return { none, html: H.line(none ? 'clock' : 'calendar', none ? T('Another duty to answer', 'May isa ka pang duty na sasagutin') : esc(d.role),
+                `${none ? esc(d.role) + ' · ' : ''}${esc(H.day(d.date))}${none ? '' : ` · ${st.text}`}`, `<ul class="usher-duties">${dutyCard(d, ctx)}</ul>`, { open: has || d.date === today }) };
+        };
+        const others = upcoming.filter((d) => d !== next).map(row);
+        const calls = RP && replies ? Array.from(replies.calls.values()).sort((a, b) => a.date.localeCompare(b.date)).map((c) => {
+            const card = RP.callList({ replies: replies.replies, calls: new Map([[c.id, c]]) }, duties, wanted, known);
+            const offered = c.willing && c.willing['m' + Number(info.memberId)];
+            return card ? H.line('members', offered ? T('You offered to take a post', 'Sinabi mong puwede kang pumalit') : T('Can you take someone’s place?', 'Puwede ka bang pumalit?'),
+                `${esc(c.role)} · ${esc(H.day(c.date))} · ${T('for', 'para kay')} ${esc(window.BoardCore.niceName(c.memberName))}`, card, { open: c.id === wanted }) : '';
+        }).filter(Boolean) : [];
+        const needed = calls.concat(others.filter((x) => x.none).map((x) => x.html));
+        const rest = others.filter((x) => !x.none).map((x) => x.html);
+        const section = (title, list) => (list.length ? `<section><div class="dash-section-head"><h2>${title}</h2><span class="uh-aside">${list.length}</span></div><div class="uh-card">${list.join('')}</div></section>` : '');
+        return `
+            ${fromCache ? H.updated(true) : ''}
+            ${top}
+            ${fromCache ? '' : (saved ? H.updating() : H.updated(false))}
+            ${PX().usherList(info, requests && window.BoardCore.liveRequests(requests, known), duties, wanted, people, replies)}
+            ${notify}
+            ${section(T('You are needed here too', 'Kailangan ka rin dito'), needed)}
+            ${section(T('Your other duties', 'Iba mo pang duty'), rest)}
+            ${board ? board.top : ''}
+            ${past.length ? `<details class="usher-past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="usher-duties">${past.map((d) => dutyCard(d, { events })).join('')}</ul></details>` : ''}`;
+    }
+
     /**
      * 1.37: Home answers three things without scrolling: when and where, which post and with whom, and what is
      * still to be answered. The display is in online-home.js; what is loaded and sent is as before.
@@ -2055,7 +2192,7 @@
         const hello = `Hi${info.name ? ', ' + H.first(info.name) : ''}!`;
         const page = (html) => usherPage('Home', html, { bell: true, tab: 'home', hello });
         const flashed = takeFlash();
-        const loaded = H.skeleton(page, 'usher/home', 'home');
+        const loaded = H.skeleton(page, 'usher/home', 'home', '', query && query.proxy ? null : () => savedHome(info));
         let body = '';
         try {
             await withTimeout(ensureFirebase(), 15000, T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
@@ -2063,84 +2200,21 @@
             if (!user || user.uid !== info.uid) {
                 setItem(KEYS.mode, null);
                 setJson(KEYS.usher, null);
+                setItem(KEYS.home, null);
                 setFlash('error', T('This computer was signed out of the schedule. Ask your leader for a new code.', 'Na-sign out ang phone na ito sa schedule. Humingi sa leader mo ng bagong code.'));
                 return redirect('usher/join');
             }
             PX().stopWatch();
-            const { duties, events, fromCache } = await loadDuties(info);
-            const today = todayIso();
-            const upcoming = duties.filter((d) => d.date >= today).sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
-            const past = duties.filter((d) => d.date < today).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
-            const answers = upcoming.length && AV() && AV().loadAnswers ? await AV().loadAnswers(info).catch(() => new Map()) : new Map();
-            const requests = await PX().loadToday();
-            const RP = window.App.OnlineReply ? window.App.OnlineReply.core : null;
-            const replies = RP ? await RP.load() : null;
-            PX().watchHome(info, duties, requests, replies);
-            let leaderKey = '';
-            let people = [];
-            if (window.App.OnlineChat) {
-                try {
-                    people = await window.App.OnlineChat.loadDirectory();
-                    const lead = people.find((p) => p.kind === 'leader');
-                    leaderKey = lead ? lead.key : '';
-                } catch (_) { /* no directory yet */ }
-                H.setBadges({ messages: await window.App.OnlineChat.unreadCount().catch(() => 0) });
-            }
-            /* 1.17: the newest announcement and the live board of the next service (online-board.js). */
-            const shared = window.App.OnlineBoard ? await window.App.OnlineBoard.usherHome(info, duties, events, requests, answers).catch((e) => { console.warn(e); return null; }) : null;
-            const wanted = field(query && query.proxy);
-            const known = shared && shared.known;
-            const ctx = { events, answers, leaderKey, requests, people, replies };
-            const replyOf = (d) => (replies ? replies.replies.get(String(d.id)) : null);
-            const standing = (d) => H.standing(d, replyOf(d), answers.get(Number(d.eventId)), d.date === today && requests ? requests.get(String(d.id)) : null, isCancelled(d, events.get(d.eventId)));
-
-            /* The dark card: the next duty that is still this member's. */
-            const next = upcoming.find((d) => (d.status === 'Assigned' || d.status === 'Served') && !isCancelled(d, events.get(d.eventId)));
-            let top = H.noDuty();
-            if (next) {
-                const st = standing(next);
-                const word = replyOf(next) || answers.get(Number(next.eventId));
-                const view = shared ? shared.view(Number(next.eventId)) : {};
-                top = H.hero({
-                    d: next, st, ev: view.ev || events.get(next.eventId), board: view.board, box: dutyActions(next, ctx).html,
-                    sent: next.date > today && !st.none && word && (word.status === 'accepted' || word.status === 'declined' || word.by === 'member') ? !!word.at : null,
-                });
-            }
-
-            /* What else needs this member: posts that others declined, and their own other duties without an answer. */
-            const row = (d) => {
-                const st = standing(d);
-                const none = st.none && replies;
-                const has = String(d.id) === wanted;
-                return { none, html: H.line(none ? 'clock' : 'calendar', none ? T('Another duty to answer', 'May isa ka pang duty na sasagutin') : esc(d.role),
-                    `${none ? esc(d.role) + ' · ' : ''}${esc(H.day(d.date))}${none ? '' : ` · ${st.text}`}`, `<ul class="usher-duties">${dutyCard(d, ctx)}</ul>`, { open: has || d.date === today }) };
-            };
-            const others = upcoming.filter((d) => d !== next).map(row);
-            const calls = RP && replies ? Array.from(replies.calls.values()).sort((a, b) => a.date.localeCompare(b.date)).map((c) => {
-                const card = RP.callList({ replies: replies.replies, calls: new Map([[c.id, c]]) }, duties, wanted, known);
-                const offered = c.willing && c.willing['m' + Number(info.memberId)];
-                return card ? H.line('members', offered ? T('You offered to take a post', 'Sinabi mong puwede kang pumalit') : T('Can you take someone’s place?', 'Puwede ka bang pumalit?'),
-                    `${esc(c.role)} · ${esc(H.day(c.date))} · ${T('for', 'para kay')} ${esc(window.BoardCore.niceName(c.memberName))}`, card, { open: c.id === wanted }) : '';
-            }).filter(Boolean) : [];
-            const needed = calls.concat(others.filter((x) => x.none).map((x) => x.html));
-            const rest = others.filter((x) => !x.none).map((x) => x.html);
-            if (AV()) H.setBadges({ answer: await AV().countOpen(info, upcoming, replies).catch((e) => { console.warn(e); return 0; }) });
-            const section = (title, list) => (list.length ? `<section><div class="dash-section-head"><h2>${title}</h2><span class="uh-aside">${list.length}</span></div><div class="uh-card">${list.join('')}</div></section>` : '');
-            body = `
-                ${fromCache ? H.updated(true) : ''}
-                ${top}
-                ${fromCache ? '' : H.updated(false)}
-                ${PX().usherList(info, requests && window.BoardCore.liveRequests(requests, known), duties, wanted, people, replies)}
-                ${await notificationRow()}
-                ${section(T('You are needed here too', 'Kailangan ka rin dito'), needed)}
-                ${section(T('Your other duties', 'Iba mo pang duty'), rest)}
-                ${shared ? shared.top : ''}
-                ${past.length ? `<details class="usher-past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="usher-duties">${past.map((d) => dutyCard(d, { events })).join('')}</ul></details>` : ''}`;
+            const x = await loadHome(info);
+            PX().watchHome(info, x.duties, x.requests, x.replies);
+            body = homeBody(info, x, query, await notificationRow());
+            if (!x.fromCache && x.shared && x.shared.known) setTimeout(() => keepHome(info, x), 500);
         } catch (error) {
             console.warn(error);
             if (error && error.code === 'permission-denied' && await usherRemoved()) {
                 setItem(KEYS.mode, null);
                 setJson(KEYS.usher, null);
+                setItem(KEYS.home, null);
                 setFlash('error', T('Your leader removed this computer from the schedule. Ask for a new code to join again.', 'Inalis ng leader mo ang phone na ito sa schedule. Humingi ng bagong code para makasali ulit.'));
                 return redirect('usher/join');
             }
@@ -2168,6 +2242,7 @@
         }
         setItem(KEYS.mode, null);
         setJson(KEYS.usher, null);
+        setItem(KEYS.home, null);
         setItem('ushering-online-saved-token', null);
         return redirect('auth/login');
     }, { public: true, post: true });

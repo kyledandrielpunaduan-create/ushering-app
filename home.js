@@ -168,6 +168,13 @@
                 <span>${what || T('This is the schedule from the last time you were online.', 'Ito ang schedule noong huli kang naka-internet.')}${text ? ` ${text}.` : ''}</span></p></div>`;
         }
 
+        /** web-1.35: the same line on a page from the saved copy, while the new schedule is on its way. */
+        function updating() {
+            let at = 0;
+            try { at = Number(localStorage.getItem(UPDATED)) || 0; } catch (_) { /* private mode */ }
+            return `<p class="uh-updated" role="status">${at ? `${T('Last updated:', 'Huling update:')} ${esc(clock(at))} · ` : ''}${T('updating…', 'ina-update…')}</p>`;
+        }
+
         /* --------------------------------------------- announcement, line-up */
 
         /** The newest (or pinned) announcement of the last 14 days, as one row. */
@@ -439,7 +446,7 @@
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(70, 20)}${bar(90, 16)}</div></div>`;
         }
 
-        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, schedule, scheduleWide, news, inbox, chats, join, install, nothing, redraw, skeleton };
+        return { tabs, day, first, icon, pill, head, line, section, nothingOpen, reveal, standing, hero, noDuty, failed, updated, updating, newsRow, lineup, schedule, scheduleWide, news, inbox, chats, join, install, nothing, redraw, skeleton };
     }
 
     window.HomeView = { create };
