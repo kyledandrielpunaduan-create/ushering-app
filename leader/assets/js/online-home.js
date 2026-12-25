@@ -190,6 +190,13 @@
             <span>${old || T('This is the schedule from the last time you were online.', 'Ito ang schedule noong huli kang naka-internet.')}${text ? ` ${T('Last updated:', 'Huling update:')} ${esc(text)}.` : ''}</span></p></div>`;
     }
 
+    /** The same line on a page from the saved copy, while the new schedule is on its way. */
+    function updating() {
+        let at = 0;
+        try { at = Number(localStorage.getItem(UPDATED)) || 0; } catch (_) { /* full storage */ }
+        return `<p class="uh-updated" role="status">${at ? `${T('Last updated:', 'Huling update:')} ${esc(clock(at))} · ` : ''}${T('updating…', 'ina-update…')}</p>`;
+    }
+
     /** "9:05 AM" today, else "Wed, Dec 23, 9:05 AM". */
     function clock(at) {
         const d = new Date(at);
@@ -257,11 +264,26 @@
 
     /* ------------------------------------------------------------- loading */
 
-    /** Shows the shape of a page while a slow phone or connection still loads it. Returns how to call it off. */
-    function skeleton(page, path, name, text) {
+    /**
+     * Shows the shape of a page while a slow phone or connection still loads it. Returns how to call it off.
+     * 1.49: saved() gives the page as it was last time instead ('' = none). Its buttons are off until the new one
+     * is there, so nobody answers from an old page.
+     */
+    function skeleton(page, path, name, text, saved) {
+        const app = document.getElementById('app');
+        const here = () => !app || document.querySelector(`[data-uh-page="${name}"]`) || App.currentRoute().path !== path;
+        const old = saved && !here() ? saved() : '';
+        if (old) {
+            app.innerHTML = page(`<div class="uh-home" data-uh-loading data-saved>${old}</div>`);
+            app.querySelectorAll('[data-saved] :is(button, input, select, textarea)').forEach((el) => { el.disabled = true; });
+            window.scrollTo(0, 0);
+            return () => {
+                const y = window.scrollY;
+                if (y) document.addEventListener('ushering-render', () => requestAnimationFrame(() => { if (App.currentRoute().path === path) window.scrollTo(0, y); }), { once: true });
+            };
+        }
         const timer = setTimeout(() => {
-            const app = document.getElementById('app');
-            if (!app || document.querySelector(`[data-uh-page="${name}"]`) || App.currentRoute().path !== path) return;
+            if (here()) return;
             const bar = (w, h) => `<span class="uh-bone" style="width:${w}%;height:${h}px"></span>`;
             app.innerHTML = page(`<div data-uh-loading><p class="uh-updated" role="status">${text || T('Getting your schedule…', 'Kinukuha ang schedule mo…')}</p>
                 <div class="uh-card uh-bones" aria-hidden="true">${bar(45, 26)}${bar(80, 30)}${bar(60, 30)}${bar(100, 52)}</div>
@@ -280,5 +302,5 @@
         if (usher() && (event.detail || {}).path === 'usher/chats' && !document.querySelector('#app .uh-state[role="alert"]')) setBadges({ messages: document.querySelectorAll('#app .chat-row.is-unread').length });
     });
 
-    App.OnlineHome = { tabs, setBadges, menuButton, first, day, pill, line, reveal, standing, hero, noDuty, failed, updated, newsRow, lineup, people, mates, redrawMates, skeleton };
+    App.OnlineHome = { tabs, setBadges, menuButton, first, day, pill, line, reveal, standing, hero, noDuty, failed, updated, updating, newsRow, lineup, people, mates, redrawMates, skeleton };
 }());

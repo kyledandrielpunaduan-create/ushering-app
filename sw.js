@@ -4,7 +4,7 @@
  *  - shows a notification for every push (Web Push through FCM) from the leader's phone or
  *    the relay (chat messages, a leader changing your answer); tapping it opens that screen.
  */
-const CACHE = 'ushering-web-33';
+const CACHE = 'ushering-web-34'; // one higher with every version: then the new files replace the old ones at once
 /* web-1.22: the leader app for computers is under this scope too, with its own service worker and cache. */
 const LEADER = new URL('leader/', self.registration.scope).href;
 const FILES = [
@@ -25,17 +25,22 @@ self.addEventListener('activate', (event) => {
         .then(() => self.clients.claim()));
 });
 
-/* Own files: network first (so updates show), cache when offline. Everything else: untouched. */
+/*
+ * Own files: from this phone at once, so the app opens without waiting for the internet (web-1.35; before,
+ * every file was asked for first). Each one is also checked in the background for the next time. A new
+ * version comes in with a new CACHE name: it is fetched whole, takes over, and app.js opens it.
+ */
 self.addEventListener('fetch', (event) => {
     const req = event.request;
     if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin || req.url.startsWith(LEADER)) return;
-    event.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
-        if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-        }
+    const cache = caches.open(CACHE);
+    const kept = cache.then((c) => c.match(req, { ignoreSearch: true }));
+    const fresh = fetch(req, { cache: 'no-cache' }).then(async (res) => {
+        if (res && res.ok) await (await cache).put(req, res.clone());
         return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('./'))));
+    });
+    event.waitUntil(fresh.catch(() => {}));
+    event.respondWith(kept.then((hit) => hit || fresh.catch(async () => (req.mode === 'navigate' && await (await cache).match('./')) || Response.error())));
 });
 
 function readPush(event) {

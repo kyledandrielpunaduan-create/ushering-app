@@ -483,8 +483,29 @@
         if (at >= 0 && stops(next)[at]) stops(next)[at].focus({ preventScroll: true });
     }
 
+    /*
+     * 1.49: what a page was drawn from, as text and back, so the app can open with what it showed last.
+     * Maps, Sets and Firestore times survive it; a time comes back as { seconds, nanoseconds, toMillis }.
+     */
+    function pack(v) {
+        if (v instanceof Map) return { $m: Array.from(v, ([k, x]) => [k, pack(x)]) };
+        if (v instanceof Set) return { $s: Array.from(v) };
+        if (Array.isArray(v)) return v.map(pack);
+        if (v && typeof v.toMillis === 'function') return { $t: v.toMillis() };
+        if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, pack(x)]));
+        return v;
+    }
+    function unpack(v) {
+        if (Array.isArray(v)) return v.map(unpack);
+        if (!v || typeof v !== 'object') return v;
+        if (Array.isArray(v.$m)) return new Map(v.$m.map(([k, x]) => [k, unpack(x)]));
+        if (Array.isArray(v.$s)) return new Set(v.$s);
+        if (typeof v.$t === 'number') return { seconds: Math.floor(v.$t / 1000), nanoseconds: (v.$t % 1000) * 1e6, toMillis: () => v.$t };
+        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unpack(x)]));
+    }
+
     root.BoardCore = {
         SCHEDULE_DAYS, ms, addDays, niceName, dateText, timeText, agoText, groups, nextEvent, homeSig, withProxies, swapCard, safeFace, initials, posts, answerOf,
-        boardCard, scheduleHtml, newsCard, newsListHtml, sortNews, store, usherFeed, liveRequests, inboxHtml, bellHtml, setBell,
+        boardCard, scheduleHtml, newsCard, newsListHtml, sortNews, store, usherFeed, liveRequests, inboxHtml, bellHtml, setBell, pack, unpack,
     };
 }(typeof window !== 'undefined' ? window : globalThis));

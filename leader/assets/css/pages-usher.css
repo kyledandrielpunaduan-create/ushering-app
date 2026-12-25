@@ -1062,3 +1062,9 @@ html[data-theme="dark"] .usher-away-add {
         font-size: 16px;
     }
 }
+
+/* 1.49: Home as it was last seen, until the fresh one is here: nothing can be opened to answer. */
+[data-saved] :is(.rp-cant, .rp-suggest, .usher-proxy-pick, .usher-proxy-named, .usher-away-add) > summary {
+    opacity: .6;
+    pointer-events: none;
+}

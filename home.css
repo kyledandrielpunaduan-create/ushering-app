@@ -58,6 +58,8 @@ body.has-tabs .main > .bd-page-head, body.has-tabs .main > .back-link { display:
 .uh-aside { color: var(--muted); font-size: 15px; font-weight: 600; }
 .uh-card { overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .uh-pad { padding: 12px 16px; }
+/* web-1.35: the page as it was last time, until the new schedule is there: nothing is answered from it. */
+[data-saved] :is(.rp-cant, .rp-suggest, .uh-away-add, .proxy-pick, .proxy-named) > summary { opacity: .6; pointer-events: none; }
 .uh-home > .uh-updated, .uh-updated { margin: -4px 4px 0; color: var(--muted); font-size: 14px; }
 .uh-row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 12px 10px 16px; color: var(--text); text-decoration: none; }
 .uh-row-icon { display: grid; flex: none; width: 40px; height: 40px; place-items: center; color: var(--text); background: var(--pink-soft); border-radius: 12px; }

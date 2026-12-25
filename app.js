@@ -17,11 +17,12 @@
  * since web-1.20 the common ones are answered here, from the schedule, also offline.
  * Since web-1.22 a phone gets the Home, tabs and menu of the Android app (home.js, home.css); a
  * computer keeps the layout of web-1.18 and does not apply home.css.
+ * Since web-1.35 Home opens at once with what it showed last (showSaved), while the schedule is loaded again.
  */
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.34';
+    const APP_VERSION = 'web-1.35';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -31,6 +32,9 @@
     const KEY = /^[ml][A-Za-z0-9]{1,40}$/;
     const STORE = 'usher-web';
     const TOKEN_KEY = 'usher-web-token';
+    /* web-1.35: what Home showed last, and the small photos in it (see showSaved). */
+    const HOME_KEY = 'usher-web-home';
+    const FACES_KEY = 'usher-web-faces';
     const NET_MS = 15000;
     const ANDROID_APP_ID = '1:1029249194602:android:09f08bdf9fa6f58c980813';
 
@@ -86,7 +90,10 @@
         try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (_) { return null; }
     }
     function save(v) {
-        try { v ? localStorage.setItem(STORE, JSON.stringify(v)) : localStorage.removeItem(STORE); } catch (_) { /* private mode */ }
+        try {
+            if (v) localStorage.setItem(STORE, JSON.stringify(v));
+            else [STORE, HOME_KEY, FACES_KEY].forEach((k) => localStorage.removeItem(k));
+        } catch (_) { /* private mode */ }
     }
     function withTimeout(promise, ms, message) {
         let timer;
@@ -222,7 +229,20 @@
         return v;
     }
 
-    async function loadDuties(info) {
+    /** The services from today on that a member can answer for (DAYS_AHEAD), soonest first. */
+    const upcomingEvents = () => getQuiet(ensureFirebase().db.collection('events').where('date', '>=', todayIso()).where('date', '<=', addDays(todayIso(), DAYS_AHEAD)).orderBy('date').limit(40));
+
+    /** The past duties that Home lists, newest first. */
+    const pastDuties = (duties) => {
+        const key = (d) => d.date + (d.start || '');
+        return duties.filter((d) => d.date < todayIso()).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
+    };
+
+    /**
+     * This member's duties and the services of those that are shown: the coming ones and the last ones.
+     * comingJob = upcomingEvents() when the page loads them anyway: those are not asked for one by one.
+     */
+    async function loadDuties(info, comingJob) {
         const { db } = ensureFirebase();
         const q = db.collection('assignments').where('memberId', '==', info.memberId);
         let snap;
@@ -235,7 +255,10 @@
         const duties = [];
         snap.forEach((doc) => duties.push(Object.assign({ id: doc.id }, doc.data())));
         const events = new Map();
-        await Promise.all([...new Set(duties.map((d) => d.eventId))].map(async (id) => {
+        const coming = new Map(docsOf(comingJob ? await comingJob.catch(() => null) : null).map((e) => [Number(e.id), e]));
+        const shown = duties.filter((d) => d.date >= todayIso()).concat(pastDuties(duties));
+        await Promise.all([...new Set(shown.map((d) => d.eventId))].map(async (id) => {
+            if (coming.has(Number(id))) { events.set(id, coming.get(Number(id))); return; }
             const ref = db.doc('events/' + id);
             try {
                 const ev = await withTimeout(ref.get(), 8000);
@@ -422,18 +445,11 @@
         return map;
     }
 
-    async function availabilityHtml(info, duties, replies) {
+    /** jobs = { coming: upcomingEvents(), answers: loadAnswers(), away }: the page loads them once for all its parts. */
+    async function availabilityHtml(jobs, duties, replies) {
         try {
-            const { db } = ensureFirebase();
             const today = todayIso();
-            const until = addDays(today, DAYS_AHEAD);
-            const [evSnap, avSnap, awaySnap] = await Promise.all([
-                getQuiet(db.collection('events').where('date', '>=', today).where('date', '<=', until).orderBy('date').limit(40)),
-                getQuiet(db.collection('availability').where('memberId', '==', info.memberId)),
-                getQuiet(db.collection('away').where('memberId', '==', info.memberId)),
-            ]);
-            const answers = new Map();
-            avSnap.forEach((d) => { const v = d.data(); answers.set(Number(v.eventId), v); });
+            const [evSnap, answers, awaySnap] = await Promise.all([jobs.coming, jobs.answers, jobs.away]);
             const events = [];
             evSnap.forEach((d) => {
                 const v = d.data();
@@ -579,7 +595,7 @@
                     <p class="uh-ask-meta">${aboutService(e, w)}</p>${html}</li>`).join('')}</ul></section>` : HV.nothingOpen(v.events.length);
         const given = HV.section(T('Your answers', 'Mga nasagot mo na'), rest.map(({ e, w, html }) => HV.line('calendar', esc(HV.day(e.date)),
             `${aboutService(e, w)}<span class="uh-said">${wordPill(w)}</span>`, html, false, 'av-' + e.id)));
-        const updated = v.fromCache ? '' : HV.updated(false);
+        const updated = v.fromCache ? '' : updatedLine();
         return {
             answers: `${ask}
             ${awayPart(v.aways)}
@@ -1043,9 +1059,9 @@
     }
     const unreadOf = (c, key) => !!(c.last && c.last.from && c.last.from !== key && millis(c.last.at) > millis(c.read && c.read[key]));
 
-    async function messagesButton(info) {
+    async function messagesButton(info, chatsJob) {
         let n = 0;
-        try { n = (await loadChats(myKey(info))).filter((c) => unreadOf(c, myKey(info))).length; } catch (_) { /* offline */ }
+        try { n = (await chatsJob).filter((c) => unreadOf(c, myKey(info))).length; } catch (_) { /* offline */ }
         chatCount = n;
         return `<a class="button-secondary button-block messages-button" href="#chats">${T('Messages', 'Mga mensahe')}${n ? ` <span class="chat-badge" aria-label="${n} ${T('new', 'bago')}">${n}</span>` : ''}</a>`;
     }
@@ -1609,33 +1625,35 @@
     }
 
     /** Coming services, their boards and the announcements. Older rules: no board, no announcements. */
-    async function loadShared() {
+    async function loadShared(comingJob) {
         const { db } = ensureFirebase();
         const today = todayIso();
+        const until = addDays(today, B.SCHEDULE_DAYS);
         const [evSnap, boardSnap, newsSnap, facesSnap] = await Promise.all([
-            getQuiet(db.collection('events').where('date', '>=', today).where('date', '<=', addDays(today, B.SCHEDULE_DAYS)).orderBy('date').limit(40)).catch(() => null),
+            (comingJob || upcomingEvents()).catch(() => null),
             getQuiet(db.collection('board').where('date', '>=', today).limit(40)).catch(() => null),
             getQuiet(db.collection('announcements').orderBy('at', 'desc').limit(NEWS_MAX)).catch(() => null),
             getQuiet(db.doc('config/faces')).catch(() => null),
         ]);
         if (facesSnap && facesSnap.exists) faces = (facesSnap.data() || {}).faces || {};
+        const events = docsOf(evSnap).filter((e) => e.date <= until).map((e) => Object.assign(e, { id: Number(e.id) }));
         return {
-            events: docsOf(evSnap).map((e) => Object.assign(e, { id: Number(e.id) })),
+            events,
             boards: new Map(docsOf(boardSnap).map((b) => [Number(b.id), b])),
             news: docsOf(newsSnap),
             /* The services that exist; null when they could not be read. */
-            known: evSnap ? new Set(docsOf(evSnap).map((e) => Number(e.id))) : null,
+            known: evSnap ? new Set(events.map((e) => e.id)) : null,
             /* The announcements: null = could not be read, true = the copy on this phone. */
             newsCached: newsSnap ? newsSnap.metadata.fromCache : null,
         };
     }
 
-    async function unreadChatList(info) {
+    async function unreadChatList(info, chatsJob, peopleJob) {
         const key = myKey(info);
         try {
-            const chats = (await loadChats(key)).filter((c) => unreadOf(c, key));
+            const chats = (await (chatsJob || loadChats(key))).filter((c) => unreadOf(c, key));
             if (!chats.length) return [];
-            const people = await loadDirectory();
+            const people = await (peopleJob || loadDirectory());
             return chats.map((c) => {
                 const other = c.members.find((k) => k !== key) || '';
                 const p = people.find((x) => x.key === other);
@@ -1646,10 +1664,10 @@
         }
     }
 
-    /** src = { duties, events (Map), requests (Map), answers (Map), news } */
+    /** src = { duties, events (Map), requests (Map), answers (Map), news }, and chats and people as they are being loaded */
     async function memberFeed(info, src) {
         const calls = replier ? await replier.feedCalls() : [];
-        const chats = await unreadChatList(info);
+        const chats = await unreadChatList(info, src.chats, src.people);
         return B.usherFeed(bctx(info), {
             me: info.memberId, duties: src.duties, events: src.events, requests: src.requests ? Array.from(src.requests.values()) : [],
             chats, news: src.news, answers: src.answers, calls, known: src.known,
@@ -1877,15 +1895,15 @@
         || isTyping() || Array.from(main.querySelectorAll('[data-auto] input')).some((el) => (el.type === 'radio' ? el.checked !== el.defaultChecked : el.value !== el.defaultValue));
 
     /** Home screen parts: the newest announcement and the live board; also counts the bell. */
-    async function boardTop(info, duties, events, requests, answers) {
+    async function boardTop(info, jobs, duties, events, requests, answers) {
         if (!B) return { news: '', board: '' };
         let shared = { events: [], boards: new Map(), news: [] };
-        try { shared = await loadShared(); } catch (error) { console.warn(error); }
+        try { shared = await jobs.shared; } catch (error) { console.warn(error); }
         const c = bctx(info);
         homeShared = B.homeSig(shared.events, info.memberId);
         const allEvents = new Map(events);
         for (const e of shared.events) if (!allEvents.has(e.id)) allEvents.set(e.id, e);
-        const feed = await memberFeed(info, { duties, events: allEvents, requests, answers, news: shared.news, known: shared.known });
+        const feed = await memberFeed(info, { duties, events: allEvents, requests, answers, news: shared.news, known: shared.known, chats: jobs.chats, people: jobs.people });
         bellCount = inboxStore().unread(feed);
         return { news: B.newsCard(c, shared.news), board: homeCard(info, shared.events, shared.boards, requests), known: shared.known || null, shared, feed };
     }
@@ -2033,6 +2051,7 @@
                 return new Set(x.replies ? x.duties.filter((d) => d.status === 'Assigned' && standing(d).none).map((d) => `duty:${d.id}:${d.date}:${d.role}`) : []);
             };
             const home = homeLoaded(info);
+            inboxShown = !!(home && home.top.feed);
             return phoneSub('inbox', {
                 title: T('Notifications', 'Mga abiso'), icon: 'bell',
                 wait: T('Getting your notifications…', 'Kinukuha ang mga abiso mo…'),
@@ -2052,6 +2071,7 @@
                 if (screen === 'inbox') {
                     st.markAll(feed.map((i) => i.key));
                     bellCount = 0;
+                    inboxShown = false;
                 }
                 /* While Home still listens to the duties they never count as a copy; nothing listens to the announcements. */
                 return { html, cached: mine.fromCache || shared.newsCached === true };
@@ -2077,8 +2097,8 @@
 
     /*
      * Chrome or Edge on a computer (and Android Chrome) can install the web app: it gets its own
-     * icon and window, keeps the same sign-in (same browser storage), and loads the newest files
-     * each time it opens with internet (sw.js is network-first). No new invite is ever needed.
+     * icon and window, keeps the same sign-in (same browser storage), and opens at once from its own files
+     * and gets a new version by itself (sw.js). No new invite is ever needed.
      */
     function installBox() {
         if (isStandalone() || isIos() || !installPrompt) return '';
@@ -2233,7 +2253,7 @@
             duties: x.upcoming.filter((d) => d.status !== 'Replaced' && (x.fromCache || d.date > until || shared.known.has(Number(d.eventId)))),
             events: shared.events.filter((e) => e.status !== 'Completed').sort((a, b) => key(a).localeCompare(key(b))),
         };
-        const updated = x.fromCache ? '' : HV.updated(false);
+        const updated = x.fromCache ? '' : updatedLine();
         return { schedule: HV.schedule(v) + updated, scheduleWide: HV.scheduleWide(v) + updated };
     }
 
@@ -2393,9 +2413,13 @@
             /* The other tab, from the same load: shown at once, then loaded again. */
             asked = new Set();
             if (phoneDrawn && phoneDrawn.uid === info.uid) renderPhone(info, phoneDrawn, true);
-            else render(HV.skeleton());
+            else if (!showSaved(info)) render(HV.skeleton());
         }
-        if (!main.querySelector('.home')) render(HV ? HV.skeleton() : '<p class="loading">Loading your duties…</p>');
+        if (!main.querySelector('.home')) {
+            /* Back from another screen: as it was. Just opened: as it was the last time. */
+            if (HV && homeLoaded(info)) renderPhone(info, phoneDrawn, true);
+            else if (!showSaved(info)) render(HV ? HV.skeleton() : '<p class="loading">Loading your duties…</p>');
+        }
         let messagesHtml = '';
         let availHtml = '';
         let shown = '';
@@ -2412,25 +2436,35 @@
             }
             savePushToken(info, false).catch((e) => console.warn(e));
             stopWatch();
-            const dutiesJob = loadDuties(info);
+            /* web-1.35: everything is asked for at once, and each thing only once. */
+            const jobs = {
+                coming: upcomingEvents(), answers: loadAnswers(info), chats: loadChats(myKey(info)), people: loadDirectory(),
+                away: getQuiet(ensureFirebase().db.collection('away').where('memberId', '==', info.memberId)),
+            };
+            jobs.shared = B ? loadShared(jobs.coming) : null;
+            const dutiesJob = loadDuties(info, jobs.coming);
             const repliesJob = replier ? replier.load() : Promise.resolve(null);
-            const [{ duties, events, fromCache }, avail, messages, answers, people, requests, replies] = await Promise.all([dutiesJob, Promise.all([dutiesJob, repliesJob]).then(([x, r]) => availabilityHtml(info, x.duties, r)), messagesButton(info),
-                loadAnswers(info).catch(() => new Map()), loadDirectory(), loadProxies(), repliesJob]);
+            /* One that fails is handled where it is used; the others may have ended the page by then. */
+            Object.values(jobs).concat(dutiesJob).forEach((job) => { if (job) job.catch(() => {}); });
+            const [{ duties, events, fromCache }, avail, messages, answers, people, requests, replies] = await Promise.all([dutiesJob, Promise.all([dutiesJob, repliesJob]).then(([x, r]) => availabilityHtml(jobs, x.duties, r)), messagesButton(info, jobs.chats),
+                jobs.answers.catch(() => new Map()), jobs.people, loadProxies(), repliesJob]);
             /* web-1.17: the newest announcement and the live board of the next service. */
-            const top = await boardTop(info, duties, events, requests, answers).catch((e) => { console.warn(e); return { news: '', board: '' }; });
+            const top = await boardTop(info, jobs, duties, events, requests, answers).catch((e) => { console.warn(e); return { news: '', board: '' }; });
             shown = dutySig(duties) + '\n\n' + requestSig(requests) + (replies ? '\n\n' + replier.sig(replies.replies, replies.calls) : '');
             if (requests) startWatch(info, !!replies);
             const lead = people.find((p) => p.kind === 'leader');
-            if (helper) helperOn = await helper.ready();
+            if (helper && !HV) helperOn = await helper.ready();
+            else if (helper) helper.ready().then((on) => { if (on !== helperOn) { helperOn = on; placeRail(); } });
             messagesHtml = messages + askEntry();
             availHtml = avail;
             const today = todayIso();
             const key = (d) => d.date + (d.start || '');
             const upcoming = duties.filter((d) => d.date >= today).sort((a, b) => key(a).localeCompare(key(b)));
-            const past = duties.filter((d) => d.date < today).sort((a, b) => key(b).localeCompare(key(a))).slice(0, 10);
+            const past = pastDuties(duties);
             if (HV) {
                 const x = { duties, upcoming, past, events, answers, leaderKey: lead ? lead.key : '', requests, people, replies, top, fromCache };
-                drawn = Object.assign({ uid: info.uid, x }, answerPage(x), schedulePage(info, x), homeParts(info, x));
+                drawn = drawParts(info, x);
+                if (!fromCache && top.shared && top.shared.known && phoneAvail && !phoneAvail.error) setTimeout(() => keepHome(info, x), 500);
             } else body = `
                 ${fromCache ? `<p class="help offline">${T('Offline: showing your duties from the last time you were online.', 'Offline: ito ang mga duty mo noong huli kang naka-internet.')}</p>` : ''}
                 <div class="home-news">${top.news}</div>
@@ -2492,11 +2526,86 @@
         if (wantedProxy) { wantedProxy = ''; if (/^#proxy=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
     }
 
+    /* web-1.35: true while the pages are drawn from the saved copy. */
+    let fromSaved = false;
+    const updatedLine = () => (fromSaved ? HV.updating() : HV.updated(false));
+    const drawParts = (info, x) => Object.assign({ uid: info.uid, x }, answerPage(x), schedulePage(info, x), homeParts(info, x));
+
+    /*
+     * web-1.35: the app opens with what Home showed last, while the schedule is loaded again (on a slow
+     * connection that takes seconds, because the sign-in is checked first). It is the data that is kept,
+     * not the page: "tomorrow" and the open questions are worked out again. Until the new schedule is
+     * there, the buttons are off, so nobody answers from an old page.
+     */
+    function keepHome(info, x) {
+        const now = load();
+        if (!now || now.uid !== info.uid) return; // left the schedule meanwhile
+        try {
+            localStorage.setItem(HOME_KEY, JSON.stringify(B.pack({
+                v: 1, uid: info.uid, day: todayIso(), at: Date.now(), avail: phoneAvail, chatCount, bellCount, helperOn,
+                x: Object.assign({}, x, {
+                    duties: x.upcoming.concat(x.past), upcoming: null, past: null, people: [],
+                    top: { known: x.top.known, shared: x.top.shared },
+                }),
+            })));
+            const photos = JSON.stringify(faces);
+            if (photos.length < 1500000 && localStorage.getItem(FACES_KEY) !== photos) localStorage.setItem(FACES_KEY, photos);
+        } catch (error) {
+            console.warn(error); // full or private mode: the next start loads first, as before
+        }
+    }
+
+    /** Draws the page from the saved copy; false when there is none that can be used. */
+    function showSaved(info) {
+        if (!HV || wantedProxy) return false;
+        const told = flash;
+        try {
+            const kept = B.unpack(JSON.parse(localStorage.getItem(HOME_KEY) || 'null'));
+            if (!kept || kept.v !== 1 || kept.uid !== info.uid || Date.now() - kept.at > 14 * 86400000) return false;
+            const today = todayIso();
+            const x = kept.x;
+            const key = (d) => d.date + (d.start || '');
+            x.upcoming = x.duties.filter((d) => d.date >= today).sort((a, b) => key(a).localeCompare(key(b)));
+            x.past = pastDuties(x.duties);
+            if (kept.day !== today) x.requests = new Map();
+            x.top.shared.events = x.top.shared.events.filter((e) => e.date >= today);
+            phoneAvail = kept.avail;
+            phoneAvail.events = phoneAvail.events.filter((e) => e.date >= today);
+            phoneAvail.aways = phoneAvail.aways.filter((w) => w.to >= today);
+            unanswered = phoneAvail.events.filter((e) => wordOn(e, phoneAvail.answers, x.duties, x.replies).s === 'none').length;
+            chatCount = kept.chatCount;
+            bellCount = kept.bellCount;
+            helperOn = !!(helper && kept.helperOn);
+            faces = JSON.parse(localStorage.getItem(FACES_KEY) || '{}') || {};
+            fromSaved = true;
+            renderPhone(info, drawParts(info, x));
+            main.querySelector('.uh-page').setAttribute('data-saved', '');
+            main.querySelectorAll('button, input, select, textarea').forEach((el) => { el.disabled = true; });
+            return true;
+        } catch (error) {
+            console.warn(error);
+            return false;
+        } finally {
+            fromSaved = false;
+            flash = told;
+            asked = new Set();
+        }
+    }
+
     /* web-1.23: Home, Sagot and Schedule as they were last loaded, so the tab changes at once (web-1.29: also on a computer). */
     let phoneDrawn = null;
+    /* The notifications of Home were on the screen, but left before the newest ones were in: read, once back on Home. */
+    let inboxShown = false;
     /** Draws the tab that is open. Only one of them is in the page: both have the buttons of the same duty. */
     function renderPhone(info, drawn, again) {
         const view = viewNow();
+        /* What was read in the notifications meanwhile is not counted again. */
+        const feed = drawn.x && drawn.x.top.feed;
+        if (feed) {
+            if (inboxShown) inboxStore().markAll(feed.map((i) => i.key));
+            inboxShown = false;
+            bellCount = inboxStore().unread(feed);
+        }
         const old = main.querySelector('.uh-page');
         const same = old && old.dataset.view === view;
         const folds = () => Array.from(main.querySelectorAll('.uh-line, .uh-who, .past'));
@@ -2561,7 +2670,7 @@
             return card ? HV.line('members', offered ? T('You offered to take a post', 'Sinabi mong puwede kang pumalit') : T('Can you take someone’s place?', 'Puwede ka bang pumalit?'),
                 `${esc(c.role)} · ${esc(HV.day(c.date))} · ${T('for', 'para kay')} ${esc(niceName(c.memberName))}`, card, c.id === wantedProxy) : '';
         }).filter(Boolean) : [];
-        const updated = fromCache ? '' : HV.updated(false);
+        const updated = fromCache ? '' : updatedLine();
         const asked = proxyListHtml(info, requests ? B.liveRequests(requests, top.known) : requests, duties, people, replies);
         const needed = HV.section(T('You are needed here too', 'Kailangan ka rin dito'), calls.concat(others.filter((o) => o.none).map((o) => o.html)));
         const other = HV.section(T('Your other duties', 'Iba mo pang duty'), others.filter((o) => !o.none).map((o) => o.html));
@@ -2939,10 +3048,16 @@
     if ('serviceWorker' in navigator) {
         const hadController = !!navigator.serviceWorker.controller;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-            if (!hadController || reloading || busy || (screen.startsWith('chat:') && main.querySelector('#chat-text') && main.querySelector('#chat-text').value)) return;
+            if (!hadController || reloading) return;
             reloading = true;
-            location.reload();
+            reloadWhenIdle();
         });
+        /* Never over something that is being typed, answered or sent: then as soon as that is done. */
+        const reloadWhenIdle = () => {
+            const chat = main.querySelector('#chat-text');
+            if (busy || isMidway() || (replier && replier.busy()) || (chat && chat.value)) setTimeout(reloadWhenIdle, 3000);
+            else location.reload();
+        };
         serviceWorker().then((reg) => {
             document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
         }).catch((e) => console.warn(e));

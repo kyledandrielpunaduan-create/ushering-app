@@ -339,6 +339,8 @@
                 tx.objectStore('files').put(value, key);
                 tx.oncomplete = () => resolve(true);
                 tx.onerror = () => reject(tx.error);
+                /* A full disk ends it here, without an error event: the save must fail, not wait forever. */
+                tx.onabort = () => reject(tx.error || new Error('The browser storage is full.'));
             });
         },
     };

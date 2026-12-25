@@ -4250,7 +4250,25 @@
     wide.addEventListener('change', () => { if (!printing && ready && Session.user && !(App.isDirty && App.isDirty())) App.rerender(); });
 
     if ('serviceWorker' in navigator && window.isSecureContext) {
-        navigator.serviceWorker.register('sw.js').catch((error) => console.warn(error));
+        /* 1.22: a new version takes over by itself (sw.js); then open it, but never over someone's work:
+         * right after the app was opened, or while nobody looks at it. */
+        const hadController = !!navigator.serviceWorker.controller;
+        let newer = false;
+        const openNewer = async () => {
+            const typing = Array.from(document.querySelectorAll('input:not([type="hidden"]), textarea')).some((el) => el.type !== 'checkbox' && el.type !== 'radio' && el.value !== el.defaultValue);
+            const quiet = document.hidden || performance.now() < 20000;
+            if (!quiet || typing || (App.isDirty && App.isDirty()) || document.querySelector('dialog[open], [role="dialog"], [aria-busy="true"]')) { setTimeout(openNewer, 3000); return; }
+            if (Session.user) await DB.persist();
+            location.reload();
+        };
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!hadController || newer) return;
+            newer = true;
+            openNewer();
+        });
+        navigator.serviceWorker.register('sw.js').then((reg) => {
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+        }).catch((error) => console.warn(error));
     }
 
     window.UsheringDesktop = { start };
