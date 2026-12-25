@@ -132,14 +132,16 @@
                 invalid.password = username !== '' && password === '';
             } else {
                 const byEmail = username.includes('@') ? await App.emailSignIn(username, password) : null;
-                const user = byEmail ? byEmail.user : DB.one('SELECT id, username, full_name, password_hash FROM users WHERE username = :username LIMIT 1', { username });
-                if (user && (byEmail || await verifyPassword(password, user.password_hash))) {
+                const found = byEmail ? null : DB.one('SELECT id, username, full_name, password_hash FROM users WHERE username = :username LIMIT 1', { username });
+                const opened = byEmail || (found ? await App.OnePassword.open(found, password) : {});
+                const user = opened.user;
+                if (user) {
                     Session.login({ id: user.id, username: user.username, full_name: user.full_name });
-                    if (!byEmail) window.App.keepUsedPassword(user.id, password);
+                    if (!byEmail || App.OnePassword.isOn(user.id)) window.App.keepUsedPassword(user.id, password);
                     /* Core sends the leader on to App.safeNext(next), replacing this page. */
                     return redirect('index');
                 }
-                error = (byEmail && byEmail.problem) || 'That username and password don’t match. Please try again.';
+                error = opened.problem || 'That username and password don’t match. Please try again.';
                 invalid.password = true;
             }
         }

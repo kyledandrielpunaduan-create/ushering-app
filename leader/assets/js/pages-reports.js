@@ -847,6 +847,9 @@
         return DB.value('SELECT username FROM users ORDER BY is_active DESC, id LIMIT 1') || '';
     }
 
+    /** 1.51: with one password, the password stays the one of the online account, also after a restore. */
+    const signInWith = (which) => (window.App.OnePassword.user() ? 'Sign in with the password of your online account.' : `Sign in with the username and password ${which}.`);
+
     function signInAgain(message) {
         setFlash('success', message);
         const username = firstUsername();
@@ -910,7 +913,7 @@
                     problem = await replaceData(() => DB.restoreBytes(ready.bytes), ready.source, ready.label);
                     if (!problem) {
                         staged = null;
-                        if (!settleSession(before)) return signInAgain('Backup restored. Sign in with the username and password saved in the backup.');
+                        if (!settleSession(before)) return signInAgain('Backup restored. ' + signInWith('saved in the backup'));
                         setFlash('success', 'Backup restored. Your data now matches the backup.');
                         return redirect('backup/index');
                     }
@@ -919,7 +922,7 @@
                 const before = signInNow();
                 problem = await undoRestore();
                 if (!problem) {
-                    if (!settleSession(before)) return signInAgain('Restore undone. Sign in with the username and password you had before.');
+                    if (!settleSession(before)) return signInAgain('Restore undone. ' + signInWith('you had before'));
                     setFlash('success', 'Restore undone. Your data is back to how it was before.');
                     return redirect('backup/index');
                 }
@@ -1047,12 +1050,12 @@
                     problem = await replaceData(() => DB.restoreBytes(ready.bytes), ready.source, ready.label);
                     if (!problem) {
                         staged = null;
-                        return signInAgain('Backup restored. Sign in with the username and password saved in the backup.');
+                        return signInAgain('Backup restored. ' + signInWith('saved in the backup'));
                     }
                 }
             } else if (action === 'undo_restore') {
                 problem = await undoRestore();
-                if (!problem) return signInAgain('Restore undone. Sign in with the username and password you had before.');
+                if (!problem) return signInAgain('Restore undone. ' + signInWith('you had before'));
             }
         }
 

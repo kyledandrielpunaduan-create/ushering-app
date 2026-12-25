@@ -214,6 +214,7 @@
                             DB.run('INSERT INTO users (username, password_hash, full_name) VALUES (:username, :hash, :full_name)', { username, hash, full_name: values.full_name });
                             Session.login(firstUser());
                         }
+                        await App.OnePassword.adopt(Session.user, password, values.email);
                         return fetchSchedule();
                     }
                 } catch (error) {
@@ -248,11 +249,19 @@
     App.emailSignIn = async (email, password) => {
         const user = firstUser();
         if (!user) return { problem: 'Set up this computer first.' };
-        /* Without internet the password this computer knows is enough. */
-        if (email.toLowerCase() === accountEmail() && await App.verifyPassword(password, user.password_hash)) return { user };
+        const mine = App.OnePassword.emailFor(user) || accountEmail();
+        if (email.toLowerCase() === mine && online().onlineEnabled()) {
+            const opened = await App.OnePassword.open(user, password, mine);
+            return opened.user ? opened : { problem: opened.problem || online().plain({ code: 'auth/invalid-credential' }) };
+        }
+        /* Not online here (any more): the password this computer knows is enough. */
+        if (email.toLowerCase() === mine && await App.verifyPassword(password, user.password_hash)) return { user };
         try {
             if (online().onlineEnabled() && usesShared()) await checkOnlineLeader(email, password);
-            else await connect(email, password);
+            else {
+                await connect(email, password);
+                if (!App.OnePassword.isOn(user.id)) await App.OnePassword.adopt(user, password, email);
+            }
             App.Online.pushData().catch((error) => console.warn(error));
             return { user };
         } catch (error) {
@@ -262,7 +271,7 @@
     };
 
     /*
-     * Forgot the password of this computer: the online leader account proves who it is. It is checked
+     * Another leader's e-mail on the sign-in page: that account proves who it is. It is checked
      * in a separate connection, so the account this computer uses stays as it is.
      */
     async function checkOnlineLeader(email, password) {
@@ -287,27 +296,23 @@
         }
     }
 
+    /*
+     * Forgot the password: it is the one of the online account (1.36), so a new one is chosen through an e-mailed
+     * link. The new password then opens the app here with the username or the e-mail.
+     */
     route('setup/forgot', async ({ post }) => {
         if (Session.user) return redirect('account/index');
-        const account = DB.one('SELECT id, username, full_name FROM users ORDER BY id LIMIT 1');
+        const account = firstUser();
         if (!account) return redirect('setup/index');
         const errors = {};
-        const email = post ? field(post.email) : '';
+        const email = post ? field(post.email) : App.OnePassword.emailFor(account) || accountEmail();
         let problem = '';
+        let sent = '';
         if (post) {
-            const text = (name) => (typeof post[name] === 'string' ? post[name] : '');
             if (!email) errors.email = 'Enter the e-mail of your online account.';
-            if (!text('online_password')) errors.online_password = 'Enter the password of your online account.';
-            checkPassword(text('password'), text('confirm_password'), errors);
-            if (!Object.keys(errors).length) {
+            else {
                 try {
-                    await checkOnlineLeader(email, text('online_password'));
-                    const hash = await window.dcodeIO.bcrypt.hash(text('password'), 10);
-                    DB.run('UPDATE users SET password_hash = :hash WHERE id = :id', { hash, id: account.id });
-                    App.keepUsedPassword(account.id, text('password'));
-                    Session.login(account);
-                    setFlash('success', `Password changed. Your username is ${account.username}.`);
-                    return redirect('index');
+                    sent = await App.OnePassword.sendLink(email);
                 } catch (error) {
                     console.warn(error);
                     problem = online().plain(error);
@@ -316,13 +321,12 @@
         }
         return authPage('Forgot your password', `
             ${canShow(account.id) ? `<div class="dt-show">${showHtml(account.id)}<p class="form-help">Windows asks for your PIN, fingerprint or face first.</p></div><h2 class="auth-or">Or choose a new password</h2>` : ''}
-            <p>Sign in once with your online leader account, then choose a new password for this computer. Your username is <strong>${esc(account.username)}</strong>.</p>
+            <p>Sign in with the password of your online leader account, the same one as on your phone. Your username here is <strong>${esc(account.username)}</strong>. If you forgot that password, choose a new one through an e-mail.</p>
             ${problem ? `<p class="auth-error" role="alert">${icon('alert')}<span>${esc(problem)}</span></p>` : ''}
+            ${sent ? `<p class="notice-success auth-notice" role="status">${esc(sent)}</p>` : ''}
             <form method="post" data-action="setup/forgot" class="auth-form" novalidate>
                 ${input(errors, 'email', 'Online account e-mail', email, 'type="email" autocomplete="email" autocapitalize="none" spellcheck="false"')}
-                ${input(errors, 'online_password', 'Online account password', '', 'type="password" autocomplete="off"')}
-                ${newPassword(errors)}
-                <button type="submit" class="button button-block auth-submit" data-busy-label="Checking…">Change password</button>
+                <button type="submit" class="button button-block auth-submit" data-busy-label="Sending…">E-mail me a link</button>
             </form>
             <a class="button-ghost button-block" href="#/auth/login">Back to sign in</a>`);
     }, { public: true });
@@ -3696,17 +3700,21 @@
         main.classList.add('dt-page');
         const wrap = document.createElement('div');
         wrap.className = 'dt-board dt-account';
+        const one = App.OnePassword.isOn(Session.user.id);
         const { full_name: name, username } = DB.one('SELECT full_name, username FROM users WHERE id = :id', { id: Session.user.id });
         main.querySelector('.page-desc').textContent = 'Your sign-in and settings on this computer.';
         wrap.innerHTML = `
     <section class="card dt-account-main" aria-labelledby="dt-account-name"><header><span class="avatar" aria-hidden="true">${esc(App.ChatTools.initials(name))}</span>
         <div><h2 id="dt-account-name">${esc(name)}</h2><p>Username: ${esc(username)}</p></div></header>
-        <p class="dt-account-note">This sign-in is only for this computer. Your phone keeps its own username and password.</p></section>
+        <p class="dt-account-note">${one ? `Your password is the one of your online account (${esc(App.OnePassword.read().email)}), the same on your phone. The username is only for this computer.` : 'This sign-in is only for this computer. Your phone keeps its own username and password.'}</p></section>
     <div class="dt-account-side"><section class="card" aria-labelledby="dt-look"><h2 id="dt-look">Settings</h2></section>
         <section class="card dt-show" aria-labelledby="dt-show"></section>
-        <section class="card" aria-labelledby="dt-lost"><h2 id="dt-lost">If you forget the password</h2><p>On the sign-in page, choose “Forgot username or password?” and sign in once with your online leader account. Then you can choose a new password. This needs the internet.</p></section>
+        <section class="card" aria-labelledby="dt-lost"><h2 id="dt-lost">If you forget the password</h2><p>You get an e-mail with a link to choose a new one. It then works on all your devices. This needs the internet.</p></section>
         <section class="card" aria-labelledby="dt-phone-only"><h2 id="dt-phone-only">Only in the phone app</h2><p>The screen lock and the service reminders are set in My account on your phone.</p></section></div>`;
 
+        const problems = main.querySelectorAll('.account-problem');
+        const link = main.querySelector('.password-link');
+        if (link) wrap.querySelector('#dt-lost').parentElement.append(link);
         const [details, password] = form.querySelectorAll('.online-fold');
         [[details, 'Name and username'], [password, 'Change password']].forEach(([fold, title]) => {
             const body = fold.querySelector('.online-fold-body');
@@ -3722,7 +3730,7 @@
         if (notice) notice.remove(); /* reset codes are text messages */
         const save = form.querySelector('#account-save');
         password.querySelector('.online-fold-body').append(save);
-        wrap.querySelector('.dt-account-main').append(form);
+        wrap.querySelector('.dt-account-main').append(...problems, form);
         const list = document.createElement('ul');
         list.className = 'settings-list';
         const app = main.querySelector('[data-app-version]').closest('li');
