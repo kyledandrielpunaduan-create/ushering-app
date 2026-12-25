@@ -599,8 +599,8 @@
     .dt-events .dt-what { overflow-wrap: anywhere; }
     .dt-events tbody .dt-what > span.dt-clip { -webkit-line-clamp: 1; overflow-wrap: anywhere; }
     /* Delete stands apart from the other choices. */
-    :is(body:has(.dt-events) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger { position: relative; margin-top: 13px; }
-    :is(body:has(.dt-events) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger::before { position: absolute; top: -7px; right: 0; left: 0; border-top: 1px solid var(--color-border); content: ""; }
+    :is(body:has(.dt-events, .dt-roster) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger { position: relative; margin-top: 13px; }
+    :is(body:has(.dt-events, .dt-roster) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger::before { position: absolute; top: -7px; right: 0; left: 0; border-top: 1px solid var(--color-border); content: ""; }
     .dt-events tr.is-cancelled :is(.dt-usher, .dt-what) { color: var(--color-text-muted); }
     .dt-events tr.is-cancelled .dt-what { text-decoration: line-through; }
     .dt-seats { display: grid; width: 76px; gap: 5px; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -624,18 +624,24 @@
     /* ------------------------------------- Posts ("Roles" in the menu) */
 
     .dt-roster table { table-layout: fixed; }
+    /* The column names stay in view, and every row has the same height. */
+    .dt-roster .dt-table { overflow: clip; }
+    .dt-roster thead th { position: sticky; z-index: 2; top: calc(var(--topbar-h, 56px) - 1px); background: var(--color-surface); border-radius: 0; box-shadow: inset 0 -1px 0 var(--color-border); }
+    .dt-roster .table-scroll { overflow: visible; }
+    .dt-roster tbody :is(a, button, input) { scroll-margin-top: 104px; }
+    .dt-roster tbody .dt-clip { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
     .dt-roster table[hidden], .dt-roster .dt-keys[hidden] { display: none; }
     .dt-roster form { margin: 0; }
     .dt-roster .dt-progress > span { color: var(--color-text-muted); }
     .dt-roster .dt-tools-end :is(.button, .button-secondary) { display: inline-flex; width: auto; align-items: center; gap: 8px; }
     .dt-roster .dt-tools-end .icon { width: 18px; height: 18px; }
     .dt-roster th.dt-order { width: 92px; }
-    .dt-roster th.dt-fill-word { width: 88px; }
-    .dt-roster th.dt-need { width: 128px; }
-    .dt-roster th.dt-pair { width: 122px; }
-    .dt-roster thead th:last-child { width: 88px; }
+    .dt-roster th.dt-fill-word { width: 80px; }
+    .dt-roster th.dt-need { width: 132px; }
+    .dt-roster th.dt-pair { width: 108px; }
+    .dt-roster thead th:last-child { width: 104px; }
     .dt-roster.is-closed thead th:last-child { width: 122px; }
-    .dt-roster tbody :is(th, td) { height: 60px; }
+    .dt-roster tbody :is(th, td) { height: 76px; }
     .dt-roster tbody small { display: block; color: var(--color-text-muted); font-size: 13px; font-weight: 400; }
     .dt-roster .dt-usher { white-space: normal; text-decoration: none; line-height: 1.3; }
     .dt-roster .dt-usher > span { min-width: 0; overflow-wrap: anywhere; }
@@ -647,7 +653,7 @@
     .dt-roster td .button-icon:disabled { opacity: .3; }
     .dt-roster td .button-icon .icon { width: 18px; height: 18px; }
     .dt-roster td input[type="text"] { width: 100%; min-height: 36px; height: 36px; margin: 0; padding: 0 10px; font-size: 15px; }
-    .dt-roster .dt-act form { display: inline-block; }
+    .dt-roster .dt-act form { display: inline-block; margin-right: 8px; }
     .dt-roster .dt-table > .empty-state { margin: 0; border: 0; box-shadow: none; }
     .dt-roster > .notice { margin: 0 0 16px; }
     .dt-roster .dt-panel .sheet-help { display: none; }
