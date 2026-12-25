@@ -477,8 +477,8 @@
         <div class="dash-section-head"><h2 id="dt-next-heading">Next services</h2><a class="button-ghost" href="#/events/index">See all events</a></div>
         <table><thead><tr><th scope="col">Date</th><th scope="col">Service</th><th scope="col">Place</th><th scope="col">Places filled</th><th scope="col">Status</th></tr></thead>
         <tbody>${rows.map((p) => `<tr data-dt-href="${esc(link('events/view', { id: p.event.id }))}">
-            <td><a href="${esc(link('events/view', { id: p.event.id }))}">${esc(App.formatDate(p.event.event_date, 'short'))} · ${esc(App.formatDate(p.event.start_time, 'time'))}</a></td>
-            <td>${esc(p.event.event_type)}</td><td>${esc(p.event.venue)}</td><td>${p.required ? `${p.filled} of ${p.required}` : 'No posts yet'}</td>
+            <td><a href="${esc(link('events/view', { id: p.event.id }))}"><span>${esc(App.formatDate(p.event.event_date, 'short'))} ·</span> <span>${esc(App.formatDate(p.event.start_time, 'time'))}</span></a></td>
+            <td>${esc(p.event.event_type)}</td><td><span class="dt-clip" title="${esc(p.event.venue)}">${esc(p.event.venue)}</span></td><td>${p.required ? `${p.filled} of ${p.required}` : 'No posts yet'}</td>
             <td>${App.pill(p.stepLabel, p.stepTone)}</td></tr>`).join('')}</tbody></table>
     </section>`;
     }
@@ -4066,7 +4066,7 @@
         table.tHead.innerHTML = `<tr>${sortHead(JOINED_COLUMNS, joined.sort, joined.down)}<th scope="col" class="dt-code">Invite code</th><th scope="col"><span class="sr-only">Actions</span></th></tr>`;
         table.tBodies[0].innerHTML = rows.map((x) => {
             const [tone, label, about] = JOINED_STATES[x.state];
-            return `<tr data-key="${x.key}"><th scope="row"><a class="dt-usher" href="#/members/view?id=${x.id}" data-dt-main>${x.face}<span>${esc(x.name)}</span></a></th>
+            return `<tr data-key="${x.key}"><th scope="row"><a class="dt-usher" href="#/members/view?id=${x.id}" data-dt-main>${x.face}<span class="dt-clip" title="${esc(x.name)}">${esc(x.name)}</span></a></th>
                 <td><span class="pill${tone ? ' pill-ok' : ''}">${label}</span>${about ? `<small>${about}</small>` : ''}${x.code ? `<small class="dt-code dt-code-under">${esc(x.code)}</small>` : ''}</td><td class="dt-code">${esc(x.code)}</td>
                 <td class="dt-act"><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
         }).join('') || `<tr class="dt-none"><td colspan="4"><p>${joined.q ? 'No matching ushers. Try another name.' : joined.show === 'on' ? 'No one is on the app yet. Invite an usher to start.' : 'Everyone is on the app.'}</p><button type="button" class="button-secondary" data-dt-clear>Show everyone</button></td></tr>`;

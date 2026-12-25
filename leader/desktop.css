@@ -168,6 +168,10 @@
     .dt-next td { height: 52px; padding: 0 12px; border: 0; border-top: 1px solid var(--color-border); }
     .dt-next :is(th, td):first-child { padding-left: 24px; }
     .dt-next td a { min-height: 0; margin: 0; padding: 0; color: inherit; font-weight: 600; text-decoration: none; }
+    /* Date and time stay whole; a long place takes two lines at most. */
+    .dt-next td a { display: inline-block; line-height: 1.35; white-space: nowrap; }
+    .dt-next td .dt-clip { display: -webkit-box; overflow: hidden; line-height: 1.35; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .dt-next :is(th, td):nth-child(4) { padding-right: 32px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .dt-next tbody tr { cursor: pointer; }
     .dt-next tbody tr:hover, .dt-next tbody tr:focus-within { background: var(--color-surface-2); }
 
@@ -599,8 +603,8 @@
     .dt-events .dt-what { overflow-wrap: anywhere; }
     .dt-events tbody .dt-what > span.dt-clip { -webkit-line-clamp: 1; overflow-wrap: anywhere; }
     /* Delete stands apart from the other choices. */
-    :is(body:has(.dt-events, .dt-roster, .dt-notices) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger { position: relative; margin-top: 13px; }
-    :is(body:has(.dt-events, .dt-roster, .dt-notices) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger::before { position: absolute; top: -7px; right: 0; left: 0; border-top: 1px solid var(--color-border); content: ""; }
+    :is(body:has(.dt-events, .dt-roster, .dt-notices, .dt-online) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger { position: relative; margin-top: 13px; }
+    :is(body:has(.dt-events, .dt-roster, .dt-notices, .dt-online) .dt-menu, .dt-events .overflow-menu) .overflow-item.is-danger::before { position: absolute; top: -7px; right: 0; left: 0; border-top: 1px solid var(--color-border); content: ""; }
     .dt-events tr.is-cancelled :is(.dt-usher, .dt-what) { color: var(--color-text-muted); }
     .dt-events tr.is-cancelled .dt-what { text-decoration: line-through; }
     .dt-seats { display: grid; width: 76px; gap: 5px; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -933,9 +937,14 @@
     .dt-online-columns h2#dt-ushers { margin: 0; padding: 16px 16px 0; font-size: 20px; line-height: 1.3; }
     .dt-online-columns > .card > .notice-danger { margin: 14px 16px; }
     .dt-online .dt-table small { display: block; margin-top: 2px; color: var(--color-text-muted); font-size: 13px; }
-    .dt-online .dt-table tbody :is(th, td) { height: 56px; }
+    .dt-online .dt-table-tools { position: sticky; z-index: 3; top: var(--topbar-h, 56px); min-height: 64px; background: var(--color-surface); }
+    .dt-online .dt-table thead th { position: sticky; z-index: 2; top: calc(var(--topbar-h, 56px) + 63px); background: var(--color-surface); border-radius: 0; box-shadow: inset 0 -1px 0 var(--color-border); }
+    .dt-online .table-scroll { overflow: visible; }
+    .dt-online .dt-table tbody :is(a, button) { scroll-margin-top: 112px; }
+    .dt-online .dt-table tbody :is(th, td) { height: 64px; }
     .dt-online .dt-table .pill { margin: 0; }
-    .dt-online .dt-usher { white-space: normal; text-decoration: none; }
+    .dt-online .dt-usher { white-space: normal; text-decoration: none; line-height: 1.25; }
+    .dt-online .dt-usher .dt-clip { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
     .dt-online .dt-code { font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: nowrap; user-select: all; }
     .dt-online .dt-table thead .dt-code { letter-spacing: normal; user-select: auto; }
     .dt-online .dt-table .dt-code-under { display: none; }
@@ -1068,6 +1077,16 @@
 }
 
 @media screen and (min-width: 1025px) and (max-width: 1139px) and (min-height: 501px) {
+    .dt-online #online-status > ul { grid-template-columns: minmax(0, 1fr); }
+    .dt-online #online-status > ul > li + li { border-top: 1px solid var(--color-border); border-left: 0; }
+    .dt-online .dt-table-tools { min-height: 112px; flex-wrap: wrap; gap: 8px; }
+    .dt-online .dt-table-tools .dt-search { flex: 1 1 100%; }
+    .dt-online .dt-table thead th { top: calc(var(--topbar-h, 56px) + 111px); }
+    .dt-online .dt-table tbody :is(a, button) { scroll-margin-top: 160px; }
+    .dt-online .dt-usher .avatar { display: none; }
+    .dt-next td a { white-space: normal; }
+    .dt-next td a span { white-space: nowrap; }
+    .dt-online .dt-act form button { min-width: 0; padding: 0 10px; }
     .dt-notice-list .news-row-head { flex-wrap: wrap; }
     .dt-notice-list .news-row-head .dash-row-text { flex: 1 1 100%; }
     .dt-notice-act { margin: 0 0 0 -10px; }
