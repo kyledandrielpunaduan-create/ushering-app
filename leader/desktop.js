@@ -2837,8 +2837,8 @@
 
     const talkHtml = (x) => `<li data-key="${esc(x.key)}"${x.unread ? ' class="is-unread"' : ''}><a class="dt-talk" href="${esc(link('chats/view', { with: x.key }))}"${talks.chosen ? ' data-replace' : ''} data-dt-main${x.key === talks.chosen ? ' aria-current="true"' : ''}>
             <span class="avatar chat-avatar" aria-hidden="true">${esc(App.ChatTools.initials(x.name))}</span>
-            <span class="dt-talk-text"><strong>${esc(x.name)}${x.leader ? '<span class="chat-role">Leader</span>' : ''}</strong>${x.at ? `<time>${esc(App.ChatTools.timeText(x.at))}</time>` : ''}
-                ${x.text ? `<span>${esc(x.text)}</span>` : ''}${x.unread ? '<b>New</b>' : ''}</span></a>
+            <span class="dt-talk-text"><strong title="${esc(x.name)}">${esc(x.name)}${x.leader ? '<span class="chat-role">Leader</span>' : ''}</strong>${x.at ? `<time>${esc(App.ChatTools.timeText(x.at))}</time>` : ''}
+                ${x.text ? `<span title="${esc(x.text)}">${esc(x.text)}</span>` : ''}${x.unread ? '<b>New</b>' : ''}</span></a>
             <button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></li>`;
 
     function drawTalks() {
@@ -2884,6 +2884,7 @@
             <div class="dt-talk-body"></div>`;
         const body = panel.querySelector('.dt-talk-body');
         body.append(...Array.from(main.childNodes).filter((el) => !(el.matches && el.matches('.page-header'))));
+        body.querySelectorAll('.chat-log').forEach((el) => el.setAttribute('tabindex', '0')); /* the arrow keys scroll it, in every browser */
         if (body.querySelector('.chat-form')) body.insertAdjacentHTML('beforeend', '<p class="dt-keys"><kbd>Enter</kbd> send <span><kbd>Shift</kbd> + <kbd>Enter</kbd> new line</span> <span><kbd>Esc</kbd> close</span></p>');
         return panel;
     }
@@ -3639,6 +3640,7 @@
         ${HELPER_ASKS.map(([title, list]) => `<h3>${title}</h3><ul>${list.map((q) => `<li><button type="button" data-ask-chip data-dt-main>${q}</button></li>`).join('')}</ul>`).join('')}</aside>`;
         const body = wrap.querySelector('.dt-talk-body');
         body.append(screen);
+        screen.querySelector('.chat-log').setAttribute('tabindex', '0'); /* the arrow keys scroll it, in every browser */
         body.insertAdjacentHTML('beforeend', '<p class="dt-keys"><kbd>Enter</kbd> ask <span><kbd>Shift</kbd> + <kbd>Enter</kbd> new line</span></p>');
         wrap.querySelector('.dt-helper-side').append(main.querySelector('.ask-note'));
         main.append(wrap);
