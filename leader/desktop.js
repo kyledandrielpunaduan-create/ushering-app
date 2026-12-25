@@ -2011,7 +2011,7 @@
             return panel;
         }
         panel.classList.add('is-on');
-        panel.innerHTML = `<header><div class="dt-panel-top"></div><a class="button-icon button-ghost" href="${esc(link('members/edit', { id: crew.chosen }))}" aria-label="Edit member" title="Edit">${icon('edit')}</a><button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header><div class="dt-panel-body"></div>`;
+        panel.innerHTML = `<header><div class="dt-panel-top"></div><a class="button-icon button-ghost" href="${esc(link('members/edit', { id: crew.chosen }))}" aria-label="Edit member" title="Edit">${icon('edit')}</a><button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header><div class="dt-panel-body" tabindex="0" role="region" aria-label="Member details"></div>`;
         const menu = document.createElement('div');
         moveMenu(menu);
         panel.querySelector('[data-dt-close]').before(menu.firstElementChild || '');
@@ -2075,7 +2075,7 @@
             <div class="dt-chips" role="group" aria-label="Show">${chip('Active', 'Active')}${chip('Inactive', 'Inactive')}${chip('All', 'All')}</div>
             <select aria-label="Gender"><option value="">Everyone</option><option>Male</option><option>Female</option></select>
             <span class="sr-only dt-count" role="status"></span><div class="dt-picked" hidden></div></div>
-        <table><thead></thead><tbody></tbody></table>
+        <table aria-label="Members"><thead></thead><tbody></tbody></table>
         ${PAGER}
         <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close <span>Right-click a member for more</span></p>
     </section></div>`;
@@ -2303,7 +2303,7 @@
     const dateHtml = (x, ticks) => `<tr data-key="${x.key}" class="${x.id === dates.chosen ? 'is-chosen' : ''}${dates.ticked.has(x.id) ? ' is-picked' : ''}${x.cancelled ? ' is-cancelled' : ''}">
             ${ticks ? `<td class="dt-tick">${x.canClose ? `<label><input type="checkbox" data-dt-tick="${x.id}"${dates.ticked.has(x.id) ? ' checked' : ''}><span class="sr-only">Select ${esc(x.name)}</span></label>` : ''}</td>` : ''}
             <th scope="row"><a class="dt-usher" href="${esc(link('events/view', { id: x.id }))}"${dates.chosen ? ' data-replace' : ''} data-dt-main${x.id === dates.chosen ? ' aria-current="true"' : ''}><span>${esc(x.day)}<small>${esc(x.time)}</small></span></a></th>
-            <td class="dt-what">${esc(x.type)}<small>${esc(x.venue)}</small></td><td>${placesHtml(x)}</td><td>${x.pill}</td>
+            <td class="dt-what"><span class="dt-clip" title="${esc(x.type)}">${esc(x.type)}</span><small class="dt-clip" title="${esc(x.venue)}">${esc(x.venue)}</small></td><td>${placesHtml(x)}</td><td>${x.pill}</td>
             <td class="dt-act"><button type="button" class="button-icon button-ghost" data-dt-menu aria-haspopup="menu" aria-label="More for ${esc(x.name)}" title="More">${icon('more')}</button></td></tr>`;
 
     function drawDates() {
@@ -2362,7 +2362,7 @@
             return panel;
         }
         panel.classList.add('is-on');
-        panel.innerHTML = `<header><div class="dt-panel-top"></div><a class="button-icon button-ghost" href="${esc(link('events/edit', { id: dates.chosen }))}" aria-label="Edit event" title="Edit">${icon('edit')}</a><button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header><div class="dt-panel-body"></div>`;
+        panel.innerHTML = `<header><div class="dt-panel-top"></div><a class="button-icon button-ghost" href="${esc(link('events/edit', { id: dates.chosen }))}" aria-label="Edit event" title="Edit">${icon('edit')}</a><button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header><div class="dt-panel-body" tabindex="0" role="region" aria-label="Event details"></div>`;
         const menu = document.createElement('div');
         moveMenu(menu);
         panel.querySelector('[data-dt-close]').before(menu.firstElementChild || '');
@@ -2431,7 +2431,7 @@
             <div class="dt-chips" role="group" aria-label="Show">${Object.entries(DATES_SHOW).map(([key, [label]]) => `<button type="button" data-dt-show="${key}">${label} <b></b></button>`).join('')}</div>
             ${types.length > 1 ? `<select aria-label="Type of event"><option value="">Every type</option>${types.map((type) => `<option>${esc(type)}</option>`).join('')}</select>` : ''}
             <span class="sr-only dt-count" role="status"></span><div class="dt-picked" hidden></div></div>
-        <table><thead></thead><tbody></tbody></table>
+        <table aria-label="Events"><thead></thead><tbody></tbody></table>
         ${PAGER}
         <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close <span>Right-click an event for more</span></p>
     </section></div>`;
