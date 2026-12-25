@@ -24,10 +24,14 @@
                 } catch (_) {}
             }
             root.setAttribute('data-theme', dark ? 'dark' : 'light');
+            root.style.colorScheme = dark ? 'dark' : 'light';
+            /* The title bar of the window: --color-surface of colors.css, which is not loaded yet. */
+            document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#1c191a' : '#ffffff');
         })();
     </script>
     <link rel="preload" href="assets/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="assets/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="assets/css/colors.css">
     <link rel="stylesheet" href="assets/css/theme.css">
     <link rel="stylesheet" href="assets/css/app.css">
     <link rel="stylesheet" href="assets/css/shell.css">

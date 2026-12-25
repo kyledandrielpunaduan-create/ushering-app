@@ -1,22 +1,14 @@
 :root {
-    --bg: #f6f4f5; --surface: #fff; --surface-2: #f1eef0; --text: #211d1f; --muted: #5d5659;
-    --border: #e2dddf; --primary: #292929; --on-primary: #fff; --pink: #f89bad; --pink-soft: #fde8ec;
-    --danger: #b42318; --danger-soft: #fdecea; --danger-border: #f3b8b1;
-    --ok: #087443; --ok-soft: #e5f5ec; --ok-border: #a9dcbf;
-    --warn: #8a5000; --warn-soft: #fdf2df; --warn-border: #ecc98c;
-    --info: #285ca8; --info-soft: #eaf1fb; --info-border: #b9cef0;
-    --radius: 14px;
-    color-scheme: light dark;
-}
-@media (prefers-color-scheme: dark) {
-    :root {
-        --bg: #141213; --surface: #1f1c1e; --surface-2: #2a2628; --text: #f3eff1; --muted: #b9b0b4;
-        --border: #3a3437; --primary: #f89bad; --on-primary: #292929; --pink-soft: #3a2a2f;
-        --danger: #ff8a7f; --danger-soft: #3b1d1a; --danger-border: #6e2b25;
-        --ok: #6fd39d; --ok-soft: #15301f; --ok-border: #24573a;
-        --warn: #f2c06b; --warn-soft: #34270f; --warn-border: #6a4d1a;
-        --info: #9cc0f5; --info-soft: #17263b; --info-border: #2c4a75;
-    }
+    /* web-1.40: every colour comes from leader/assets/css/colors.css, light and dark; these are the short names used here. */
+    --bg: var(--color-bg); --surface: var(--color-surface); --surface-2: var(--color-surface-2);
+    --text: var(--color-text); --muted: var(--color-text-muted); --border: var(--color-border);
+    --primary: var(--color-primary); --on-primary: var(--color-on-primary);
+    --pink: var(--color-brand-pink); --pink-soft: var(--color-primary-soft);
+    --danger: var(--color-danger); --danger-soft: var(--color-danger-soft); --danger-border: var(--color-danger-border);
+    --ok: var(--color-success); --ok-soft: var(--color-success-soft); --ok-border: var(--color-success-border);
+    --warn: var(--color-warning); --warn-soft: var(--color-warning-soft); --warn-border: var(--color-warning-border);
+    --info: var(--color-info); --info-soft: var(--color-info-soft); --info-border: var(--color-info-border);
+    --radius: 18px;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -91,7 +83,7 @@ details > summary::-webkit-details-marker { display: none; }
 .away-row .help { margin: 2px 0 0; }
 .away-add { margin-top: 10px; padding: 8px 12px 12px; }
 .messages-button { margin: 4px 0 6px; gap: 8px; }
-.chat-badge { display: inline-flex; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--danger); color: #fff; font-size: .8rem; align-items: center; justify-content: center; }
+.chat-badge { display: inline-flex; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--color-danger-fill); color: var(--color-on-danger); font-size: .8rem; align-items: center; justify-content: center; }
 .back-link { display: inline-block; margin: 0 0 8px; color: var(--text); font-weight: 600; text-decoration: none; padding: 6px 0; }
 .chat-list, #chat-people { gap: 8px; }
 .chat-row { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; padding: 10px 12px; }
@@ -180,12 +172,6 @@ body.is-sub .band-heart { width: 28px; margin: 0; }
 :root {
     --font-sans: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-display: "Bricolage Grotesque", "Figtree", -apple-system, sans-serif;
-    --frame: #262224; --on-frame: #fff; --on-frame-muted: rgba(255,255,255,.74);
-    --bg: #faf6f7; --surface-2: #f6eff1; --border: #ebe2e5; --primary: #262224; --pink-soft: #fde9ee; --text: #1f1a1c; --muted: #645b5f;
-    --radius: 18px;
-}
-@media (prefers-color-scheme: dark) {
-    :root { --frame: #2b2528; --on-frame: #f7f2f4; --on-frame-muted: rgba(247,242,244,.74); --bg: #141213; --surface-2: #2a2628; --border: #3a3437; --primary: #f89bad; --pink-soft: #3a2a2f; --text: #f3eff1; --muted: #b9b0b4; }
 }
 body { font-family: var(--font-sans); }
 .title, .section, .duty-title, .chat-title, .band-brand, h1, h2, h3 { font-family: var(--font-display); letter-spacing: -.015em; }
@@ -202,7 +188,7 @@ body.is-sub .band::after { display: none; }
 .duty.is-today { background: var(--frame); border: 0; color: var(--on-frame); }
 .duty.is-today .duty-title { color: var(--on-frame); font-size: 1.5rem; line-height: 1.15; }
 .duty.is-today .duty-date, .duty.is-today .duty-when, .duty.is-today .duty-team-role, .duty.is-today .help, .duty.is-today .deadline { color: var(--on-frame-muted); }
-.duty.is-today .button { background: var(--pink); color: #262224; }
+.duty.is-today .button { background: var(--pink); color: var(--on-frame-accent); }
 .duty.is-today .button-secondary, .duty.is-today .text-input, .duty.is-today .radio-row { color: var(--text); }
 .duty.is-today .answer, .duty.is-today .conflict, .duty.is-today .pill { color: inherit; }
 .duty.is-today .answer.is-yes { background: #c9f0d8; color: #0b3d24; }

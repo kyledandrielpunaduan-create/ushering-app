@@ -26,7 +26,7 @@ body:not(.is-joined) .rail, body:not(.is-joined) .pc-bar { display: none; }
 .rail a:hover, .rail button:hover { background: var(--surface-2); }
 .rail a[aria-current="page"] { background: var(--pink-soft); }
 .rail a:focus-visible, .rail button:focus-visible { outline-offset: -3px; }
-.rail-count { margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: 11px; background: #c8131e; color: #fff; font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; }
+.rail-count { margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--count-bg); color: var(--on-count); font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; }
 .rail-label { margin: 10px 10px 4px; color: var(--muted); font-size: 14px; font-weight: 600; line-height: 1.3; }
 .rail-end { margin-top: auto; padding-top: 12px; }
 .rail-end p { margin: 4px 10px 0; color: var(--muted); font-size: 13px; line-height: 1.35; }
@@ -38,11 +38,11 @@ body:not(.is-joined) .rail, body:not(.is-joined) .pc-bar { display: none; }
 .pc-bar .lang { flex-wrap: nowrap; gap: 6px; }
 .pc-bar .lang-label { display: none; }
 .pc-bar .lang-btn, .pc-bar .button-secondary { min-height: 40px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .5); border-radius: 10px; background: none; color: var(--on-frame); font-size: 15px; }
-.pc-bar .lang-btn[aria-pressed="true"] { border-color: var(--pink); background: var(--pink); color: #262224; }
+.pc-bar .lang-btn[aria-pressed="true"] { border-color: var(--pink); background: var(--pink); color: var(--on-frame-accent); }
 .pc-bar .lang-btn:hover, .pc-bar .button-secondary:hover { border-color: var(--pink); }
 .pc-bar :focus-visible { outline-color: var(--pink); }
 .pc-who { display: flex; align-items: center; gap: 12px; font-size: 15px; }
-.pc-face { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: var(--pink); color: #262224; font-size: 14px; font-weight: 700; }
+.pc-face { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: var(--pink); color: var(--on-frame-accent); font-size: 14px; font-weight: 700; }
 
 /* --------------------------------------------------------------- page */
 body.is-joined .main { max-width: 1488px; margin: 0; padding: 20px 24px 40px; }
@@ -107,7 +107,7 @@ a.button, .button-secondary { text-decoration: none; }
 :is(.pc-lineup, .pc-people) .uh-word { grid-column: 3; grid-row: 2; font-size: 14px; line-height: 1.3; white-space: normal; }
 :is(.pc-lineup, .pc-people) .uh-person.is-open .uh-name { grid-row: 1 / span 2; align-self: center; }
 :is(.pc-lineup, .pc-people) .uh-person.is-me { margin: 0 -8px; padding: 0 8px; border-radius: 12px; background: var(--pink-soft); }
-:is(.pc-lineup, .pc-people) .uh-person.is-me .uh-face { background: var(--pink); color: #262224; }
+:is(.pc-lineup, .pc-people) .uh-person.is-me .uh-face { background: var(--pink); color: var(--on-frame-accent); }
 :is(.pc-lineup, .pc-people) .uh-person.is-me .uh-word { font-weight: 400; }
 :is(.pc-lineup, .pc-people) .uh-who { margin-top: 16px; }
 .pc-lineup .past { padding: 0 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }

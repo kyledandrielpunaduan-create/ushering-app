@@ -273,8 +273,8 @@
     margin-left: 6px;
     padding: 0 6px;
     border-radius: 999px;
-    background: var(--color-danger);
-    color: #fff;
+    background: var(--color-danger-fill);
+    color: var(--color-on-danger);
     font-size: var(--text-sm);
     line-height: 1.5em;
     text-align: center;

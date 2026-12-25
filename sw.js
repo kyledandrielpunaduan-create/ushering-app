@@ -4,12 +4,15 @@
  *  - shows a notification for every push (Web Push through FCM) from the leader's phone or
  *    the relay (chat messages, a leader changing your answer); tapping it opens that screen.
  */
-const CACHE = 'ushering-web-38'; // one higher with every version: then the new files replace the old ones at once
+const CACHE = 'ushering-web-39'; // one higher with every version: then the new files replace the old ones at once
 /* web-1.22: the leader app for computers is under this scope too, with its own service worker and cache. */
 const LEADER = new URL('leader/', self.registration.scope).href;
 /* web-1.39: the download page (one link for every device) and its APK always come from the internet. */
 const GET = new URL('get/', self.registration.scope).href;
+/* web-1.40: the colours are one file for both apps, and it lies in the leader's folder. */
+const COLORS = 'leader/assets/css/colors.css';
 const FILES = [
+    COLORS,
     './', 'index.html', 'app.css', 'board.css', 'desktop.css', 'home.css', 'app.js', 'home.js', 'board.js', 'reply.js', 'ask.js', 'config.js', 'manifest.webmanifest',
     'logo-heart.png', 'icon-180.png', 'icon-192.png', 'icon-512.png',
     'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js',
@@ -34,7 +37,8 @@ self.addEventListener('activate', (event) => {
  */
 self.addEventListener('fetch', (event) => {
     const req = event.request;
-    if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin || req.url.startsWith(LEADER) || req.url.startsWith(GET)) return;
+    const shared = req.url === self.registration.scope + COLORS && !req.referrer.startsWith(LEADER);
+    if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin || (req.url.startsWith(LEADER) && !shared) || req.url.startsWith(GET)) return;
     const cache = caches.open(CACHE);
     const kept = cache.then((c) => c.match(req, { ignoreSearch: true }));
     const fresh = fetch(req, { cache: 'no-cache' }).then(async (res) => {

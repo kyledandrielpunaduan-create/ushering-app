@@ -31,22 +31,6 @@
     --radius-md: 14px;
     --radius-lg: 20px;
     --shadow-sm: none;
-    --frame: #262224;
-    --on-frame: #ffffff;
-    --on-frame-muted: rgba(255, 255, 255, .72);
-    --frame-accent: #f89bad;
-    --on-frame-accent: #262224;
-}
-
-:root[data-theme="light"] {
-    --color-bg: #faf6f7;
-    --color-surface-2: #f6eff1;
-    --color-border: #ebe2e5;
-    --color-primary: #262224;
-    --color-primary-soft: #fde9ee;
-    --color-primary-soft-strong: #fbd3dc;
-    --color-text: #1f1a1c;
-    --color-text-muted: #645b5f;
 }
 
 body {
@@ -251,12 +235,6 @@ h3,
  * top bar and the ticket cards still read as the frame; the active tab keeps
  * the pink pill (charcoal on pink would vanish here).
  */
-:root[data-theme="dark"] {
-    --frame: #2b2528;
-    --on-frame: #f7f2f4;
-    --on-frame-muted: rgba(247, 242, 244, .74);
-}
-
 :root[data-theme="dark"] .app-topbar {
     border-bottom-color: var(--color-border);
 }

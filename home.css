@@ -11,7 +11,7 @@ body:is(.has-tabs, .has-sub) .band-heart { width: 34px; margin: 0; }
 body:is(.has-tabs, .has-sub) .band-brand { flex: 1; min-width: 0; overflow: hidden; font-size: 20px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 body:is(.has-tabs, .has-sub) .bd-bell { width: 48px; height: 48px; margin-left: auto; }
 .uh-me { display: grid; flex: none; width: 48px; height: 48px; padding: 0; place-items: center; background: none; border: 0; border-radius: 50%; font: inherit; cursor: pointer; }
-.uh-me span { display: grid; width: 36px; height: 36px; place-items: center; color: #262224; background: var(--pink); border-radius: 50%; font-size: 14px; font-weight: 700; line-height: 1; }
+.uh-me span { display: grid; width: 36px; height: 36px; place-items: center; color: var(--on-frame-accent); background: var(--pink); border-radius: 50%; font-size: 14px; font-weight: 700; line-height: 1; }
 .uh-me:focus-visible { outline: 3px solid var(--pink); outline-offset: -3px; }
 
 .uh-back { display: grid; flex: none; width: 48px; height: 48px; margin-left: -8px; place-items: center; color: var(--on-frame); border-radius: 50%; }
@@ -44,6 +44,7 @@ body.has-tabs .main > .bd-page-head, body.has-tabs .main > .back-link { display:
 .uh-menu-head h2 { min-width: 0; margin: 0; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
 .uh-menu .button-block { min-height: 52px; }
 .uh-menu .lang-btn { min-height: 48px; }
+#uh-theme .lang-label { display: none; } /* the same word is the heading */
 
 
 /* ------------------------------------------------------------- home */
@@ -103,7 +104,7 @@ body.has-tabs .main > .bd-page-head, body.has-tabs .main > .back-link { display:
 /* The form is open: both buttons take the whole width. */
 :is(.uh-hero, .uh-ask) .rp-box:has(> details[open]) > .button, :is(.uh-hero, .uh-ask) .rp-box[data-state="yes"] > details, :is(.uh-hero, .uh-ask) .rp-box > details[open] { grid-column: 1 / -1; }
 :is(.uh-hero, .uh-ask) .rp-box[data-state="none"] > .button, :is(.uh-hero, .uh-ask) .rp-box[data-state="none"] > details > summary, :is(.uh-hero, .uh-ask) .rp-box[data-state="yes"] > details > summary { min-height: 52px; margin: 0; padding: 0 8px; border-radius: 14px; font-size: 17px; font-weight: 700; }
-.uh-hero .rp-box[data-state="none"] > .button { color: #262224; background: var(--pink); }
+.uh-hero .rp-box[data-state="none"] > .button { color: var(--on-frame-accent); background: var(--pink); }
 .uh-hero .rp-box[data-state="none"] > details > summary, .uh-hero .rp-box[data-state="yes"] > details > summary { color: var(--on-frame); background: transparent; border: 1px solid rgba(255, 255, 255, .55); }
 .uh-hero .rp-form, .uh-hero .rp-box[data-state="no"], .uh-hero .proxy:not(.rp-box), .uh-hero .conflict { margin: 4px 0 0; padding: 16px; color: var(--text); background: var(--surface); border: 0; border-radius: 14px; }
 .uh-hero .rp-box[data-state="no"] { display: grid; gap: 8px; }
@@ -172,7 +173,7 @@ form.uh-line-body > .text-input { min-height: 52px; margin-top: 0; }
 
 /* ------------------------------------- announcements, notifications */
 .uh-new, .uh-tag { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 14px; font-weight: 700; line-height: 22px; }
-.uh-new { color: #262224; background: var(--pink); }
+.uh-new { color: var(--on-frame-accent); background: var(--pink); }
 .uh-tag { color: var(--muted); border: 1px solid var(--border); }
 .uh-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .uh-news { display: grid; gap: 8px; padding: 16px; overflow-wrap: anywhere; }
@@ -281,4 +282,4 @@ body.has-chat .uh-offline { flex: none; margin: 0 0 8px; }
 .uh-bone { display: block; background: var(--surface-2); border-radius: 8px; animation: uh-wait 1.4s ease-in-out infinite; }
 @keyframes uh-wait { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .uh-bone { animation: none; } .uh-line > summary > .uh-icon, .uh-who > summary > .uh-icon { transition: none; } }
-@media (prefers-color-scheme: dark) { .uh-hero { border: 1px solid var(--border); } }
+:root[data-theme="dark"] .uh-hero { border: 1px solid var(--border); }
