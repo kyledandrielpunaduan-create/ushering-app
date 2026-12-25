@@ -833,7 +833,7 @@
      * (DB.sync notes them). Each phone listens to rows/ and applies the other
      * phone's rows. config/sync marks that the main leader's data was uploaded.
      */
-    const DATA_PUSH_DELAY_MS = 3000;
+    const DATA_PUSH_DELAY_MS = 1000;
     const data = { timer: null, running: false, again: false, unsubscribe: null, listeningFor: null, retryTimer: null,
         needsAdopt: false, waitingOwner: false, error: '', lastPush: 0, lastPull: 0, received: 0 };
 
@@ -933,6 +933,149 @@
         data.timer = setTimeout(() => { pushData().catch((e) => console.warn(e)); }, delay === undefined ? DATA_PUSH_DELAY_MS : delay);
     }
 
+    /*
+     * 1.53: two leaders can change the same record at the same time, also offline. Before a changed row is sent it is
+     * put together with the shared one, field by field (DB.sync.merge): different fields both stay, the later edit
+     * of the same field stays, and a deleted record stays deleted. What was replaced goes to every leader's
+     * Notifications. Besides the row itself, a rows/ document now has:
+     *   f = { field: ms it was edited at (server time), '*': the rest }, w = { field: leader }, n = leader
+     * Older apps don't know these and send the row without them: the time of the document then counts for every field.
+     */
+    const clock = { shift: 0, at: 0 };
+
+    /** How far the server's clock is ahead of this computer's, asked at most once an hour. */
+    async function clockShift() {
+        if (Date.now() - clock.at < 3600000) return clock.shift;
+        const ref = fb.db.doc('rows/clock_' + deviceId());
+        const before = Date.now();
+        await withTimeout(ref.set({ t: 'clock', at: serverTime(), by: deviceId(), uid: currentUser().uid }), NET_TIMEOUT_MS);
+        const after = Date.now();
+        const snap = await withTimeout(ref.get({ source: 'server' }), NET_TIMEOUT_MS);
+        const shift = snap.data().at.toMillis() - (before + after) / 2;
+        /* A second or two is the way to the server and back, not the clock. */
+        clock.shift = Math.abs(shift) > Math.max(2000, after - before) ? Math.round(shift) : 0;
+        clock.at = Date.now();
+        return clock.shift;
+    }
+
+    const leaderName = () => String((Session.user && (Session.user.fullName || Session.user.username)) || '').slice(0, 80);
+
+    const FIELD_WORDS = {
+        event_type: 'Service', event_date: 'Date', start_time: 'Time', venue: 'Venue', status: 'Status', notes: 'Notes', full_name: 'Name',
+        gender: 'Gender', member_code: 'Code', phone: 'Phone', role_name: 'Name', category: 'Category', description: 'Description', is_active: 'Active',
+        role_id: 'Post', event_role_id: 'Post', member_id: 'Member', required_count: 'Number needed', pair_group: 'Pair', display_order: 'Order',
+        assignment_type: 'Type', reason: 'Reason', arrival_time: 'Arrival', service_type: 'Type of service',
+    };
+    /** A field as words: names instead of ids, 'none' when empty. */
+    function fieldText(col, value) {
+        if (value === null || value === undefined || value === '') return 'none';
+        const name = (sql) => DB.value(sql, { id: value }) || 'someone no longer in the list';
+        if (col === 'member_id') return name('SELECT full_name FROM members WHERE id = :id');
+        if (col === 'role_id') return name('SELECT role_name FROM roles WHERE id = :id');
+        if (col === 'event_role_id') return name('SELECT r.role_name FROM event_roles er JOIN roles r ON r.id = er.role_id WHERE er.id = :id');
+        if (col === 'is_active') return value ? 'Yes' : 'No';
+        if (col === 'event_date') return fmt(value, 'short');
+        return String(value).slice(0, 500);
+    }
+    /** ['start_time', 'end_time'], ['19:00', '21:00'] → '19:00, 21:00'. */
+    const fieldsText = (cols, values) => {
+        const shown = cols.map((c, i) => [c, values[i]]).filter(([c, v]) => FIELD_WORDS[c] || (c === 'end_time' && v));
+        const full = shown.filter(([, v]) => v !== null && v !== undefined && v !== '');
+        return (full.length ? full : shown.slice(0, 1)).map(([c, v]) => fieldText(c, v)).join(', ');
+    };
+
+    /** One line for the leaders' Notifications: what two leaders changed, what stayed and what it replaced. */
+    function conflictNote(row, lost, at) {
+        const note = {
+            at, t: row.tbl, row: row.id, kind: lost.kind || 'field', title: DB.sync.title(row.tbl, row.data),
+            event: Number(row.tbl === 'events' ? row.id : (row.data && row.data.event_id) || 0) || null,
+            field: lost.cols ? FIELD_WORDS[lost.cols.find((c) => FIELD_WORDS[c])] || '' : '',
+            kept: lost.cols ? fieldsText(lost.cols, lost.kept) : '', replaced: lost.cols ? fieldsText(lost.cols, lost.replaced) : '',
+            keptBy: lost.keptBy || '', lostBy: lost.lostBy || '',
+        };
+        /* The same clash, met by a second try, gets the same id. */
+        let hash = 0;
+        for (const ch of [note.t, note.row, note.kind, note.field, note.kept, note.replaced, lost.when || ''].join('|')) hash = (hash * 131 + ch.charCodeAt(0)) % 9007199254740;
+        note.id = hash * 1000 + 1;
+        return note;
+    }
+    const noteDoc = (note) => ({ t: 'sync_note', id: note.id, d: note, at: serverTime(), by: deviceId(), uid: currentUser().uid });
+
+    function tellConflicts(notes) {
+        if (!notes.length) return;
+        DB.sync.note(notes);
+        if (Session.user && typeof window.App.toast === 'function') {
+            window.App.toast(notes.length === 1 ? `Another leader also changed ${notes[0].title}. See Notifications.` : `Another leader also changed ${notes.length} of the same things. See Notifications.`, { kind: 'info' });
+        }
+    }
+
+    /** Sends one list of DB.sync.take(). → how many rows are settled */
+    async function sendRows(list) {
+        const late = 'The changes could not be sent. They will be sent when the internet is back.';
+        const shift = await clockShift();
+        const me = deviceId();
+        const uid = currentUser().uid;
+        const name = leaderName();
+        const refOf = (r) => fb.db.doc(`rows/${r.tbl}_${r.id}`);
+        const docOf = (r, d, extra) => Object.assign({ t: r.tbl, id: r.id, d: encodeRow(d), del: !d, at: serverTime(), by: me, uid, n: name }, extra || { f: { '*': r.at + shift } });
+        if (list.every((r) => r.data && !r.edits)) {
+            const batch = fb.db.batch();
+            for (const r of list) batch.set(refOf(r), docOf(r, r.data));
+            await withTimeout(batch.commit(), 60000, late);
+            DB.sync.done(list);
+            return list.length;
+        }
+        let settled = [];
+        let notes = [];
+        await withTimeout(fb.db.runTransaction(async (t) => {
+            settled = [];
+            notes = [];
+            const shared = await Promise.all(list.map((r) => (r.data && !r.edits ? null : t.get(refOf(r)))));
+            list.forEach((r, i) => {
+                const v = shared[i] && shared[i].exists ? shared[i].data() : null;
+                const theirAt = v && v.at ? v.at.toMillis() : 0;
+                if (!v || (r.data && !r.edits)) {
+                    t.set(refOf(r), docOf(r, r.data));
+                    settled.push({ tbl: r.tbl, id: r.id, seq: r.seq, data: r.data });
+                    return;
+                }
+                if (!r.data) {
+                    /* Deleted here. Someone else's newer edit of it goes with it, and is told. */
+                    if (!v.del && v.by !== me && theirAt > r.at + shift && ['events', 'members', 'roles', 'assignments'].includes(r.tbl)) {
+                        const data = decodeRow(v.d);
+                        if (DB.sync.title(r.tbl, data)) notes.push(conflictNote({ tbl: r.tbl, id: r.id, data }, { kind: 'deleted', keptBy: name, lostBy: v.n, when: theirAt }, Date.now() + shift));
+                    }
+                    t.set(refOf(r), docOf(r, null));
+                    settled.push({ tbl: r.tbl, id: r.id, seq: r.seq, data: null });
+                    return;
+                }
+                if (v.del) {
+                    if (r.tbl !== 'member_photos') notes.push(conflictNote(r, { kind: 'deleted', keptBy: v.n, lostBy: name, when: r.at }, Date.now() + shift));
+                    settled.push({ tbl: r.tbl, id: r.id, seq: r.seq, data: null, changed: true });
+                    return;
+                }
+                const theirs = { data: decodeRow(v.d), times: v.f || null, at: theirAt };
+                const m = DB.sync.merge(r, theirs, shift);
+                const who = v.w || {};
+                for (const lost of m.lost) {
+                    const other = who[lost.cols[0]] || v.n;
+                    notes.push(conflictNote({ tbl: r.tbl, id: r.id, data: m.data }, Object.assign({ keptBy: lost.mine ? name : other, lostBy: lost.mine ? other : name, when: r.at }, lost), Date.now() + shift));
+                }
+                if (m.won.length) t.set(refOf(r), docOf(r, m.data, { f: m.times, w: Object.assign({}, who, Object.fromEntries(m.won.map((c) => [c, name]))) }));
+                settled.push({ tbl: r.tbl, id: r.id, seq: r.seq, data: m.data, won: m.won, changed: Object.keys(m.data).some((c) => m.data[c] !== r.data[c]) });
+            });
+            for (const note of notes) t.set(fb.db.doc('rows/note_' + note.id), noteDoc(note));
+        }), 60000, late);
+        const count = DB.sync.settle(settled);
+        tellConflicts(notes);
+        if (settled.some((r) => r.changed) || notes.length) {
+            if (typeof window.App.cancelUndo === 'function') window.App.cancelUndo();
+            refreshAfterRemote();
+            scheduleSync(2000);
+        }
+        return count;
+    }
+
     /** Sends this computer's changed rows, then makes sure the other leader's rows are coming in. */
     async function pushData() {
         if (data.running) {
@@ -947,20 +1090,11 @@
             if (!(await dataReady())) return;
             startListening();
             if (AV()) AV().startLeader();
-            const me = deviceId();
-            const uid = currentUser().uid;
             let sent = false;
             for (let round = 0; round < 100; round++) {
                 const list = DB.sync.take(400);
                 if (!list.length) break;
-                const batch = fb.db.batch();
-                for (const r of list) {
-                    batch.set(fb.db.doc(`rows/${r.tbl}_${r.id}`), {
-                        t: r.tbl, id: r.id, d: encodeRow(r.data), del: !r.data, at: serverTime(), by: me, uid,
-                    });
-                }
-                await withTimeout(batch.commit(), 60000, 'The changes could not be sent. They will be sent when the internet is back.');
-                DB.sync.done(list);
+                if (!(await sendRows(list))) break; /* changed again meanwhile: the next round is a moment later */
                 sent = true;
             }
             if (sent) {
@@ -1016,6 +1150,8 @@
         if (snap.empty && snap.metadata.fromCache && DB.sync.isEmptyCopy()) return;
         const me = deviceId();
         const changes = [];
+        const notes = [];
+        const names = new Map(); /* 'table:id' → the leader who sent it */
         let newest = null;
         snap.docChanges().forEach((change) => {
             if (change.type === 'removed') return;
@@ -1025,8 +1161,12 @@
             if (!v || !v.at || !v.t) return;
             if (!newest || v.at.seconds > newest.seconds || (v.at.seconds === newest.seconds && v.at.nanoseconds > newest.nanoseconds)) newest = v.at;
             if (v.by === me) return;
-            changes.push({ tbl: v.t, id: v.id, data: v.del ? null : decodeRow(v.d) });
+            if (v.t === 'sync_note') { notes.push(v.d); return; }
+            const edited = Object.values(v.f || {});
+            names.set(v.t + ':' + v.id, v.n || '');
+            changes.push({ tbl: v.t, id: v.id, data: v.del ? null : decodeRow(v.d), at: (edited.length ? Math.max(...edited) : v.at.toMillis()) - clock.shift });
         });
+        if (notes.length) DB.sync.note(notes);
         let saved = null;
         if (changes.length) {
             const result = DB.sync.apply(changes);
@@ -1034,9 +1174,25 @@
                 data.received += result.applied;
                 saved = DB.persist();
                 if (typeof window.App.cancelUndo === 'function') window.App.cancelUndo();
+                if (result.lost.length) {
+                    const name = leaderName();
+                    const told = result.lost.map((x) => {
+                        const other = names.get(x.tbl + ':' + x.id) || '';
+                        return conflictNote({ tbl: x.tbl, id: x.id, data: x.data }, Object.assign({ keptBy: x.mine ? name : other, lostBy: x.mine ? other : name }, x), Date.now() + clock.shift);
+                    });
+                    tellConflicts(told);
+                    const batch = fb.db.batch();
+                    for (const note of told) batch.set(fb.db.doc('rows/note_' + note.id), noteDoc(note));
+                    batch.commit().catch((error) => console.warn(error));
+                }
+                if (DB.sync.pendingCount()) schedulePush();
                 refreshAfterRemote();
-                scheduleSync(5000);
+                scheduleSync(2000);
             }
+        }
+        if (notes.length && !changes.length) {
+            saved = DB.persist();
+            refreshAfterRemote();
         }
         /* 1.49: only once the changes are really saved here. Closed before that (or no space), they are asked for again. */
         if (newest) {
@@ -1046,6 +1202,41 @@
             else setJson(key, cursor);
         }
         data.lastPull = Date.now();
+        if (!snap.metadata.fromCache) markSeen();
+    }
+
+    /* 1.53: when this computer last heard from the server; also known after a restart without internet. */
+    const SEEN = 'data-seen';
+    const markSeen = () => setItem(scopeKey(SEEN), String(Date.now()));
+    const lastSeen = () => Number(getItem(scopeKey(SEEN))) || 0;
+    /** "9:41 PM" today, else "Thu, Dec 24, 9:41 PM". */
+    function seenText() {
+        const at = lastSeen();
+        if (!at) return '';
+        const d = new Date(at);
+        const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        const day = new Date(at - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        return day === todayIso() ? time : `${fmt(day, 'short')}, ${time}`;
+    }
+
+    /** 1.53: under the top bar of a leader's phone while it is not connected. A computer has its own (desktop.js). */
+    function drawOffline() {
+        const bar = document.querySelector('#app .app-topbar');
+        const old = document.querySelector('.leader-offline');
+        const shows = bar && Session.user && !usherMode() && !window.UsheringDesktop && onlineEnabled() && lastSeen()
+            && (navigator.onLine === false || !!data.error);
+        if (!shows) {
+            if (old) old.remove();
+            return;
+        }
+        const n = DB.sync.pendingCount();
+        const at = seenText();
+        const html = `${icon('alert')}<p><strong>${navigator.onLine === false ? 'You are offline' : 'Not connected'}</strong>
+            <span>Last updated: ${esc(at)}. ${n ? `${n} change${n === 1 ? ' is' : 's are'} waiting and will be sent when you are connected.` : 'Changes you make are kept and sent when you are connected.'}</span></p>`;
+        if (old && old.dataset.sig === html) return;
+        if (old) old.remove();
+        bar.insertAdjacentHTML('afterend', `<div class="usher-offline leader-offline" role="status">${html}</div>`);
+        document.querySelector('.leader-offline').dataset.sig = html;
     }
 
     let refreshToastShown = false;
@@ -2320,13 +2511,28 @@
         }
         /* Keep the shared schedule coming in while a leader is signed in to the app. */
         setInterval(() => {
-            if (!usherMode() && Session.user && onlineEnabled() && config() && !data.unsubscribe) schedulePush(0);
+            /* 1.53: also what could not be sent the last time. */
+            if (!usherMode() && Session.user && onlineEnabled() && config() && (!data.unsubscribe || DB.sync.pendingCount())) schedulePush(0);
         }, 60000);
         window.addEventListener('online', () => {
             if (!usherMode() && Session.user && onlineEnabled()) {
-                schedulePush(1000);
+                schedulePush(200);
                 scheduleSync(2000);
             }
+        });
+        setInterval(() => {
+            if (navigator.onLine !== false && data.unsubscribe && !data.error) markSeen();
+        }, 60000);
+        window.addEventListener('offline', () => {
+            if (data.unsubscribe && !data.error) markSeen();
+            drawOffline();
+        });
+        window.addEventListener('online', drawOffline);
+        document.addEventListener('ushering-render', drawOffline);
+        setInterval(drawOffline, 5000);
+        /* 1.53: a change made just before leaving the app goes out now, not when it is opened again. */
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && !usherMode() && Session.user && data.unsubscribe && DB.sync.pendingCount()) schedulePush(0);
         });
     }
 
@@ -2339,7 +2545,7 @@
         Online: {
             config, parseGoogleServices, ensureFirebase, syncNow, buildSnapshot, computeNotices, messageFor,
             normalizeCode, newCode, usherMode, leader, registerPush,
-            pushData, dataReady, adoptShared, data, deviceId,
+            seenText, pushData, dataReady, adoptShared, data, deviceId,
             /* For online-avail.js (1.7). */
             internals: {
                 fb, currentUser, usherInfo, withTimeout, serverTime, plain, fmt, todayIso, addDays, whenText,

@@ -415,6 +415,22 @@
         return bell.cache;
     }
 
+    /** 1.53: what two leaders changed at the same time (DB.sync.notes), with the value that was replaced. */
+    function conflictFeed() {
+        return DB.sync.notes().map((n) => {
+            const words = (text) => String(text).replace(/\d{4}-\d\d-\d\d/g, (d) => I().fmt(d, 'short'));
+            const by = (name) => (name ? ` (${nice(name)})` : '');
+            const deleted = n.kind === 'deleted';
+            const there = !deleted && n.event && DB.value('SELECT 1 FROM events WHERE id = :e', { e: n.event });
+            return {
+                key: 'sync:' + n.id, at: n.at, icon: '✎',
+                title: deleted ? `Deleted while being changed: ${words(n.title)}` : `${n.field || 'Details'} changed twice: ${words(n.title)}`,
+                text: deleted ? `It stays deleted${by(n.keptBy)}. The other change${by(n.lostBy)} is gone` : `Now: ${n.kept}${by(n.keptBy)}. Replaced: ${n.replaced}${by(n.lostBy)}`,
+                href: there ? App.link('events/view', { id: n.event }) : (n.t === 'members' && !deleted ? App.link('members/view', { id: n.row }) : (n.t === 'members' ? '#/members/index' : '#/events/index')),
+            };
+        });
+    }
+
     /** all: for the page (every item); without it, the newest 40, which the bell counts. */
     async function leaderFeed(fresh, all) {
         const c = ctx(0);
@@ -443,6 +459,7 @@
             else if (r.status === 'accepted' || r.status === 'done') items.push({ key: `px:${r.id}:ok`, at, icon: '🤝', title: `${nice(r.proxyName)} takes ${nice(r.memberName)}’s post`, text: `${r.role || ''} · ${r.eventType || ''}`, href: '#/proxies/index' });
         }
         if (App.OnlineReply) items.push(...App.OnlineReply.feed());
+        items.push(...conflictFeed());
         const remote = await leaderRemote();
         {
             for (const ch of remote.chats) {
@@ -471,6 +488,7 @@
         [/^px:/, 'swap', '', 'todo'],
         [/^chat:/, 'message', '', 'todo'],
         [/^news:/, 'megaphone', '', 'news'],
+        [/^sync:/, 'edit', '', 'twice'],
     ];
 
     /** 1.29: what needs the leader first, then the answers per service, then the rest. */
@@ -482,7 +500,7 @@
         const mark = (iconName, tone, fresh) => `<span class="dash-row-icon inbox-icon"${tone ? ` data-tone="${tone}"` : ''}>${icon(iconName)}${fresh ? '<i class="inbox-dot"></i>' : ''}</span>`;
         const words = (title, meta, fresh) => `<span class="dash-row-text"><span class="dash-row-title">${esc(title)}${fresh ? '<span class="sr-only"> (new)</span>' : ''}</span><span class="dash-row-meta">${esc(meta)}</span></span>`;
         const declined = [];
-        const groups = { todo: [], done: [], news: [] };
+        const groups = { todo: [], twice: [], done: [], news: [] };
         const services = new Map();
         for (const i of items) {
             if (i.answer) {
@@ -514,7 +532,7 @@
             </details></li>`;
         });
         const section = (title, rows, count) => (rows.length ? `<section class="inbox-group"><div class="dash-section-head"><h2>${title}</h2>${count ? `<span>${rows.length}</span>` : ''}</div><ul class="card dash-rows">${rows.join('')}</ul></section>` : '');
-        return `<div class="inbox-groups">${section('Needs you', declined.concat(groups.todo), true)}${section('Answers', answers)}${section('Replacements found', groups.done)}${section('Announcements', groups.news)}</div>`;
+        return `<div class="inbox-groups">${section('Needs you', declined.concat(groups.todo), true)}${section('Changed by two leaders', groups.twice)}${section('Answers', answers)}${section('Replacements found', groups.done)}${section('Announcements', groups.news)}</div>`;
     }
 
     route('inbox/index', async () => {
