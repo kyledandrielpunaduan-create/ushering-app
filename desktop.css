@@ -222,7 +222,7 @@ a.uh-row:hover { background: var(--surface-2); }
 
 /* ------------------------------------------------------------- messages */
 /* The two lists fill what is left under the bar, so only they scroll and never the page around them. */
-body.is-joined .main:has(> .chat-two) { display: flex; flex-direction: column; width: 100%; height: calc(100vh - 56px); min-height: 480px; padding-bottom: 20px; }
+body.is-joined .main:has(> :is(.chat-two, .ask-page)) { display: flex; flex-direction: column; width: 100%; height: calc(100vh - 56px); min-height: 480px; padding-bottom: 20px; }
 .chat-two { display: grid; flex: 1; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; min-height: 0; }
 .chat-side :is(.uh-chats, .chat-new[open]), .chat-main .chat-log { overscroll-behavior: contain; }
 .chat-main .chat-log:focus-visible { outline-offset: -3px; }
@@ -279,10 +279,11 @@ body.is-joined .main:has(> .chat-two) { display: flex; flex-direction: column; w
 
 /* ------------------------------------------------------------ AI helper */
 /* The chat, and beside it the questions the app answers itself. */
-.ask-page { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; height: calc(100vh - 96px); min-height: 440px; }
+.ask-page { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; flex: 1; align-items: start; min-height: 0; }
 .ask-page .ask-screen, .ask-side { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .ask-page .ask-screen { height: 100%; min-height: 0; overflow: hidden; }
-.ask-page .chat-log { padding: 16px 20px; font-size: 17px; line-height: 1.4; scrollbar-width: thin; }
+.ask-page .chat-log { padding: 16px 20px; font-size: 17px; line-height: 1.4; scrollbar-width: thin; overscroll-behavior: contain; }
+.ask-page .chat-log:focus-visible { outline-offset: -3px; }
 .ask-page .chat-log > :first-child { margin-top: auto; }
 .ask-page .chat-log > .chat-empty { max-width: 420px; margin: auto; }
 .ask-page .chat-empty + .ask-chips { display: none; }
@@ -292,7 +293,7 @@ body.is-joined .main:has(> .chat-two) { display: flex; flex-direction: column; w
 .ask-page .chat-form { gap: 12px; padding: 12px 20px; }
 .ask-page .chat-form textarea { min-height: 48px; padding: 10px 16px; border: 1px solid var(--muted); border-radius: 14px; font-size: 17px; field-sizing: content; }
 .ask-page .chat-send { min-height: 48px; margin: 0; border-radius: 14px; }
-.ask-side { max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
+.ask-side { max-height: 100%; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
 .ask-side h2 { margin: 0; padding: 16px 20px 8px; font-size: 18px; line-height: 1.25; }
 .ask-side ul { margin: 0; padding: 0; list-style: none; }
 .ask-side li button { display: block; width: 100%; min-height: 48px; margin: 0; padding: 10px 20px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 16px; line-height: 1.35; text-align: left; cursor: pointer; }
