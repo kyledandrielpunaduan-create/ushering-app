@@ -211,6 +211,8 @@
             fb.app = app;
             fb.auth = auth;
             fb.db = db;
+            /* 1.51: a password changed on another device ends the sign-in here (one-password.js). */
+            auth.onAuthStateChanged((user) => { if (window.App.OnePassword) window.App.OnePassword.accountChanged(user); });
             return fb;
         })();
         fb.loading.catch((error) => {
@@ -1480,8 +1482,13 @@
             }
             leader.role = null;
             setItem(KEYS.enabled, '1');
-            setFlash('success', action === 'sign_in' ? 'Signed in.' : 'Account created.');
             await readRole().catch(() => null);
+            /* 1.51: this password opens the app here too (not for an account that is not a leader's). */
+            const changed = Session.user && (action === 'create_account' || leader.role !== 'other')
+                && await window.App.OnePassword.adopt(Session.user, password, email);
+            setFlash('success', action === 'sign_in' ? 'Signed in.' : 'Account created.');
+            /* A toast: the page is drawn again when the schedule comes in, and that would take the message away. */
+            if (changed && typeof window.App.toast === 'function') window.App.toast('This password now also opens the app on this device.', { kind: 'success' });
             if (isLeaderRole()) {
                 schedulePush(0);
                 scheduleSync(500);
@@ -1499,8 +1506,9 @@
         if (!user || user.isAnonymous) throw new Error('Sign in first.');
         if (action === 'sign_out') {
             stopListening();
-            await auth.signOut();
             setItem(KEYS.enabled, null);
+            window.App.OnePassword.leave();
+            await auth.signOut();
             leader.role = null;
             setFlash('success', 'Signed out of the online account.');
             return;

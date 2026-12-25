@@ -977,6 +977,7 @@
     .dt-account .field[hidden] { display: none; }
     .dt-account .account-save { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px 20px; margin: 4px 0 0; padding: 20px 0 0; border-top: 1px solid var(--color-border); }
     .dt-account .account-save .field { margin: 0; }
+    .dt-account .account-save-problem { grid-column: 1 / -1; }
     .dt-account .account-save .form-actions { display: flex; justify-content: flex-end; margin: 28px 0 0; padding: 0; background: none; border: 0; }
     .dt-account .account-save .button { width: auto; padding-inline: 28px; }
     .dt-account-side { display: grid; gap: 20px; }
@@ -1140,6 +1141,12 @@
 
 /* App 1.46: its card for a new phone; a computer has a page for that. */
 .signin-card { display: none; }
+/* 1.36: one password on every device, on top of the Dashboard. */
+.signin-card.one-password-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; grid-column: 1 / -1; }
+.one-password-card p { flex: 1 1 320px; }
+.signin-card.one-password-card .button, .signin-card.one-password-card .button-ghost { margin: 0; }
+.one-password { max-width: 640px; }
+.dt-account .password-link { margin-top: 12px; }
 
 /* Show my password */
 .dt-show { display: grid; gap: 12px; justify-items: start; }

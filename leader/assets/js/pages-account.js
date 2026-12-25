@@ -13,6 +13,9 @@
  * it is kept encrypted at each sign-in and password change (1.45), unless turned
  * off in My account, and opens only after the phone's fingerprint or screen lock
  * (PasswordVault.java). The database still has only the hash.
+ *
+ * 1.51: when the password is the one of the online account (one-password.js), it only changes there. The
+ * screen lock and the texted code then open the app, and a new password is chosen through an e-mailed link.
  */
 (function () {
     'use strict';
@@ -358,10 +361,18 @@
     </div>`;
     }
 
+    /** { email, username } when the password here is the one of the online account. */
+    function oneAccount() {
+        const user = window.App.OnePassword.user();
+        return user ? { id: user.id, username: user.username, email: window.App.OnePassword.emailFor(user) } : null;
+    }
+    const maskEmail = (email) => String(email).replace(/^(.{1,2})[^@]*/, '$1•••');
+
     const backToSignIn = '<p class="recovery-foot"><a class="button-ghost button-block" href="#/auth/login" data-replace>Back to sign in</a></p>';
 
     /** "Forgot your username or password?" with the ways back in this phone offers. */
-    function optionsStep(problem) {
+    function optionsStep(problem, note) {
+        const one = oneAccount();
         const unlock = unlockAvailable();
         const phones = recoveryUsers();
         const sms = canSendSms();
@@ -380,10 +391,22 @@
             rows.push(`
                 <li><button type="button" class="list-row" data-forgot-unlock>
                     <span class="list-row-lead">${icon('lock')}</span>
-                    <span class="list-row-main"><span class="list-row-title">Reset with this phone's screen lock</span>
-                        <span class="list-row-meta">Confirm it's you with your fingerprint, face, PIN or pattern. Then you'll see your username and choose a new password.</span></span>
+                    <span class="list-row-main"><span class="list-row-title">${one ? "Open the app with this phone's screen lock" : "Reset with this phone's screen lock"}</span>
+                        <span class="list-row-meta">${one ? "Confirm it's you with your fingerprint, face, PIN or pattern. Your password stays the same." : "Confirm it's you with your fingerprint, face, PIN or pattern. Then you'll see your username and choose a new password."}</span></span>
                     <span class="list-row-chevron">${icon('chevron')}</span>
                 </button></li>`);
+        }
+        if (one) {
+            rows.push(`
+                <li><form method="post" data-action="auth/forgot" class="list-form">
+                    <input type="hidden" name="action" value="email_link">
+                    <button type="submit" class="list-row" data-busy-label="Sending the e-mail…">
+                        <span class="list-row-lead">${icon('message')}</span>
+                        <span class="list-row-main"><span class="list-row-title button-label">E-mail me a link for a new password</span>
+                            <span class="list-row-meta">Goes to ${esc(maskEmail(one.email))}. The new password then works on all your devices.</span></span>
+                        <span class="list-row-chevron">${icon('chevron')}</span>
+                    </button>
+                </form></li>`);
         }
         phones.forEach((user) => {
             rows.push(`
@@ -402,12 +425,14 @@
                 <li><a class="list-row" href="#/auth/restore">
                     <span class="list-row-lead">${icon('upload')}</span>
                     <span class="list-row-main"><span class="list-row-title">Restore a backup file</span>
-                        <span class="list-row-meta">Replaces the data on this phone with a backup you shared or saved. You then sign in with the backup's username and password. A copy of the data on this phone is kept first.</span></span>
+                        <span class="list-row-meta">Replaces the data on this phone with a backup you shared or saved. ${one ? '' : "You then sign in with the backup's username and password. "}A copy of the data on this phone is kept first.</span></span>
                     <span class="list-row-chevron">${icon('chevron')}</span>
                 </a></li>`);
 
         let hint = '';
-        if (!unlock && !phones.length) {
+        if (one) {
+            hint = `<p class="form-help">You can also sign in with the e-mail of your online account instead of your username.</p>`;
+        } else if (!unlock && !phones.length) {
             hint = `<div class="notice-warn"><p class="notice-title">Only a backup file can get you back in on this phone</p><p>No screen lock is set up on this phone and no phone number is saved for reset codes. If you have no backup, set up a screen lock (PIN, pattern or fingerprint) in your phone's Settings, then come back to this page.</p></div>`;
         } else if (!phones.length) {
             hint = '<p class="form-help">No phone number is saved for reset codes yet. After you sign in, add one under My account.</p>';
@@ -419,6 +444,7 @@
             <h1 class="recovery-title">Forgot your username or password?</h1>
             <p class="recovery-lead">Choose a way back in. Your ministry data stays on this phone.</p>
             ${problem ? `<div class="notice-danger" role="alert"><p>${esc(problem)}</p></div>` : ''}
+            ${note ? `<div class="notice-success" role="status"><p>${esc(note)}</p></div>` : ''}
             ${savedUsers.length ? '<div class="password-shown" data-password-shown role="status" hidden></div>' : ''}
             <ul class="list recovery-options">${rows.join('')}</ul>
             ${smsWaitHtml()}
@@ -442,8 +468,8 @@
             <form method="post" data-action="auth/forgot" novalidate>
                 <input type="hidden" name="action" value="verify">
                 ${fieldHtml(errs, { name: 'code', label: 'Code', value: values.code, attrs: 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required' })}
-                ${fieldHtml(errs, { name: 'new_password', label: 'New password', value: values.new_password, password: true, attrs: `autocomplete="new-password" minlength="${MIN_PASSWORD}"`, help: 'Leave both password boxes blank if you only forgot your username.' })}
-                ${fieldHtml(errs, { name: 'confirm_password', label: 'Confirm new password', value: values.confirm_password, password: true, attrs: 'autocomplete="new-password"' })}
+                ${window.App.OnePassword.isOn(reset.user_id) ? '' : `${fieldHtml(errs, { name: 'new_password', label: 'New password', value: values.new_password, password: true, attrs: `autocomplete="new-password" minlength="${MIN_PASSWORD}"`, help: 'Leave both password boxes blank if you only forgot your username.' })}
+                ${fieldHtml(errs, { name: 'confirm_password', label: 'Confirm new password', value: values.confirm_password, password: true, attrs: 'autocomplete="new-password"' })}`}
                 <div class="form-actions"><button type="submit" class="button" data-busy-label="Checking…">Continue</button></div>
             </form>
             <form method="post" data-action="auth/forgot" class="resend-form">
@@ -492,12 +518,31 @@
         });
     }
 
+    /** The screen lock or the code proved who it is; the password of the online account stays as it is. */
+    function openWithoutPassword(userId) {
+        const user = DB.one('SELECT id, username, full_name FROM users WHERE id = :id', { id: userId });
+        Session.login(user);
+        setFlash('success', 'You are signed in. For a new password, open My account and choose “Forgot your current password?”');
+        return redirect('index');
+    }
+
     route('auth/forgot', async ({ post }) => {
         if (Session.user) return redirect('account/index');
         const action = post ? post.action : null;
 
         /* "Try another way": back to the list. A code already sent keeps working. */
         if (action === 'restart') return optionsStep();
+
+        if (action === 'email_link') {
+            const one = oneAccount();
+            if (!one) return optionsStep();
+            try {
+                return optionsStep('', await window.App.OnePassword.sendLink(one.email));
+            } catch (error) {
+                console.warn(error);
+                return optionsStep(window.App.Online.internals.plain(error));
+            }
+        }
 
         if (action === 'send') {
             let user = null;
@@ -538,6 +583,11 @@
                 return verifyStep({ ...reset, attempts: reset.attempts + 1 },
                     { code: code === '' ? 'Enter the 6-digit code from the text.' : `That code is not right. ${left} ${left === 1 ? 'try' : 'tries'} left.` },
                     { values: { new_password: values.new_password, confirm_password: values.confirm_password } });
+            }
+
+            if (window.App.OnePassword.isOn(reset.user_id)) {
+                DB.run('DELETE FROM account_resets WHERE user_id = :id', { id: reset.user_id });
+                return openWithoutPassword(reset.user_id);
             }
 
             const errors = {};
@@ -670,7 +720,7 @@
         button.setAttribute('aria-busy', 'true');
         let result = null;
         try {
-            result = await window.App.deviceUnlock({ title: 'Reset your password', subtitle: "Confirm it's you with your phone's screen lock" });
+            result = await window.App.deviceUnlock({ title: oneAccount() ? 'Open the app' : 'Reset your password', subtitle: "Confirm it's you with your phone's screen lock" });
         } catch (error) {
             console.error(error);
         }
@@ -714,6 +764,11 @@
                     <span class="list-row-chevron">${icon('chevron')}</span>
                 </a></li>`).join('')}</ul>
             ${backToSignIn}`);
+        }
+
+        if (window.App.OnePassword.isOn(user.id)) {
+            unlockGrant = 0;
+            return openWithoutPassword(user.id);
         }
 
         const errors = {};
@@ -861,7 +916,7 @@
                 if (version) return version;
             } catch (_) { /* fall through */ }
         }
-        return '1.35';
+        return '1.36';
     }
 
     function lockMeta(available) {
@@ -1087,13 +1142,26 @@
 
     route('account/index', async ({ post }) => {
         const userId = Session.user.id;
-        const user = DB.one('SELECT id, username, full_name, phone FROM users WHERE id = :id', { id: userId });
+        const user = DB.one('SELECT id, username, full_name, phone, password_hash FROM users WHERE id = :id', { id: userId });
         if (!user) {
             Session.logout();
             return redirect('auth/login');
         }
         const form = { username: user.username, full_name: user.full_name, phone: user.phone || '', new_password: '', confirm_password: '', current_password: '' };
         const errors = {};
+        const { OnePassword } = window.App;
+        let formProblem = '';
+        let note = '';
+
+        if (post && post.action === 'email_link') {
+            try {
+                note = await OnePassword.sendLink(OnePassword.emailFor(user));
+            } catch (error) {
+                console.warn(error);
+                formProblem = window.App.Online.internals.plain(error);
+            }
+            post = null;
+        }
 
         if (post && post.action === 'test') {
             if (!user.phone) {
@@ -1145,12 +1213,17 @@
             if (form.current_password === '') {
                 errors.current_password = 'Enter your current password to save changes.';
             } else if (!Object.keys(errors).length) {
-                const stored = DB.value('SELECT password_hash FROM users WHERE id = :id', { id: userId });
-                if (!(await verifyPassword(form.current_password, stored))) errors.current_password = 'Your current password is not correct.';
+                if (changingPassword && OnePassword.isOn(userId)) {
+                    /* The online account first; this device only follows when that worked. */
+                    const result = await OnePassword.change(user, form.current_password, form.new_password);
+                    if (result.current) errors.current_password = result.current;
+                    formProblem = result.problem || '';
+                } else if (!(await OnePassword.check(user, form.current_password))) errors.current_password = 'Your current password is not correct.';
             }
 
-            if (!Object.keys(errors).length) {
-                const passwordHash = changingPassword ? await hashPassword(form.new_password) : null;
+            if (!Object.keys(errors).length && !formProblem) {
+                const one = OnePassword.isOn(userId);
+                const passwordHash = changingPassword && !one ? await hashPassword(form.new_password) : null;
                 DB.transaction(() => {
                     DB.run(`
                         UPDATE users
@@ -1162,9 +1235,10 @@
                         DB.run('DELETE FROM account_resets WHERE user_id = :id', { id: userId });
                     }
                 });
+                if (one) OnePassword.renamed(userId, form.username);
                 Session.login({ id: userId, full_name: form.full_name, username: form.username });
                 window.App.keepUsedPassword(userId, changingPassword ? form.new_password : form.current_password);
-                setFlash('success', 'Your account was updated.' + (changingPassword ? ' Use your new password next time you sign in.' : ''));
+                setFlash('success', 'Your account was updated.' + (changingPassword ? (one ? ' Your new password now works on all your devices. They ask for it the next time they are online.' : ' Use your new password next time you sign in.') : ''));
                 return redirect('account/index');
             }
             /* Keep what was typed, except a password box that was wrong. */
@@ -1174,11 +1248,14 @@
         }
 
         /* After a refused save, the parts with a problem or with something typed are open. */
+        const one = OnePassword.isOn(userId);
+        const canJoin = !one && OnePassword.canJoin(userId);
         const openPassword = !!(errors.new_password || errors.confirm_password || form.new_password);
         const openDetails = !!(errors.full_name || errors.username || errors.phone) || (!!post && !keepError
             && (!openPassword || form.full_name !== user.full_name || form.username !== user.username || form.phone !== (user.phone || '')));
         const saveBlock = `
                     <div class="account-save" id="account-save">
+                        ${formProblem && post ? `<div class="notice-danger account-save-problem" role="alert"><p>${esc(formProblem)}</p></div>` : ''}
                         ${fieldHtml(errors, { name: 'current_password', label: 'Current password', value: form.current_password, password: true, attrs: 'autocomplete="current-password" required', help: 'Needed to save any change.' })}
                         <div class="form-actions"><button type="submit" class="button">Save changes</button></div>
                     </div>`;
@@ -1188,6 +1265,10 @@
     ${settingsHtml()}
     <section class="account-signin" aria-labelledby="signin-heading">
         <div class="dash-section-head"><h2 id="signin-heading">Sign-in</h2></div>
+        ${formProblem && !post ? `<div class="notice-danger account-problem" role="alert"><p>${esc(formProblem)}</p></div>` : ''}
+        ${note ? `<div class="notice-success account-problem" role="status"><p>${esc(note)}</p></div>` : ''}
+        ${canJoin ? `<div class="notice-info account-problem"><p><strong>This device still has a password of its own.</strong> Use the password of your online account here too, then you only change it once.</p>
+            <a class="button" href="#/account/one-password">Use one password</a></div>` : ''}
         <div class="card online-folds">
             <form method="post" class="account-form" data-action="account/index" autocomplete="off" data-guard novalidate>
                 <input type="hidden" name="action" value="save">
@@ -1197,11 +1278,17 @@
                     ${fieldHtml(errors, { name: 'username', label: 'Username', value: form.username, attrs: 'maxlength="50" autocapitalize="none" autocomplete="username" spellcheck="false" required' })}
                     ${fieldHtml(errors, { name: 'phone', label: 'Phone number for reset codes', type: 'tel', value: form.phone, attrs: 'inputmode="tel" autocomplete="tel" maxlength="30"', help: 'A mobile number such as 0917\u00a0123\u00a04567. If you forget your username or password, a code is texted to this number from this phone.' })}
                     ${openDetails && !openPassword ? saveBlock : ''}`)}
-                ${accountFold('lock', 'Change password', 'Asks for your current password', openPassword, `
+                ${accountFold('lock', 'Change password', one ? 'For all your devices · needs the internet' : (canJoin ? 'Only for this device' : 'Asks for your current password'), openPassword, `
                     ${fieldHtml(errors, { name: 'new_password', label: 'New password', value: form.new_password, password: true, attrs: `autocomplete="new-password" minlength="${MIN_PASSWORD}"`, help: `At least ${MIN_PASSWORD} characters. Leave blank to keep your current password.` })}
                     ${fieldHtml(errors, { name: 'confirm_password', label: 'Confirm new password', value: form.confirm_password, password: true, attrs: 'autocomplete="new-password"' })}
                     ${openDetails && !openPassword ? '' : saveBlock}`)}
             </form>
+            ${one ? accountFold('message', 'Forgot your current password?', `A link goes to ${OnePassword.emailFor(user)}`, false, `
+                <p>Choose a new password through the link in the e-mail. It then works on all your devices.</p>
+                <form method="post" class="password-link" data-action="account/index">
+                    <input type="hidden" name="action" value="email_link">
+                    <button type="submit" class="button-secondary" data-busy-label="Sending…"><span class="button-label">E-mail me a link</span></button>
+                </form>`) : ''}
             ${showPasswordFold(user, keepError)}
             ${user.phone ? accountFold('message', 'Test your number', `Sends a text to ${maskPhone(user.phone)}`, false, `
                 <p>Check that reset codes will arrive. It is a normal text from this phone, so it uses your SMS load or plan.</p>

@@ -1047,3 +1047,37 @@ label.button-secondary.file-pick {
         height: 20px;
     }
 }
+
+/* 1.51: one password on every device (one-password.js). */
+.one-password-card p {
+    margin: 0;
+}
+
+.account-problem {
+    margin-bottom: var(--space-3);
+}
+
+.account-problem .button {
+    margin-top: var(--space-3);
+}
+
+.one-password .password-field input {
+    width: 100%;
+}
+
+.one-password,
+.one-password-form {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+}
+
+.one-password > *,
+.one-password .field {
+    width: 100%;
+    margin: 0;
+}
+
+.account-save-problem {
+    margin-bottom: var(--space-4);
+}

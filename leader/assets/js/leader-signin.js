@@ -3,13 +3,13 @@
  * new phone, and the shared schedule replaces the starting data by itself (dataReady in pages-online.js).
  * A phone that already has its own data keeps its username and password; there the e-mail only works when
  * it is the online account this phone is signed in to.
+ * 1.51: that password is then the only one, also for the username (one-password.js).
  */
 (function () {
     'use strict';
 
     const { esc, icon, field, route, redirect, Session } = window.App;
     const online = () => window.App.Online.internals;
-    const KEY = 'ushering-leader-login'; /* { email, hash, userId }: opens the app without internet */
 
     /** A new phone: nothing of its own yet, and no online account. */
     const isNewPhone = () => !!window.App.Online.config() && !online().onlineEnabled() && DB.sync.isStartingCopy();
@@ -45,10 +45,6 @@
         return DB.one('SELECT id, username, full_name FROM users WHERE username = :username', { username });
     }
 
-    async function remember(email, password, userId) {
-        online().setJson(KEY, { email: email.toLowerCase(), hash: await window.dcodeIO.bcrypt.hash(password, 10), userId });
-    }
-
     function fetchSchedule() {
         window.App.Online.pushData().catch((error) => console.warn(error));
     }
@@ -56,15 +52,19 @@
     /** The sign-in page calls this when an e-mail was typed. → { user } or { problem } */
     window.App.emailSignIn = async (email, password) => {
         const o = online();
-        const saved = o.getJson(KEY, null);
-        const known = saved && saved.email === email.toLowerCase()
-            ? DB.one('SELECT id, username, full_name FROM users WHERE id = :id', { id: saved.userId }) : null;
-        if (known && await window.App.verifyPassword(password, saved.hash)) return { user: known };
+        const { OnePassword } = window.App;
+        const saved = OnePassword.read();
+        const known = saved.email === email.toLowerCase()
+            ? DB.one('SELECT id, username, full_name, password_hash FROM users WHERE id = :id', { id: saved.userId }) : null;
+        if (known && (o.onlineEnabled() || await window.App.verifyPassword(password, known.password_hash))) {
+            const opened = await OnePassword.open(known, password, email);
+            return opened.user ? opened : { problem: opened.problem || o.plain({ code: 'auth/invalid-credential' }) };
+        }
         try {
             if (known || isNewPhone()) {
                 const role = await connect(email, password);
                 const user = known || loginFor(email, role);
-                await remember(email, password, user.id);
+                await OnePassword.adopt(user, password, email);
                 await DB.persist();
                 fetchSchedule();
                 return { user };
@@ -76,7 +76,7 @@
             }
             await connect(email, password);
             const user = DB.one('SELECT id, username, full_name FROM users ORDER BY id LIMIT 1');
-            await remember(email, password, user.id);
+            await OnePassword.adopt(user, password, email);
             return { user };
         } catch (error) {
             console.warn(error);
@@ -98,7 +98,7 @@
             else {
                 try {
                     await connect(email, password);
-                    await remember(email, password, Session.user.id);
+                    await window.App.OnePassword.adopt(Session.user, password, email);
                     fetchSchedule();
                     return redirect('index');
                 } catch (error) {
@@ -137,14 +137,14 @@
             return `<div class="notice-warn signin-card" role="status"><p><strong>This phone still has the starting data.</strong> Sign in to your online leader account to get the real schedule.</p>
                 <a class="button" href="#/setup/connect">Get the schedule</a></div>`;
         }
-        if (!online().onlineEnabled() || !DB.sync.isStartingCopy()) return '';
+        if (!online().onlineEnabled() || !DB.sync.isStartingCopy()) return window.App.OnePassword.cardHtml();
         const { data } = window.App.Online;
         if (data.error) {
             return `<div class="notice-danger signin-card" role="alert"><p>The schedule could not be fetched. ${esc(data.error)}</p>
                 <button type="button" class="button-secondary" data-signin-retry>Try again</button></div>`;
         }
         if (data.waitingOwner) return '<div class="notice-warn signin-card" role="status"><p>The schedule is not online yet. Open Online &amp; notifications on the main leader’s phone.</p></div>';
-        if (data.lastPull) return '';
+        if (data.lastPull) return window.App.OnePassword.cardHtml();
         return '<div class="notice-info signin-card" role="status"><p><strong>Getting the schedule…</strong> Members, services and assignments come in by themselves.</p></div>';
     }
 
