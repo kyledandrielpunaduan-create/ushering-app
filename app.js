@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.36';
+    const APP_VERSION = 'web-1.37';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1942,6 +1942,7 @@
         /* What the answers are based on, and how many are left, stand under those questions. */
         if (beside) main.querySelector('.ask-side').append(main.querySelector('.ask-note'));
         const log = document.getElementById('chat-log');
+        if (beside) log.tabIndex = 0; /* the arrow keys and Page Up scroll the answers */
         log.scrollTop = log.scrollHeight;
         helper.ready().then((on) => { helperOn = on; placeRail(); });
     }
