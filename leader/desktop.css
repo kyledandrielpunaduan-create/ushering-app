@@ -303,7 +303,7 @@
     .dt-assign .dt-table { overflow: clip; }
     .dt-assign .dt-table table { table-layout: fixed; }
     .dt-assign .dt-table-tools { position: sticky; z-index: 3; top: var(--topbar-h, 56px); min-height: 64px; background: var(--color-surface); }
-    .dt-assign thead th { position: sticky; z-index: 2; top: calc(var(--topbar-h, 56px) + 64px); background: var(--color-surface); border-radius: 0; box-shadow: inset 0 -1px 0 var(--color-border); }
+    .dt-assign thead th { position: sticky; z-index: 2; top: calc(var(--topbar-h, 56px) + 63px); background: var(--color-surface); border-radius: 0; box-shadow: inset 0 -1px 0 var(--color-border); }
     .dt-assign th.dt-post { width: 20%; }
     .dt-assign th.dt-answer { display: table-cell; width: 24%; }
     .dt-assign th.dt-served { width: 132px; }
@@ -383,6 +383,21 @@
     .dt-conflict :is(p, .callout) { margin: 0; }
     .dt-replace { margin: 4px 0; }
     .dt-replace a { width: auto; min-height: 36px; margin: 0; padding: 0 12px; font-size: 14px; white-space: nowrap; }
+
+    /* Availability: the header stays under the search bar, and rows keep one height; only a row being edited, or one that says why it was refused, grows. */
+    html:has(.dt-avail) { scroll-padding-top: calc(var(--topbar-h, 56px) + 110px); }
+    .dt-avail thead th { position: sticky; z-index: 2; top: calc(var(--topbar-h, 56px) + 63px); background: var(--color-surface); border-radius: 0; box-shadow: inset 0 -1px 0 var(--color-border); }
+    .dt-avail th.dt-post { width: 26%; }
+    /* The app wraps a table in its own scroll box after a save. These two always fit, and inside that box the header would slip down over the rows. */
+    :is(.dt-assign, .dt-avail) .table-scroll { overflow: visible; }
+    .dt-avail .dt-table tbody tr:not(.dt-none) > * { height: 60px; }
+    .dt-avail .dt-clip { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .dt-avail button.dt-reason { padding-block: 2px; }
+    .dt-avail .dt-post-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .dt-avail .dt-replace { flex: none; margin: 0; }
+    .dt-avail .dt-replace a { max-width: 116px; min-height: 40px; padding: 2px 8px; line-height: 1.2; text-align: center; white-space: normal; }
+    .dt-avail .dt-answer-form { padding-block: 0; }
+    .dt-avail .dt-answer-form + small { margin: 0; line-height: 16px; }
 
     .dt-page > .dt-attend ~ #att-summary { display: none; }
     .dt-attend th.dt-name { width: 18%; }
@@ -980,6 +995,14 @@
     .dt-plan .dt-tools { gap: 10px; }
     .dt-plan .dt-tools-end { gap: 8px; }
     .dt-plan .dt-tools-end :is(.button, .button-secondary) { padding-inline: 11px; }
+    .dt-avail th.dt-name { width: 17%; }
+    .dt-avail th.dt-answer { width: 196px; }
+    .dt-avail th.dt-post { width: 22%; }
+    .dt-avail .dt-answer-form .segmented { width: 176px; }
+    .dt-avail .dt-answer-form .segment { padding: 0 4px; }
+    .dt-avail .dt-post-line { flex-wrap: wrap; gap: 4px 8px; }
+    .dt-avail .dt-post-line > .dt-clip { flex: 1 1 60px; }
+    .dt-avail .dt-replace, .dt-avail .dt-replace a { max-width: 100%; }
     .dt-attend :is(th.dt-post, .dt-post-cell) { display: none; }
     .dt-attend .dt-table tbody th .dt-post-under { display: block; }
     .dt-attend th.dt-name { width: 22%; }
@@ -994,6 +1017,8 @@
     .dt-roster .dt-panel [data-dt-close], .dt-roster .dt-table .posts-empty [data-add-post] { display: inline-flex; }
     :is(.dt-assign, .dt-crew, .dt-events, .dt-roster) .dt-panel.is-on { position: fixed; z-index: 40; top: calc(var(--topbar-h, 56px) + 8px); right: 8px; bottom: 8px; display: flex; width: 372px; max-height: none; box-shadow: 0 12px 40px rgba(0, 0, 0, .28); }
 }
+
+@media screen and (min-width: 1025px) and (max-width: 1139px) and (min-height: 501px) { .dt-avail th.dt-post { width: 17%; } }
 
 @media screen and (min-width: 1500px) and (min-height: 501px) { .dt-table .dt-served, .dt-crew .dt-table .dt-phone { display: table-cell; } }
 
