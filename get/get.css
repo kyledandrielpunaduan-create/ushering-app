@@ -1,6 +1,6 @@
 /* The download page. Colours and type are the app's own (app.css). */
-@font-face { font-family: "Bricolage Grotesque"; src: url("../fonts/bricolage-grotesque.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
-@font-face { font-family: "Figtree"; src: url("../fonts/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("bricolage-grotesque.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Figtree"; src: url("figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
 :root {
     color-scheme: light dark;
     --frame: #262224; --on-frame: #fff; --on-frame-muted: rgba(255, 255, 255, .76); --pink: #f89bad; --ink: #292929;
@@ -17,7 +17,6 @@ p { margin: 0; }
 a { color: inherit; text-underline-offset: 3px; }
 button { font: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--pink); outline-offset: 3px; }
-#install:focus { outline: none; }
 .plain { padding: 32px 20px; }
 .off { position: fixed; opacity: 0; }
 
@@ -48,7 +47,6 @@ h1 { font-size: clamp(40px, 12vw, 52px); font-weight: 750; line-height: .98; }
 main { display: grid; gap: 36px; max-width: 500px; margin: 0 auto; padding: 32px 20px calc(env(safe-area-inset-bottom) + 40px); }
 h2 { margin-bottom: 14px; font-size: 26px; }
 h3 { margin: 24px 0 6px; font-size: 20px; }
-.how { scroll-margin-top: 20px; }
 .how p { color: var(--muted); }
 .how p + p { margin-top: 10px; }
 .steps { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
