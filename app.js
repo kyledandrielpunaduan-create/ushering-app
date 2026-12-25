@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.45';
+    const APP_VERSION = 'web-1.46';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1084,9 +1084,11 @@
     function stopLive() {
         stopFollow();
         if (live.unsub) { try { live.unsub(); } catch (_) { /* gone */ } }
+        if (live.wait) { try { live.wait(); } catch (_) { /* gone */ } }
         if (live.cardOff) { try { live.cardOff(); } catch (_) { /* gone */ } }
         if (live.sideOff) { try { live.sideOff(); } catch (_) { /* gone */ } }
         live.unsub = null;
+        live.wait = null;
         live.cardOff = null;
         live.sideOff = null;
         live.chatId = null;
@@ -1307,6 +1309,15 @@
         ensureFirebase().db.doc('chats/' + chatId).set({ read: { [key]: ts() } }, { merge: true }).catch(() => { /* not a chat yet */ });
     }
 
+    /** The other person may write first while this empty chat is open: listen as soon as it exists on the server. */
+    function waitForChat(chatId, key) {
+        live.wait = ensureFirebase().db.collection('chats').where('members', 'array-contains', key).onSnapshot({ includeMetadataChanges: true }, (snap) => {
+            const chat = !snap.metadata.fromCache && snap.docs.find((d) => d.id === chatId);
+            if (!chat || chat.metadata.hasPendingWrites || live.chatId !== chatId) return;
+            startLive(chatId, key);
+        }, () => { /* as before: listening starts after the first message sent here */ });
+    }
+
     function startLive(chatId, key) {
         if (live.chatId === chatId && live.unsub) return;
         const cardOff = live.chatId === chatId ? live.cardOff : null;
@@ -1335,6 +1346,7 @@
                 const log = document.getElementById('chat-log');
                 if (log && !log.dataset.ready) log.innerHTML = bubbles([], key);
                 if (!error || error.code !== 'permission-denied') console.warn(error);
+                else if (log && live.chatId === chatId && !live.wait) waitForChat(chatId, key);
             });
     }
 

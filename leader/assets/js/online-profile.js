@@ -59,27 +59,40 @@
 
     /* ------------------------------------------- the leader's Member page */
 
+    /* Followed while the Member page is open, so a change shows by itself. */
+    let followed = [];
+    function follow(box, path, draw) {
+        let last;
+        const off = I().fb.db.doc(path).onSnapshot((snap) => {
+            if (!box.isConnected || (!snap.exists && snap.metadata.fromCache)) return;
+            const now = JSON.stringify(snap.data() || null);
+            if (now !== last && draw(snap) !== false) last = now;
+        }, (error) => console.warn(error)); // older online rules: the page is as before
+        followed.push({ box, off });
+    }
+
     /** The bio, and the picture in its full size. */
-    async function fill() {
+    function drawBio(box, id, data) {
+        const src = core.chosen(id) ? window.BoardCore.safeFace(data.photo) : '';
+        const face = src && document.querySelector(`.profile-avatar-button [data-face="${id}"]`);
+        const img = face && core.pictureIn(face);
+        if (img) { img.dataset.small = core.face(id); img.src = src; }
+        box.querySelector('p').textContent = data.bio || '';
+        box.hidden = !data.bio;
+    }
+
+    function fill() {
+        followed = followed.filter((x) => x.box.isConnected || x.off());
         for (const box of document.querySelectorAll('[data-bio-of]')) {
             const id = Number(box.dataset.bioOf);
             box.removeAttribute('data-bio-of');
-            try {
-                const data = await core.read(id);
-                const src = core.chosen(id) ? window.BoardCore.safeFace(data.photo) : '';
-                const face = src && document.querySelector(`.profile-avatar-button [data-face="${id}"]`);
-                const img = face && core.pictureIn(face);
-                if (img) { img.dataset.small = core.face(id); img.src = src; }
-                box.querySelector('p').textContent = data.bio || '';
-                box.hidden = !data.bio;
-            } catch (error) {
-                console.warn(error); // offline, or older online rules: the page is as before
-            }
+            follow(box, 'profiles/m' + id, (snap) => drawBio(box, id, snap.data() || {}));
         }
         for (const box of document.querySelectorAll('[data-note-of]')) {
             const note = { id: Number(box.dataset.noteOf), first: box.dataset.first, box };
             box.removeAttribute('data-note-of');
-            try { drawNote(note, await readNote(note.id)); } catch (error) { console.warn(error); }
+            /* Not while it is being edited: saving then tells what another leader wrote (editNote). */
+            follow(box, 'memberNotes/m' + note.id, (snap) => (document.getElementById('note-sheet') ? false : drawNote(note, noteText(snap))));
         }
     }
 
@@ -87,7 +100,6 @@
     const NOTE_MOST = 300;
     const noteRef = (id) => I().fb.db.doc('memberNotes/m' + id);
     const noteText = (snap) => (snap.exists && snap.data().text) || '';
-    const readNote = async (id) => noteText(await I().withTimeout(noteRef(id).get(), 12000));
 
     function drawNote(note, text) {
         note.text = text;

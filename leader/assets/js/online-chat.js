@@ -237,7 +237,9 @@
 
     function stopLive() {
         if (live.unsub) { try { live.unsub(); } catch (_) { /* gone */ } }
+        if (live.wait) { try { live.wait(); } catch (_) { /* gone */ } }
         live.unsub = null;
+        live.wait = null;
         live.chatId = null;
     }
 
@@ -268,6 +270,15 @@
         }).join('');
     }
 
+    /** The other person may write first while this empty chat is open: listen as soon as it exists on the server. */
+    function waitForChat(chatId, mine) {
+        live.wait = I().fb.db.collection('chats').where('members', 'array-contains', mine.key).onSnapshot({ includeMetadataChanges: true }, (snap) => {
+            const chat = !snap.metadata.fromCache && snap.docs.find((d) => d.id === chatId);
+            if (!chat || chat.metadata.hasPendingWrites || live.chatId !== chatId) return;
+            startLive(chatId, mine);
+        }, () => { /* as before: listening starts after the first message sent here */ });
+    }
+
     function startLive(chatId, mine) {
         if (live.chatId === chatId && live.unsub) return;
         stopLive();
@@ -291,6 +302,7 @@
                 const log = document.querySelector(`#chat-log[data-chat-id="${CSS.escape(chatId)}"]`);
                 if (log && !log.dataset.ready) log.innerHTML = bubbles([], mine);
                 if (!error || error.code !== 'permission-denied') console.warn(error);
+                else if (log && live.chatId === chatId && !live.wait) waitForChat(chatId, mine);
             });
     }
 
