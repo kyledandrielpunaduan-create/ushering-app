@@ -653,6 +653,7 @@
             const name = shownName(page.title);
             return I().usherPage(name, `<div data-uh-page="chat">${page.body}</div>`, {
                 back: 'usher/chats', bandTitle: name, bandSub: page.leader ? T('Leader', 'Leader') : '',
+                bandWho: page.leader ? 0 : String(query.with).slice(1),
                 bandFace: page.leader ? '' : `<button type="button" class="pf-band" data-person="${esc(String(query.with).slice(1))}" data-name="${esc(name)}" aria-label="${T('Picture and bio of', 'Picture at bio ni')} ${esc(name)}">${face(String(query.with), name)}</button>`,
             });
         } catch (error) {

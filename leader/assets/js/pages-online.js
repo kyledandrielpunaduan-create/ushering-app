@@ -222,6 +222,17 @@
         return fb.loading;
     }
 
+    /** 1.53: the Realtime Database, only for the online dot (presence-core.js). Loaded when it is first needed. */
+    async function realtime() {
+        await ensureFirebase();
+        if (!window.firebase.database) await loadScript('vendor/firebase-database-compat.js');
+        const cfg = config();
+        const rt = fb.app.database(cfg.databaseURL || `https://${cfg.projectId}-default-rtdb.asia-southeast1.firebasedatabase.app`);
+        if (getItem(KEYS.emulator) === '1' && !fb.rt) rt.useEmulator('127.0.0.1', 9000);
+        fb.rt = rt;
+        return rt;
+    }
+
     const serverTime = () => window.firebase.firestore.FieldValue.serverTimestamp();
     const currentUser = () => (fb.auth ? fb.auth.currentUser : null);
 
@@ -1704,6 +1715,7 @@
             stopListening();
             setItem(KEYS.enabled, null);
             window.App.OnePassword.leave();
+            await window.App.Presence.forget();
             await auth.signOut();
             leader.role = null;
             setFlash('success', 'Signed out of the online account.');
@@ -1811,6 +1823,7 @@
             const batch = fb.db.batch();
             snap.forEach((doc) => batch.delete(doc.ref));
             await withTimeout(batch.commit(), NET_TIMEOUT_MS);
+            await window.App.Presence.drop(null, member.id);
             setFlash('success', `${member.full_name} was removed from the app.`);
             return;
         }
@@ -1997,7 +2010,7 @@
         const band = o.hello
             ? `<img class="recovery-heart" src="assets/img/logo-heart.png" width="160" height="132" alt=""><h1 class="recovery-brand usher-band-title">${esc(o.hello)}</h1>`
             : o.bandTitle
-            ? `<h1 class="recovery-brand usher-band-title">${esc(o.bandTitle)}</h1>${o.bandSub ? `<span class="usher-band-sub">${esc(o.bandSub)}</span>` : ''}`
+            ? `<h1 class="recovery-brand usher-band-title">${esc(o.bandTitle)}${o.bandWho ? window.App.Presence.slot(o.bandWho, 'pr-band') : ''}</h1>${o.bandSub ? `<span class="usher-band-sub">${esc(o.bandSub)}</span>` : ''}`
             : `<img class="recovery-heart" src="assets/img/logo-heart.png" width="160" height="132" alt="">
             <p class="recovery-brand">Ushering Ministry</p>`;
         /* 1.17: the notification bell, top right of the band. */
@@ -2439,6 +2452,7 @@
             await withTimeout(ensureFirebase(), 10000);
             const user = currentUser();
             if (user) {
+                await window.App.Presence.forget();
                 try { await withTimeout(fb.db.doc('ushers/' + user.uid).delete(), 10000); } catch (e) { console.warn(e); }
                 await fb.auth.signOut();
             }
@@ -2556,7 +2570,7 @@
             seenText, pushData, dataReady, adoptShared, data, deviceId,
             /* For online-avail.js (1.7). */
             internals: {
-                fb, currentUser, usherInfo, withTimeout, serverTime, plain, fmt, todayIso, addDays, whenText,
+                fb, realtime, currentUser, usherInfo, withTimeout, serverTime, plain, fmt, todayIso, addDays, whenText,
                 usherPage, nativeCall, bridgeWith, readRole, isLeaderRole, onlineEnabled, getItem, setItem,
                 getJson, setJson, scopeKey, appVersion, deviceId, refreshAfterRemote, scheduleSync, NET_TIMEOUT_MS,
                 createInvite, inviteText, showCode, notificationRow, loadDuties, dutyActions, memberWords,

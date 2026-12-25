@@ -78,6 +78,35 @@ img:is(.chat-avatar, .profile-dot, .pc-face, .lineup-face, .uh-face, .pf-face) {
 .pf-person .pf-face { width: 160px; height: 160px; font-size: 52px; }
 .pf-person p { max-width: 40ch; margin: 0; }
 
+/* ---------------------------------------- the online dot (presence-core.js) */
+.pf-pic > img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+[data-dot] { position: relative; overflow: visible; --dot-line: var(--color-surface); }
+[data-dot]::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border: 2px solid var(--dot-line); border-radius: 50%; background: var(--color-text-muted); box-sizing: content-box; }
+[data-dot="on"]::after { background: var(--color-success); }
+/* The smallest pictures: the letters stay readable. */
+:is(.uh-mate-face, .lineup-face, .uh-face)[data-dot]::after { width: 8px; height: 8px; right: -3px; bottom: -3px; }
+/* On the dark bar and the dark card. */
+:is(.uh-me, .pc-who, .pf-band, .uh-mate) [data-dot] { --dot-line: var(--frame); }
+:is(.uh-me, .pc-who, .pf-band, .uh-mate) [data-dot="off"]::after { background: var(--on-frame-muted); }
+:is(.uh-me, .pc-who, .pf-band, .uh-mate) [data-dot="on"]::after { background: var(--on-frame-ok); }
+.pr-word:empty { display: none; }
+.pr-word { display: inline-flex; align-items: center; gap: 8px; color: var(--color-text-muted); font-family: var(--font-body, inherit); font-size: 15px; font-weight: 400; line-height: 1.3; letter-spacing: 0; }
+.pr-word::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--color-text-muted); }
+:is(h1, h2) > .pr-word:not(.pr-band) { margin-left: 12px; }
+.pr-word.is-on::before { background: var(--color-success); }
+.chat-head > .pr-chat { grid-column: 2 / -1; }
+/* Under the name on top of a chat. */
+.pr-band:not(:empty) { display: block; overflow: hidden; color: var(--on-frame-muted); font-size: 13px; text-overflow: ellipsis; }
+.pr-band::before { display: none; }
+.pr-band.is-on { color: var(--on-frame-ok); }
+.pf-id { display: grid; min-width: 0; gap: 4px; justify-items: start; }
+.pr-choice[hidden] { display: none !important; }
+.pr-choice { display: grid; gap: 8px; }
+.pf-side > .pr-choice.pf-wide { display: none; }
+.pr-choice h3 { color: var(--color-text-muted); font-size: 15px; line-height: 1.3; letter-spacing: 0; }
+.pr-choice :is(.lang, .usher-lang) { margin: 0; }
+.profile-status:has(> .pr-word:not(:empty)) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+
 /* ---------------------------------------- serving: numbers, history, note */
 .sv-slot:empty, .pf-wide { display: none; }
 .uh-job > .sv-slot { display: contents; }
@@ -116,12 +145,14 @@ img:is(.chat-avatar, .profile-dot, .pc-face, .lineup-face, .uh-face, .pf-face) {
     .pf-side { grid-column: 2; grid-row: 2 / span 2; }
     .pf-narrow { display: none; }
     .pf-wide:not(:empty) { display: block; }
+    .pf-side > .pr-choice.pf-wide { display: grid; }
     .pf-main { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 28px; align-items: start; padding: 28px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; }
     .pf-who, .pf-bio { display: contents; }
+    .pf-id { grid-column: 2; align-self: center; }
     .pf-photo { grid-row: 1 / span 3; }
     .pf-face { width: 136px; height: 136px; font-size: 46px; }
     .pf-cam { border-color: var(--color-surface); }
-    .pf-name { grid-column: 2; align-self: center; font-size: 26px; }
+    .pf-name { font-size: 26px; }
     .pf-bio h3 { display: none; }
     .pf-text { grid-column: 2; max-width: 60ch; }
     .pf-change { display: inline-flex; grid-column: 3; grid-row: 1; }
