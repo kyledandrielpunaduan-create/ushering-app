@@ -54,6 +54,8 @@ body.is-joined .main { max-width: 1488px; margin: 0; padding: 20px 24px 40px; }
 a.button, .button-secondary { text-decoration: none; }
 .button-secondary:hover { border-color: var(--text); }
 .is-joined .main > .notice { max-width: 760px; }
+/* What gets the keyboard comes to a stop below the bar on top, not under it. */
+.is-joined .main:not(:has(> :is(.chat-two, .ask-page))) :is(a, button, input, textarea, summary) { scroll-margin: 72px 0 16px; }
 
 /* --------------------------------------------------------------- home */
 /* The next duty over the whole width; below it the line-up, and beside that what else needs an answer. */
@@ -67,6 +69,9 @@ a.button, .button-secondary { text-decoration: none; }
 .pc-next > .uh-updated { margin: 8px 4px 0; }
 .pc-home .button-block, .pc-home .proxy .button { white-space: normal; }
 .pc-side .button-block { width: 100%; }
+/* Asking one member: every name in columns, without a list that scrolls inside the page. */
+.home .proxy-people { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); max-height: none; overflow: visible; }
+.home .proxy-people :is(.button-secondary, .button-ghost) { width: 100%; height: 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; }
 .pc-open { gap: 8px; }
 .pc-open h2 { font-size: 18px; }
 .pc-open .button { min-height: 48px; margin-top: 4px; }
@@ -156,8 +161,9 @@ a.button, .button-secondary { text-decoration: none; }
     .pc-away-add > form > #away-to { grid-column: 2; grid-row: 3; }
 }
 
-/* The reasons: a window in the middle, not a sheet from below. */
-.uh-menu { width: 440px; margin: auto; border-radius: 20px; }
+/* The reasons: a window in the middle, not a sheet from below. The page behind it stands still. */
+.uh-menu { width: 440px; margin: auto; border-radius: 20px; overscroll-behavior: contain; scrollbar-width: thin; }
+html:has(.uh-menu[open]) { overflow: hidden; }
 .uh-menu-body { padding: 20px; }
 .uh-menu .button-block { width: 100%; }
 
