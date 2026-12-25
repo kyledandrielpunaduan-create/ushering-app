@@ -1514,6 +1514,9 @@
         const signedOut = main.querySelector('.notice-warn');
         const loading = !signedOut && !swaps.live && navigator.onLine;
         const title = loading ? 'Checking for requests…' : [confirm ? `${confirm} to confirm` : '', needs ? `${needs} ${needs === 1 ? 'post needs' : 'posts need'} a replacement` : '', silent ? `${silent} ${silent === 1 ? 'has' : 'have'} not answered` : ''].filter(Boolean).join(' · ') || (signedOut ? '' : 'Nobody needs a replacement now');
+        /* With only finished posts in the list, this lies beside it, where a chosen post opens. */
+        const none = now.length || signedOut ? '' : `<section class="card dt-swap-none">${loading ? `<h2>Checking for requests</h2><p>Who declined and who has not answered shows here in a moment.</p>${bone('is-title')}${bone('is-short')}`
+            : `<h2>Everyone is still serving</h2><p>When a member declines a post, it shows here with who can take their place.</p>${swaps.rows.length ? '<p class="dt-swap-hint">Choose a post in the list to see what happened.</p>' : ''}`}</section>`;
         const wrap = document.createElement('div');
         wrap.className = 'dt-board dt-swap';
         wrap.innerHTML = `
@@ -1522,9 +1525,9 @@
         <nav class="card dt-swaps" aria-label="Posts that need a replacement">${groups.filter((g) => g.rows.length).map((g) => `<section${g.old ? ' class="is-old"' : ''}><h2>${esc(g.title)}</h2><p>${esc(g.text)}</p><ul>${g.rows.map(swapHtml).join('')}</ul></section>`).join('')}
             <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Enter</kbd> open <span>Right-click for more</span></p></nav>
         <ul class="rep-list dt-swap-detail" aria-label="The chosen post"></ul>
+        ${swaps.rows.length ? none : ''}
     </div>
-    ${now.length || signedOut ? '' : `<section class="card dt-swap-none">${loading ? `<h2>Checking for requests</h2><p>Who declined and who has not answered shows here in a moment.</p>${bone('is-title')}${bone('is-short')}`
-        : '<h2>Everyone is still serving</h2><p>When a member declines a post, it shows here with who can take their place.</p>'}</section>`}`;
+    ${swaps.rows.length ? '' : none}`;
         const detail = wrap.querySelector('.dt-swap-detail');
         swaps.rows.forEach((x) => {
             if (x.group && !x.group.old) {
@@ -1567,6 +1570,8 @@
         const detail = document.querySelector('.dt-swap-detail');
         detail.scrollTop = 0;
         detail.hidden = !swaps.chosen;
+        const none = document.querySelector('.dt-swap-columns > .dt-swap-none');
+        if (none) none.hidden = !!swaps.chosen;
     }
 
     function chooseSwap(key) {
