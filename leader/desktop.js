@@ -2614,7 +2614,7 @@
         const on = slots.editable;
         return `<tr data-key="${x.key}">
             ${on ? `<td class="dt-order">${slotsForm(x, 'move', slotsButton(x, 'up', 'direction', 'up', `Move ${x.name} up`, icon('arrow-up'), x.first) + slotsButton(x, 'down', 'direction', 'down', `Move ${x.name} down`, icon('arrow-down'), x.last))}</td>` : ''}
-            <th scope="row"><a class="dt-usher" href="${esc(link('assignments/index', { event_id: slots.event }))}" data-dt-main data-dt-col="name" title="Open Assignments"><span>${esc(x.name)}<small>${esc(x.people.join(', ')) || 'No one yet'}</small></span></a></th>
+            <th scope="row"><a class="dt-usher" href="${esc(link('assignments/index', { event_id: slots.event }))}" data-dt-main data-dt-col="name" title="Open Assignments"><span><span class="dt-clip" title="${esc(x.name)}">${esc(x.name)}</span><small class="dt-clip"${x.people.length ? ` title="${esc(x.people.join(', '))}"` : ''}>${esc(x.people.join(', ')) || 'No one yet'}</small></span></a></th>
             <td><span class="roster-fill" data-tone="${tone}">${gap && on ? `Needs ${gap}` : `${x.filled} of ${x.need}${x.extra ? ` · ${x.extra} extra` : ''}`}</span></td>
             <td>${on ? slotsForm(x, 'update', slotsButton(x, 'minus', 'delta', -1, `One fewer usher for ${x.name}`, '<span aria-hidden="true">−</span>', x.need <= MIN)
                 + `<output>${x.need}<span class="sr-only"> ${x.need === 1 ? 'usher' : 'ushers'}</span></output>`
@@ -2696,9 +2696,9 @@
         wrap.innerHTML = `
     <div class="dt-tools"><div class="dt-progress"></div><div class="dt-tools-end"><span class="dt-next-step"></span>${slots.editable ? `<button type="button" class="button" data-add-post="${event}">${icon('plus')}<span>Add a post</span></button>` : ''}</div></div>
     <div class="dt-columns">${servicesHtml('event_roles/index', event)}
-        <section class="card dt-table" aria-label="Posts of this service"><table><thead></thead><tbody></tbody></table>
+        <section class="card dt-table" aria-label="Posts of this service"><table aria-label="Posts of this service"><thead></thead><tbody></tbody></table>
             <p class="dt-keys"><kbd>↑</kbd> <kbd>↓</kbd> move <kbd>Tab</kbd> next setting <span>Right-click a post for more</span></p></section>
-        ${slots.editable ? `<aside class="card dt-panel${slots.open ? ' is-on' : ''}" aria-labelledby="dt-add-heading" tabindex="-1"><header><div><h2 id="dt-add-heading">Add a post</h2><p>Click a post to add it at the end.</p></div><button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header><div class="dt-panel-body">${addListHtml()}</div></aside>` : ''}
+        ${slots.editable ? `<aside class="card dt-panel${slots.open ? ' is-on' : ''}" aria-labelledby="dt-add-heading" tabindex="-1"><header><div><h2 id="dt-add-heading">Add a post</h2><p>Click a post to add it at the end.</p></div><button type="button" class="button-icon button-ghost" data-dt-close aria-label="Close" title="Close (Esc)">${icon('x')}</button></header><div class="dt-panel-body" tabindex="0" role="region" aria-label="Posts to add">${addListHtml()}</div></aside>` : ''}
     </div>`;
         wrap.querySelector('.dt-tools').prepend(bar);
         /* No posts yet: the app's own words, with "Copy posts from …". */
