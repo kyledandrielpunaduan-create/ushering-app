@@ -1054,8 +1054,7 @@
 
     /** 'system' (default), 'light' or 'dark'. */
     function themePref() {
-        const value = storageGet(THEME_KEY);
-        return value === 'light' || value === 'dark' ? value : 'system';
+        return window.themeChoice.get(); // index.html: it is needed before the first paint
     }
 
     function systemIsDark() {
@@ -1092,7 +1091,7 @@
         const root = document.documentElement;
         const changed = root.getAttribute('data-theme') !== theme;
         root.setAttribute('data-theme', theme);
-        root.style.colorScheme = theme;
+        window.paintScheme(dark);
         let meta = document.querySelector('meta[name="theme-color"]');
         if (!meta) {
             meta = document.createElement('meta');
@@ -1113,7 +1112,7 @@
     /** Saves the theme setting ('system', 'light' or 'dark') and applies it. */
     function setThemePref(pref) {
         const value = THEME_PREFS.includes(pref) ? pref : 'system';
-        storageSet(THEME_KEY, value);
+        window.themeChoice.set(value);
         return applyTheme();
     }
 
@@ -2021,7 +2020,9 @@
     } catch (_) { /* no media queries */ }
 
     window.addEventListener('storage', (event) => {
-        if (event.key === THEME_KEY) applyTheme();
+        if (event.key !== THEME_KEY) return;
+        window.themeChoice.forgetTab();
+        applyTheme();
     });
 
     /* --------------------------------------------------------------- init */
