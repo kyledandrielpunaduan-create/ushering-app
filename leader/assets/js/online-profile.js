@@ -46,6 +46,7 @@
         crop: (file, options) => App.cropPhoto(file, options),
         serving,
         presence,
+        gotTheirs: (faces) => { if (usher()) App.OnlineBoard.faces(faces); },
     });
 
     /** For the pictures of the leader app's own lists: they change by themselves too. */
@@ -104,9 +105,10 @@
 
     function drawNote(note, text) {
         note.text = text;
-        note.box.innerHTML = `<h2 class="profile-notes-title">Note for ${esc(note.first)} · ${esc(note.first)} sees this</h2>
+        note.box.innerHTML = `<h2 class="profile-notes-title">Director’s note for ${esc(note.first)}</h2>
+            <p class="form-help pf-note-who">${esc(note.first)} and the leaders see this. It is not the bio: only ${esc(note.first)} can write that.</p>
             ${text ? '<p class="profile-bio"></p>' : ''}<button type="button" class="button-secondary">${text ? 'Edit' : 'Write a note'}</button>`;
-        if (text) note.box.querySelector('p').textContent = text;
+        if (text) note.box.querySelector('.profile-bio').textContent = text;
         note.box.querySelector('button').addEventListener('click', () => editNote(note));
         note.box.hidden = false;
     }
@@ -114,7 +116,7 @@
     function editNote(note) {
         const left = (n) => `${NOTE_MOST - n} characters left`;
         const sheet = App.openSheet({
-            title: `Note for ${note.first}`, id: 'note-sheet', className: 'pf-note-sheet',
+            title: `Director’s note for ${note.first}`, id: 'note-sheet', className: 'pf-note-sheet',
             html: `<form data-guard data-stays><label class="sr-only" for="note-text">Note</label><textarea id="note-text" rows="4" maxlength="${NOTE_MOST}" aria-describedby="note-left note-help">${esc(note.text)}</textarea>
                 <p class="form-help" id="note-left">${left(note.text.length)}</p>
                 <p class="form-help" id="note-help">${esc(note.first)} and the leaders see this in the app. Leave it empty to remove it.</p>

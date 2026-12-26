@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.48';
+    const APP_VERSION = 'web-1.49';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -102,6 +102,7 @@
             else {
                 [STORE, HOME_KEY, FACES_KEY].forEach((k) => localStorage.removeItem(k));
                 PF.forget();
+                faces = {};
                 SV.forget();
                 PR.forget();
             }
@@ -201,6 +202,7 @@
             const stop = auth.onAuthStateChanged((user) => { stop(); resolve(user); });
         });
         fb = { app, auth, db, ready: Promise.all([persisted, ready]) };
+        fb.ready.then(startShared);
         return fb;
     }
     function ts() {
@@ -1622,6 +1624,7 @@
     let bellCount = 0;
     /* web-1.17.1: small copies of the members' photos, shared by the leader phone (config/faces). */
     let faces = {};
+    try { faces = JSON.parse(localStorage.getItem(FACES_KEY) || '{}') || {}; } catch (_) { /* they are loaded again */ }
     function bctx(info) {
         return {
             T, esc, today: todayIso(), me: info ? Number(info.memberId) : 0,
@@ -1661,6 +1664,11 @@
         db: () => ensureFirebase().db, stamp: ts, wait: (promise, ms) => withTimeout(promise, ms),
         me: () => { const i = load() || {}; return { id: Number(i.memberId), name: i.name }; },
         theirs: (id) => faces['m' + Number(id)],
+        gotTheirs: (next) => {
+            faces = next;
+            const photos = JSON.stringify(faces);
+            try { if (photos.length < 1500000 && localStorage.getItem(FACES_KEY) !== photos) localStorage.setItem(FACES_KEY, photos); } catch (_) { /* full */ }
+        },
         crop: (file, options) => window.PhotoCrop.cropPhoto(file, options),
         serving: SV,
         presence: PR,
@@ -1676,9 +1684,7 @@
         const el = document.getElementById('pf-page');
         try { await withTimeout(ensureFirebase().ready, NET_MS); } catch (error) { console.warn(error); }
         if (!el.isConnected) return;
-        PF.start();
-        PR.start();
-        SV.start();
+        startShared();
         await PF.show(el);
     }
     const docsOf = (snap) => {
@@ -2010,6 +2016,13 @@
         facts: () => { const info = load(); return info && B ? window.AskCore.memberFacts(ensureFirebase().db, info.memberId, todayIso(), nowLocal().slice(11, 16)) : null; },
     }) : null;
     let helperOn = false;
+    let helperAsked = false;
+    /** On a computer the AI helper is in the menu of every page, also when the app is opened again on one that is not Home. */
+    function askHelper() {
+        if (!helper || !HV || helperAsked) return;
+        helperAsked = true;
+        helper.ready().then((on) => { if (on !== helperOn) { helperOn = on; placeRail(); } });
+    }
     function askEntry() {
         return helperOn ? `<a class="button-secondary button-block messages-button" href="#ask">${T('Ask the AI helper', 'Magtanong sa AI helper')}</a>` : '';
     }
@@ -2211,13 +2224,22 @@
 
     /* ---------------------------------------------------------------- screens */
 
+    /** What every page has: pictures, dots, the member's own serving and the AI helper. A page can be drawn before the sign-in is known. */
+    function startShared() {
+        if (!fb || !fb.auth.currentUser || !load()) return;
+        PF.start();
+        PR.start();
+        SV.start();
+        askHelper();
+    }
+
     function render(html) {
         document.body.classList.toggle('is-sub', screen !== 'home' || !load());
         document.documentElement.lang = lang() === 'tl' ? 'tl' : 'en';
         main.innerHTML = html;
         placeBell();
         placeRail();
-        if (fb && fb.auth.currentUser && load()) { PF.start(); PR.start(); SV.start(); }
+        startShared();
         const first = main.querySelector('[autofocus]');
         if (first && !isIos()) first.focus();
         moveIn();

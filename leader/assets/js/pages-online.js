@@ -545,6 +545,7 @@
             /* 1.17.1: members' photos for the line-up; best effort (rules before 1.17.1 refuse it). */
             if (window.App.OnlineBoard && window.App.OnlineBoard.publishFaces) {
                 try { await window.App.OnlineBoard.publishFaces(); } catch (error) { console.warn(error); }
+                try { await window.App.OnlineBoard.publishPhotos(); } catch (error) { console.warn(error); }
             }
             /* 1.53: the pictures and bios of members who were deleted. */
             try { await window.App.Profiles.clean(); } catch (error) { console.warn(error); }
