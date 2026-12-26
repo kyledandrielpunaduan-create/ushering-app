@@ -916,7 +916,7 @@
                 if (version) return version;
             } catch (_) { /* fall through */ }
         }
-        return '1.47';
+        return '1.48';
     }
 
     function lockMeta(available) {
@@ -965,6 +965,7 @@
     <section class="settings" aria-labelledby="settings-heading">
         <h2 class="section-heading" id="settings-heading">Settings</h2>
         <ul class="list settings-list">
+            ${window.App.Settings.safeRow()}
             <li class="setting-theme">
                 <div class="list-row">
                     <span class="list-row-lead" data-theme-icon>${icon(dark ? 'moon' : 'sun')}</span>

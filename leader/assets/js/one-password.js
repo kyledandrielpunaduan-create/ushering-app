@@ -46,7 +46,7 @@
         const mine = saved.userId ? saved.userId === user.id : DB.value('SELECT COUNT(*) FROM users') === 1;
         if (!mine || !online().onlineEnabled()) return '';
         const account = online().currentUser();
-        return String((account && !account.isAnonymous && account.email) || saved.email || online().getItem(EMAIL_KEY) || '').toLowerCase();
+        return String((account && !online().memberUser(account) && account.email) || saved.email || online().getItem(EMAIL_KEY) || '').toLowerCase();
     }
 
     /** Asks the online account. → { answer: 'yes' | 'no' | 'unknown' | 'none', email, error } */

@@ -4034,7 +4034,7 @@
 
     /*
      * The app's list of ushers as a table, with the app's own form (Invite, New code) in each row, beside the app's own
-     * settings. A test notification needs the push key, which only the phone has, so it is not in the menu here.
+     * settings. 1.48: a test notification goes through the relay, so it can be sent from here too.
      */
     const joined = { rows: [], q: '', show: 'off', sort: 'name', down: false, page: 0, at: null };
     const JOINED_PAGE = 10;
@@ -4145,7 +4145,7 @@
     }
 
     const joinedItems = (x) => (x.on ? menuLink('#/chats/view?with=m' + x.id, 'message', 'Message') : menuButton(`data-dt-invite="${x.key}"`, 'plus', x.code ? 'New code' : 'Invite'))
-        + menuLink('#/members/view?id=' + x.id, 'user', 'Open profile') + (x.on ? menuButton(`data-dt-unlink="${x.key}"`, 'trash', 'Remove from the app', ' is-danger') : '');
+        + menuLink('#/members/view?id=' + x.id, 'user', 'Open profile') + (x.push ? menuButton(`data-dt-test="${x.key}"`, 'bell', 'Send a test notification') : '') + (x.on ? menuButton(`data-dt-unlink="${x.key}"`, 'trash', 'Remove from the app', ' is-danger') : '');
 
     document.addEventListener('input', ({ target }) => {
         if (!target.matches('.dt-online .dt-search input')) return;
@@ -4171,7 +4171,18 @@
             drawJoined();
             focusJoined({ search: true });
         } else if ((el = target.closest('[data-dt-invite]'))) joined.rows.find((x) => x.key === el.dataset.dtInvite).form.querySelector('button').click();
-        else if ((el = target.closest('[data-dt-unlink]'))) {
+        else if ((el = target.closest('[data-dt-test]'))) {
+            const x = joined.rows.find((row) => row.key === el.dataset.dtTest);
+            document.querySelectorAll('.dt-unlink-form').forEach((old) => old.remove());
+            const form = document.createElement('form');
+            form.className = 'dt-unlink-form';
+            form.method = 'post';
+            form.hidden = true;
+            form.dataset.action = 'online/index';
+            form.innerHTML = `${hidden({ member_id: x.id })}<button type="submit" name="action" value="test">Send</button>`;
+            document.querySelector('.dt-online').append(form);
+            form.querySelector('button').click();
+        } else if ((el = target.closest('[data-dt-unlink]'))) {
             /* The same form and question as in the app's ⋮ menu. */
             const x = joined.rows.find((row) => row.key === el.dataset.dtUnlink);
             document.querySelectorAll('.dt-unlink-form').forEach((old) => old.remove());

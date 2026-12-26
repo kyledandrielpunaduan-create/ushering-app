@@ -30,7 +30,7 @@
             return info ? { key: 'm' + Number(info.memberId), name: info.name || 'Usher', usher: true } : null;
         }
         const user = I().currentUser();
-        if (!user || user.isAnonymous) return null;
+        if (!user || window.AccountCore.isMember(user)) return null;
         const name = (Session.user && ((Session.user.full_name && App.displayName ? App.displayName(Session.user.full_name) : Session.user.full_name) || Session.user.username)) || user.email || 'Leader';
         return { key: 'l' + user.uid, name, usher: false };
     }
