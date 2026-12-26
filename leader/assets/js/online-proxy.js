@@ -99,6 +99,9 @@
             <input type="hidden" name="id" value="${esc(id)}">
             <button type="submit" class="${cls} button-block" data-busy-label="${T('Sending…', 'Ipinapadala…')}">${label}</button></form>`;
 
+    /** 1.57: stopping the search is asked first: the Director is told, and nobody can accept the post any more. */
+    const cancelAsk = () => ` data-confirm="${T('The search for a replacement stops and your Director is told. You serve today.', 'Ititigil ang paghahanap ng kapalit at sasabihan ang Director. Ikaw ang magse-serve ngayon.')}" data-confirm-title="${T('Will you serve after all?', 'Ikaw na ulit ang magse-serve?')}" data-confirm-ok="${T('Yes, I will serve', 'Oo, magse-serve ako')}" data-confirm-cancel="${T('Go back', 'Bumalik')}"`;
+
     /* 1.15: requests opened from a link stay on the page, also when this member was not asked by name. */
     const linked = new Set();
     /** Is this member asked? No list = every member. */
@@ -163,14 +166,14 @@
                             <input id="proxy-name-${esc(id)}" type="text" name="name" maxlength="${NAME_MAX}" autocomplete="off" required></div>
                         <button type="submit" class="button button-block" data-busy-label="${T('Sending…', 'Ipinapadala…')}">${T('Send to my Director', 'Ipadala sa Director')}</button>
                     </form></details>
-                ${postForm('cancel', id, T('Never mind, I can serve', 'Huwag na, makakapag-serve ako'), 'button-ghost')}`;
+                ${postForm('cancel', id, T('Never mind, I can serve', 'Huwag na, makakapag-serve ako'), 'button-ghost', cancelAsk())}`;
         } else if (status === 'named') {
             html = `<p><strong>${T(`Waiting for your Director to confirm ${by}`, `Hinihintay ang kumpirmasyon ng Director kay ${by}`)}</strong></p>
                 <p>${T('The post is still yours until it is confirmed.', 'Sa iyo pa rin ang post hangga’t hindi nakukumpirma.')}</p>
                 ${noteHtml(id)}
                 ${ctx.leaderKey ? chatLink(ctx.leaderKey, T('Message my Director', 'I-message ang Director')) : ''}
                 ${postForm('open', id, T('Look for someone else', 'Maghanap ng iba'), 'button-secondary')}
-                ${postForm('cancel', id, T('Never mind, I can serve', 'Huwag na, makakapag-serve ako'), 'button-ghost')}`;
+                ${postForm('cancel', id, T('Never mind, I can serve', 'Huwag na, makakapag-serve ako'), 'button-ghost', cancelAsk())}`;
         } else if (status === 'accepted' || status === 'done') {
             html = `<p><strong>${T(`${by} is taking your place.`, `Si ${by} ang papalit sa iyo.`)}</strong></p>
                 <p>${T('Your Director was told. You don’t need to do anything else.', 'Nasabihan na ang Director. Wala ka nang kailangang gawin.')}</p>${noteHtml(id)}${talk}`;
@@ -205,7 +208,7 @@
                 if (r.status === 'open' && inWindow(r.date, r.start)) {
                     return box('warn', `<p><strong>${T(`Can you take the place of ${who} today?`, `Puwede ka bang pumalit kay ${who} ngayon?`)}</strong></p>${what}
                         ${tookIn(requests, me, r.eventId) ? `<p class="usher-help">${T('You already have a post in this service.', 'May post ka na sa service na ito.')}</p>` : acceptForm(r, other)}
-                        <form method="post" data-action="usher/proxy-cant"><input type="hidden" name="id" value="${esc(r.id)}"><input type="hidden" name="chat" value="${esc(other)}">
+                        <form method="post" data-action="usher/proxy-cant" data-confirm="${T(`${who} gets a message that you can’t.`, `Makakatanggap si ${who} ng mensahe na hindi ka puwede.`)}" data-confirm-title="${T('Say that you can’t?', 'Sabihing hindi ka puwede?')}" data-confirm-ok="${T('Yes, send', 'Oo, ipadala')}" data-confirm-cancel="${T('Go back', 'Bumalik')}"><input type="hidden" name="id" value="${esc(r.id)}"><input type="hidden" name="chat" value="${esc(other)}">
                             <button type="submit" class="button-ghost button-block" data-busy-label="${T('Sending…', 'Ipinapadala…')}">${T('Sorry, I can’t', 'Pasensya, hindi ako puwede')}</button></form>`);
                 }
                 return Array.isArray(r.to) && settled ? box('info', `<p>${T(`${who} already found a replacement. Thank you!`, `May kapalit na si ${who}. Salamat!`)}</p>`) : '';
@@ -746,7 +749,7 @@
                 </select>${best ? '' : '<p class="form-help">No close match for that name. Choose who it is.</p>'}</div>`;
             const no = `<form method="post" data-action="proxies/decline" data-confirm="${esc(nice(r.memberName))} is told to find someone else. The post stays with them." data-confirm-title="Not confirm?" data-confirm-ok="Don’t confirm"><input type="hidden" name="id" value="${id}">
                 <button type="submit" class="button-secondary">Don’t confirm</button></form>`;
-            const yes = (inside, cls) => `<form method="post" data-action="proxies/confirm"${inside ? '' : ' class="rep-wide"'}><input type="hidden" name="id" value="${id}">${inside || pick}
+            const yes = (inside, cls) => `<form method="post" data-action="proxies/confirm"${inside ? '' : ' class="rep-wide"'} data-confirm="${inside ? `${esc(nice(best.full_name))} takes the place of ${esc(nice(r.memberName))}.` : `The member you chose takes the place of ${esc(nice(r.memberName))}.`} Both of them are told." data-confirm-title="Confirm the replacement?" data-confirm-ok="Confirm"><input type="hidden" name="id" value="${id}">${inside || pick}
                 <button type="submit" class="${cls}" data-busy-label="Saving…">Confirm</button></form>`;
             body = `${who('wait', 'Found someone. Please confirm.')}
                 <div class="rep-best"><span class="rep-label">Agreed to take this post</span>

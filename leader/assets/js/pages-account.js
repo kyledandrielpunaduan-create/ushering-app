@@ -690,7 +690,7 @@
             return accountFold('lock', 'Show my password', 'Asks for your fingerprint or screen lock', false, `
                 <button type="button" class="button-secondary button-block" data-show-password="${user.id}">${icon('lock')}<span>Show my password</span></button>
                 <div class="password-shown" data-password-shown role="status" hidden></div>
-                <form method="post" data-action="account/index">
+                <form method="post" data-action="account/index" data-confirm="The saved copy of your password is deleted from this computer. Your password itself stays the same." data-confirm-title="Turn off “Show my password”?" data-confirm-ok="Turn off" data-confirm-danger>
                     <input type="hidden" name="action" value="forget_password">
                     <button type="submit" class="button-ghost button-block">Turn off and delete the saved copy</button>
                 </form>`);
@@ -916,7 +916,7 @@
                 if (version) return version;
             } catch (_) { /* fall through */ }
         }
-        return '1.48';
+        return '1.49';
     }
 
     function lockMeta(available) {

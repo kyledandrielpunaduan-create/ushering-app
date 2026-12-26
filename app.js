@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.50';
+    const APP_VERSION = 'web-1.51';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -1802,6 +1802,7 @@
             try { if (photos.length < 1500000 && localStorage.getItem(FACES_KEY) !== photos) localStorage.setItem(FACES_KEY, photos); } catch (_) { /* full */ }
         },
         crop: (file, options) => window.PhotoCrop.cropPhoto(file, options),
+        confirm: (options) => sure(options),
         serving: SV,
         presence: PR,
         sheet: (title, html) => { const el = openSheet('uh-profile', title, html, () => {}); el.classList.add('pf-sheet'); return { el, close: () => el.close() }; },
@@ -1977,6 +1978,10 @@
         me.setAttribute('aria-label', 'Menu');
     }
 
+    /** web-1.51: asks before something that can't be taken back or that tells others: { title, message, ok, cancel, danger } → Promise<boolean> */
+    const sure = (o) => (window.ConfirmBox.works ? window.ConfirmBox.ask(Object.assign({}, o, { cancel: o.cancel || T('Cancel', 'Huwag') }))
+        : Promise.resolve(window.confirm(`${o.title}\n\n${o.message}`)));
+
     /** A sheet from below. pick(el, event) hears a tapped [data-act], [data-why] or link, after the sheet closed. */
     function openSheet(id, title, html, pick) {
         const old = document.getElementById(id);
@@ -2127,7 +2132,7 @@
         drawCal();
     }
     /** Something is opened or half filled in: the page must not be loaded again over it. */
-    const isMidway = () => !!main.querySelector('details[open]:not(.bd-group):not([data-auto]):not(.uh-line):not(.uh-who), .uh-away-add[open]')
+    const isMidway = () => window.ConfirmBox.isOpen() || !!main.querySelector('details[open]:not(.bd-group):not([data-auto]):not(.uh-line):not(.uh-who), .uh-away-add[open]')
         || isTyping() || Array.from(main.querySelectorAll('[data-auto] input')).some((el) => (el.type === 'radio' ? el.checked !== el.defaultChecked : el.value !== el.defaultValue));
 
     /** Home screen parts: the newest announcement and the live board; also counts the bell. */
@@ -2697,7 +2702,7 @@
         T, esc, nice: niceName, db: () => ensureFirebase().db, ts, del: () => window.firebase.firestore.FieldValue.delete(),
         info: () => load() || {}, today: todayIso, addDays, dayText: shortDate, when: whenOf,
         relay: callRelay, withTimeout, plain,
-        confirm: async (title, text) => window.confirm(title + '\n\n' + text),
+        confirm: (title, message, ok) => sure({ title, message, ok }),
         redraw: () => homeScreen(load()),
         toast: (text) => {
             const title = main.querySelector('.title');
@@ -3023,8 +3028,8 @@
     }
 
     async function leave(info) {
-        if (!window.confirm(accountName() ? T(`This phone will stop showing your duties and getting notifications. You can sign in again as ${accountName()}.`, `Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Puwede kang mag-sign in ulit bilang ${accountName()}.`)
-            : T('This phone will stop showing your duties and getting notifications. You will need a new code from your leader to join again.', 'Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Kailangan mo ng bagong code mula sa leader para makasali ulit.'))) return;
+        if (!(await sure({ title: T('Leave the schedule?', 'Umalis sa schedule?'), ok: T('Leave', 'Umalis'), danger: true, message: accountName() ? T(`This phone will stop showing your duties and getting notifications. You can sign in again as ${accountName()}.`, `Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Puwede kang mag-sign in ulit bilang ${accountName()}.`)
+            : T('This phone will stop showing your duties and getting notifications. You will need a new code from your leader to join again.', 'Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Kailangan mo ng bagong code mula sa leader para makasali ulit.') }))) return;
         try {
             const { auth } = ensureFirebase();
             if (auth.currentUser) {
@@ -3108,8 +3113,7 @@
     }
 
     /** 1.15: asking someone or accepting ends in the chat of the two, so they can keep talking. */
-    async function proxyThenChat(el, job, info, id, who) {
-        const inChat = !!el.closest('#chat-request');
+    async function proxyThenChat(el, job, info, id, who, inChat) {
         if (!inChat) {
             let key = '';
             await availAction(el, T('Sending…', 'Ipinapadala…'), async (i) => {
@@ -3275,22 +3279,29 @@
         if (/^proxy-(all|link|open|cancel)$/.test(act)) {
             const id = el.getAttribute('data-id');
             const job = act.slice(6);
-            if (job === 'all' && !window.confirm(T('Ask all members? Everyone on the app and your Director get a notification. The post stays yours until someone accepts.', 'Tanungin ang lahat ng member? Makakatanggap ng notification ang lahat ng nasa app at ang Director. Sa iyo pa rin ang post hangga’t walang tumatanggap.'))) return;
+            if (job === 'all' && !(await sure({ title: T('Ask all members?', 'Tanungin ang lahat ng member?'), ok: T('Yes, ask', 'Oo, tanungin'), message: T('Everyone on the app and your Director get a notification. The post stays yours until someone accepts.', 'Makakatanggap ng notification ang lahat ng nasa app at ang Director. Sa iyo pa rin ang post hangga’t walang tumatanggap.') }))) return;
+            if (job === 'cancel' && !(await sure({
+                title: T('Will you serve after all?', 'Ikaw na ulit ang magse-serve?'), ok: T('Yes, I will serve', 'Oo, magse-serve ako'), cancel: T('Go back', 'Bumalik'),
+                message: T('The search for a replacement stops and your Director is told. You serve today.', 'Ititigil ang paghahanap ng kapalit at sasabihan ang Director. Ikaw ang magse-serve ngayon.'),
+            }))) return;
             return availAction(el, T('Sending…', 'Ipinapadala…'), (i) => proxyAct(job, i, id), 'proxy-' + id);
         }
         if (/^proxy-(ask|accept|cant)$/.test(act)) {
             const id = el.getAttribute('data-id');
             const job = act.slice(6);
             const who = { key: el.getAttribute('data-key') || '', name: el.getAttribute('data-name') || '' };
-            const ask = job === 'accept' ? T('Take this post? You will serve today.', 'Ikaw ang papalit? Magse-serve ka ngayong araw.')
-                : job === 'ask' ? T(`Ask ${niceName(who.name)} in chat? Your Director is told that you are looking.`, `Tanungin si ${niceName(who.name)} sa chat? Sasabihan ang Director na naghahanap ka.`) : '';
-            if (ask && !window.confirm(ask)) return;
-            return proxyThenChat(el, job, info, id, who);
+            const name = niceName(who.name);
+            const ask = job === 'accept' ? { title: T('Take this post?', 'Ikaw ang papalit?'), message: T('You will serve today.', 'Magse-serve ka ngayong araw.'), ok: T('Yes, I will serve', 'Oo, magse-serve ako') }
+                : job === 'ask' ? { title: T(`Ask ${name} in chat?`, `Tanungin si ${name} sa chat?`), message: T('Your Director is told that you are looking.', 'Sasabihan ang Director na naghahanap ka.'), ok: T('Yes, ask', 'Oo, tanungin') }
+                    : { title: T('Say that you can’t?', 'Sabihing hindi ka puwede?'), message: T(`${name} gets a message that you can’t.`, `Makakatanggap si ${name} ng mensahe na hindi ka puwede.`), ok: T('Yes, send', 'Oo, ipadala'), cancel: T('Go back', 'Bumalik') };
+            const inChat = !!el.closest('#chat-request'); // before asking: the chat may be drawn again meanwhile
+            if (!(await sure(ask))) return;
+            return proxyThenChat(el, job, info, id, who, inChat);
         }
         if (act === 'av-why') return openReasons(Number(el.getAttribute('data-event')));
         if (act === 'can-serve') return availAction(el, T('Sending…', 'Ipinapadala…'), (i) => saveAnswer(i, Number(el.getAttribute('data-event')), 'Available', null), 'av-' + el.getAttribute('data-event'));
         if (act === 'away-remove') {
-            if (!window.confirm(T('Remove these days? Your leaders will see you as not answered again for those days.', 'Alisin ang mga araw na ito? Makikita ka ulit ng mga leader na walang sagot sa mga araw na iyon.'))) return;
+            if (!(await sure({ title: T('Remove these days?', 'Alisin ang mga araw na ito?'), ok: T('Remove', 'Alisin'), danger: true, message: T('Your leaders will see you as not answered again for those days.', 'Makikita ka ulit ng mga leader na walang sagot sa mga araw na iyon.') }))) return;
             return availAction(el, T('Removing…', 'Inaalis…'), (i) => removeAway(i, el.getAttribute('data-id')), 'away-box');
         }
         if (act === 'notify') {

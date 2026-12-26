@@ -1,0 +1,156 @@
+/* The one "Are you sure?" of the leader app and the members' web app (confirm-core.js). Colours: colors.css. */
+
+.cf-dialog {
+    width: min(400px, calc(100vw - 40px));
+    max-width: none;
+    max-height: calc(100vh - 48px);
+    max-height: calc(100dvh - 48px);
+    margin: auto;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    color: var(--color-text);
+    background: var(--color-surface-elevated, var(--color-surface));
+    border: 0;
+    border-radius: 24px;
+    box-shadow: 0 24px 64px rgba(17, 12, 20, .32);
+    animation: cf-in .18s cubic-bezier(.2, .8, .2, 1);
+}
+
+.cf-dialog::backdrop {
+    background: rgba(20, 16, 18, .6);
+    animation: cf-fade .18s ease-out;
+}
+
+/* The padding is inside, so a tap on it is not a tap beside the question. */
+.cf-body {
+    padding: 24px;
+    text-align: center;
+}
+
+.cf-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 14px;
+    color: var(--color-on-primary-soft);
+    background: var(--color-primary-soft-strong);
+    border-radius: 50%;
+}
+
+.cf-dialog.is-danger .cf-mark {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+}
+
+.cf-mark svg {
+    width: 28px;
+    height: 28px;
+}
+
+.cf-dialog .cf-title {
+    margin: 0;
+    color: inherit;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.cf-dialog .cf-text {
+    margin: 8px 0 0;
+    color: var(--color-text-muted);
+    font-size: 16px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+/* Side by side; one above the other when a label needs the whole width. */
+.cf-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 24px;
+}
+
+.cf-buttons .cf-button {
+    flex: 1 1 140px;
+    width: auto;
+    min-height: 48px;
+    margin: 0;
+    padding: 10px 16px;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.25;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    box-shadow: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.cf-buttons .cf-no {
+    color: var(--color-text);
+    background: transparent;
+    border-color: var(--color-border-strong);
+}
+
+.cf-buttons .cf-ok {
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+}
+
+.cf-dialog.is-danger .cf-ok {
+    color: var(--color-on-danger);
+    background: var(--color-danger-fill);
+}
+
+@media (hover: hover) {
+    .cf-buttons .cf-no:hover {
+        color: var(--color-text);
+        background: var(--color-surface-2);
+        border-color: var(--color-text);
+    }
+
+    .cf-buttons .cf-ok:hover {
+        background: var(--color-primary-hover);
+    }
+
+    .cf-dialog.is-danger .cf-ok:hover {
+        background: var(--color-danger-pressed);
+    }
+}
+
+.cf-buttons .cf-button:active {
+    transform: scale(.98);
+}
+
+.cf-buttons .cf-button:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+/* On a touch screen the page behind doesn't scroll; on a computer that would move it by the width of the scrollbar. */
+@media (pointer: coarse) {
+    html.cf-open { overflow: hidden; }
+}
+
+@keyframes cf-in {
+    from { opacity: 0; transform: translateY(8px) scale(.96); }
+}
+
+@keyframes cf-fade {
+    from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cf-dialog, .cf-dialog::backdrop { animation: none; }
+    .cf-buttons .cf-button:active { transform: none; }
+}
+
+@media print {
+    .cf-dialog { display: none; }
+}

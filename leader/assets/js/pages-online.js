@@ -1432,7 +1432,7 @@
         ${problem ? `<div class="notice-danger" role="alert"><p>${esc(problem)}</p></div>` : ''}
         ${list ? `<ul class="list online-ushers">${rows}</ul>` : ''}
         ${invite}
-        ${owner ? `<form method="post" data-action="online/index"><input type="hidden" name="action" value="leader_invite">
+        ${owner ? `<form method="post" data-action="online/index"${lastLeaderInvite ? ` data-confirm="The code ${showCode(lastLeaderInvite)} stops working if it was not used yet." data-confirm-title="Make a new leader code?" data-confirm-ok="New code"` : ''}><input type="hidden" name="action" value="leader_invite">
             <button type="submit" class="button-secondary button-block" data-busy-label="Making a code…">${icon('plus')}<span class="button-label">Add a leader</span></button></form>` : ''}`);
     }
 
@@ -1605,7 +1605,7 @@
         }
         return `
             <li class="online-usher${more ? ' is-more' : ''}" data-search="${esc(m.full_name)}" data-state="${devices.length ? 'on' : 'off'}">
-                <form method="post" data-action="online/index" class="online-usher-form">
+                <form method="post" data-action="online/index" class="online-usher-form"${!devices.length && entry && entry.invite ? ` data-confirm="The code ${showCode(entry.invite)} stops working. If you already sent it, send the new one too." data-confirm-title="Make a new code for ${esc(m.full_name)}?" data-confirm-ok="New code"` : ''}>
                     <input type="hidden" name="member_id" value="${esc(m.id)}">
                     <span class="online-usher-main"><span class="online-usher-name">${esc(m.full_name)}</span>
                         ${meta ? `<span class="online-usher-meta">${esc(meta)}</span>` : ''}</span>
@@ -1937,7 +1937,7 @@
     <section class="card online-card" aria-labelledby="online-claim-heading">
         <h2 class="card-heading" id="online-claim-heading">Make this the leader account</h2>
         <p>Signed in as <strong>${esc(user.email || '')}</strong>. The first account to do this becomes the ministry’s main leader account: only it can publish the schedule, invite ushers and send notifications.</p>
-        <form method="post" data-action="online/index"><input type="hidden" name="action" value="claim">
+        <form method="post" data-action="online/index" data-confirm="${esc(user.email || 'This account')} becomes the main leader of the ministry. This can’t be changed in the app later." data-confirm-title="Make this the leader account?" data-confirm-ok="Yes, make it"><input type="hidden" name="action" value="claim">
             <button type="submit" class="button button-block" data-busy-label="Saving…">Make this the leader account</button></form>
         <form method="post" data-action="online/index"><input type="hidden" name="action" value="sign_out"><button type="submit" class="button-ghost button-block">Use another account</button></form>
     </section>`);
