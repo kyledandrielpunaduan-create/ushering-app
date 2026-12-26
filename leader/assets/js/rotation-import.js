@@ -490,7 +490,7 @@
     <div class="page-header"><h1>Fix the CSV import</h1>
         <p class="page-desc">The rotation record went into “Import from CSV”, which made a member of every line. Remove what that import added, then use “Import rotation history”.</p></div>
     <p class="import-summary"><strong>${esc(plural(list.length, 'member'))}</strong> came from that import: ${esc(plural(junk, 'date or heading', 'dates and headings'))}, and ${esc(plural(real, 'name'))} from the record. Members you had before are not listed and are not touched.</p>
-    <form method="post" data-action="members/fix_import" class="import-preview fix-import">
+    <form method="post" data-action="members/fix_import" class="import-preview fix-import" data-confirm="The ticked members are deleted. You can undo it right after." data-confirm-title="Remove the ticked members?" data-confirm-ok="Remove" data-confirm-danger>
         <ul class="list import-list">${list.map(row).join('')}</ul>
         <div class="form-actions">
             <button type="submit" class="button button-danger" id="fix-remove" data-busy-label="Removing…">${icon('trash')}<span class="button-label">Remove the ticked members</span></button>

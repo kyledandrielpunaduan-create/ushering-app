@@ -471,12 +471,13 @@
     }
 
     /**
-     * Asks a yes/no question: a native Android dialog titled "Ushering Ministry"
-     * with buttons that name the action, else the browser's confirm().
+     * Asks a yes/no question with buttons that name the action: the app's own dialog (confirm-core.js, 1.57), else a
+     * native Android one, else the browser's confirm().
      * App.confirm({title, message, ok, cancel, danger}) → Promise<boolean>
      */
     function confirm(options) {
         const o = dialogOptions(options, { ok: 'OK', cancel: 'Cancel' });
+        if (window.ConfirmBox && window.ConfirmBox.works) return window.ConfirmBox.ask(o);
         const b = bridge('showDialog');
         if (b) {
             const { id, promise } = waitFor('dialog');
@@ -494,6 +495,7 @@
     /** A message with one button. App.alert({title, message, ok}) → Promise. */
     function alert(options) {
         const o = dialogOptions(options, { ok: 'OK', cancel: '' });
+        if (window.ConfirmBox && window.ConfirmBox.works) return window.ConfirmBox.tell(o).then(() => undefined);
         const b = bridge('showDialog');
         if (b) {
             const { id, promise } = waitFor('dialog');

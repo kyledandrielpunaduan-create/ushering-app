@@ -290,7 +290,7 @@
         const datePreview = parseIso(v.event_date) ? fmt(v.event_date, 'long') : '';
 
         return `
-    <form method="post" class="card event-form" novalidate data-action="${create ? 'events/create' : `events/edit?id=${opts.id}`}" data-event-form="${create ? 'create' : 'edit'}" data-guard data-draft="${draft}"
+    <form method="post" class="card event-form" novalidate data-action="${create ? 'events/create' : `events/edit?id=${opts.id}`}" data-event-form="${create ? 'create' : 'edit'}"${create ? '' : ` data-event-was="${esc(opts.was)}"`} data-guard data-draft="${draft}"
         data-busy-label="${create ? 'Creating…' : 'Saving…'}"${create ? ` data-suggestions="${esc(JSON.stringify(opts.suggestions))}"` : ''}>
         ${errors._form ? `<div class="notice notice-danger" role="alert"><p>${esc(errors._form)}</p></div>` : ''}
         <div class="field">
@@ -487,6 +487,20 @@
     ${eventForm({ mode: 'create', values, errors, duplicateId, suggestions, copyChecked })}`, { parent: 'events/index', hideTabs: true });
     });
 
+    /* 1.57: saving with the status changed to Cancelled asks first: the assigned ushers are told. Before core.js reads the form. */
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || !form.dataset.eventWas) return;
+        if (form.elements.status.value === 'Cancelled' && form.dataset.eventWas !== 'Cancelled') {
+            Object.assign(form.dataset, {
+                confirm: 'Members see that this service is cancelled, and the assigned ushers are told. Its posts and assignments are kept.',
+                confirmTitle: 'Cancel this service?', confirmOk: 'Yes, cancel it', confirmCancel: 'Go back', confirmDanger: '',
+            });
+        } else {
+            form.removeAttribute('data-confirm');
+        }
+    }, true);
+
     route('events/edit', ({ query, post }) => {
         const id = toInt(query.id);
         if (!id) return redirect('events/index');
@@ -530,7 +544,7 @@
         <h1>Edit event</h1>
         <p class="page-desc">${esc(eventName(event))}</p>
     </div>
-    ${eventForm({ mode: 'edit', id, values, errors, duplicateId })}`, {
+    ${eventForm({ mode: 'edit', id, was: event.status, values, errors, duplicateId })}`, {
             parent: 'events/view?id=' + id,
             hideTabs: true,
             actions: [{ label: 'Delete event', href: 'events/delete?id=' + id, icon: 'trash', danger: true }],

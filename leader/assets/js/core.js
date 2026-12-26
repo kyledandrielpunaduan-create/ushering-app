@@ -344,7 +344,7 @@
         else host.insertBefore(box, host.firstChild);
     }
 
-    /** App.confirm from ui.js (native dialog), else the browser's confirm(). */
+    /** App.confirm from ui.js (the app's own dialog), else the browser's confirm(). */
     function confirmBox(opts) {
         const options = Object.assign({ ok: 'OK' }, opts || {});
         const confirm = ext('confirm');
@@ -1589,6 +1589,7 @@ ${content}
     }
 
     function closeTransientUi() {
+        if (window.ConfirmBox) window.ConfirmBox.close();
         closeOverflow(false);
         if (drawerOpen()) closeMobileNav(false);
         if (isSheetOpen()) closeSheet();
@@ -2454,6 +2455,8 @@ ${content}
         if (!booted) return bootFailed ? 'exit' : 'none';
         if (lock.active) return 'exit';
         try {
+            /* 1.57: a question is on top of everything; Back answers "no". */
+            if (window.ConfirmBox && window.ConfirmBox.close()) return 'handled';
             /* 1.10: the photo crop editor sits above everything, sheets included. */
             if (typeof App.photoCropBack === 'function' && App.photoCropBack()) return 'handled';
             if (isSheetOpen()) {

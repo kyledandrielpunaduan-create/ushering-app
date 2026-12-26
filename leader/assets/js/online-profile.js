@@ -44,6 +44,7 @@
         plain: (error) => I().plain(error),
         sheet: (title, html) => ({ el: App.openSheet({ title, id: 'profile-sheet', className: 'uh-menu pf-sheet', html }), close: () => App.closeSheet() }),
         crop: (file, options) => App.cropPhoto(file, options),
+        confirm: (options) => App.confirm(options),
         serving,
         presence,
         gotTheirs: (faces) => { if (usher()) App.OnlineBoard.faces(faces); },
@@ -133,6 +134,7 @@
             event.stopPropagation();
             const button = form.querySelector('.button');
             const text = area.value.replace(/\r\n?/g, '\n').trim();
+            if (!text && note.text && !(await App.confirm({ title: 'Remove this note?', message: `${note.first} and the other leaders will no longer see it.`, ok: 'Remove', danger: true }))) return;
             button.disabled = true;
             problem.hidden = true;
             try {

@@ -313,9 +313,14 @@
                 s.close();
                 take(file);
             });
-            s.el.addEventListener('click', (e) => {
+            s.el.addEventListener('click', async (e) => {
                 if (!e.target.closest('[data-pf="remove"]')) return;
                 s.close();
+                if (!(await o.confirm({
+                    title: T('Remove your picture?', 'Alisin ang picture mo?'),
+                    message: T('Everyone sees your initials instead. You can add a picture again at any time.', 'Initials mo na lang ang makikita ng lahat. Puwede kang maglagay ulit ng picture kahit kailan.'),
+                    ok: T('Remove', 'Alisin'), cancel: T('Cancel', 'Huwag'), danger: true,
+                }))) return;
                 send({ photo: '', face: '' }, T('Your picture is removed.', 'Inalis na ang picture mo.'));
             });
         }
@@ -338,7 +343,7 @@
             }
         }
 
-        document.addEventListener('click', (e) => {
+        document.addEventListener('click', async (e) => {
             const el = e.target instanceof Element ? e.target : null;
             const who = el && el.closest('[data-person]');
             if (who) { e.preventDefault(); person(who.dataset.person, who.dataset.name); return; }
@@ -348,6 +353,13 @@
             if (what === 'photo') choose();
             if (what === 'retry' && page.retry) page.retry();
             if (what === 'edit' || what === 'cancel') {
+                const typed = what === 'cancel' ? cleanBio(page.el.querySelector('#pf-bio').value) : '';
+                const saved = page.data ? (page.data.was !== undefined ? page.data.was : page.data.bio) || '' : '';
+                if (what === 'cancel' && typed !== saved && !(await o.confirm({
+                    title: T('Discard what you typed?', 'Itapon ang isinulat mo?'), message: T('Your bio is not saved yet.', 'Hindi pa naka-save ang bio mo.'),
+                    ok: T('Discard', 'Itapon'), cancel: T('Keep editing', 'Ituloy ang pagsulat'), danger: true,
+                }))) return;
+                if (!page.el || !page.el.isConnected) return;
                 if (what === 'cancel' && page.data && page.data.was !== undefined) page.data = Object.assign({}, page.data, { bio: page.data.was, was: undefined });
                 Object.assign(page, { editing: what === 'edit', note: null, retry: null });
                 draw();

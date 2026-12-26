@@ -329,7 +329,7 @@
             ${!ready ? '<div class="notice-warn" role="status"><p>Sign in to the online account first. <a href="#/online/index">Online &amp; notifications</a></p></div>' : ''}
             ${problem ? `<div class="notice-danger" role="alert"><p>${esc(problem)}</p></div>` : ''}
             ${ready ? `<button type="button" class="button button-block" id="news-new" aria-controls="news-form" aria-expanded="false">${icon('plus')}<span>New announcement</span></button>
-            <form method="post" class="card bd-compose" id="news-form" data-action="news/post" hidden>
+            <form method="post" class="card bd-compose" id="news-form" data-action="news/post" data-confirm="Every member on the app gets a notification right away. You can delete the announcement later, but not the notification." data-confirm-title="Post and notify everyone?" data-confirm-ok="Post" hidden>
                 <label for="news-title">Title</label>
                 <input id="news-title" name="title" type="text" maxlength="${TITLE_MAX}" required placeholder="Uniform payment">
                 <label for="news-body">Message</label>
