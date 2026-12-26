@@ -82,20 +82,23 @@
         for (let n = 0; first.ok && sent.ok && sent.next && n < 10; n += 1) {
             sent = await callRelayOnce(type, id, Object.assign({}, extra, { part: sent.next }));
             if (sent.ok) first.sent = (first.sent || 0) + (sent.sent || 0);
+            if (sent.results) first.results = (first.results || []).concat(sent.results);
         }
         return first;
     }
-    async function callRelayOnce(type, id, extra) {
+    const callRelayOnce = (type, id, extra) => relayPost('/notify', Object.assign({ type, id }, extra || {}));
+    /** Asks the relay something as the one who is signed in. Never throws. */
+    async function relayPost(path, data) {
         try {
             const url = await relayUrlFresh();
             if (!url) return { ok: false, error: 'no-relay' };
             const user = I().currentUser();
             if (!user) return { ok: false, error: 'not-signed-in' };
             const token = await user.getIdToken();
-            const res = await I().withTimeout(fetch(url + '/notify', {
+            const res = await I().withTimeout(fetch(url + path, {
                 method: 'POST',
                 headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-                body: JSON.stringify(Object.assign({ type, id }, extra || {})),
+                body: JSON.stringify(data),
             }), 20000);
             const body = await res.json().catch(() => ({}));
             return Object.assign({ ok: res.ok }, body);
@@ -548,7 +551,7 @@
     function startLeader() {
         const { fb, currentUser, todayIso, addDays } = I();
         const user = currentUser();
-        if (!fb.db || !user || user.isAnonymous) return;
+        if (!fb.db || !user || window.AccountCore.isMember(user)) return;
         if (leaderState.unsubAv && leaderState.uid === user.uid) {
             if (App.OnlineProxy) App.OnlineProxy.startLeader();
             if (App.OnlineReply) App.OnlineReply.startLeader();
@@ -711,7 +714,7 @@
         const { bridgeWith, nativeCall, fb, currentUser, serverTime, getItem, setItem, deviceId, appVersion, withTimeout } = I();
         if (!bridgeWith('registerPush')) return { ok: false, error: 'Only the Android app gets notifications.' };
         const user = currentUser();
-        if (!user || user.isAnonymous) return { ok: false, error: 'Sign in first.' };
+        if (!user || window.AccountCore.isMember(user)) return { ok: false, error: 'Sign in first.' };
         const answer = await nativeCall('registerPush', [JSON.stringify(O().config()), !!force], 90000);
         if (!answer || !answer.ok) return answer || { ok: false };
         const savedKey = 'ushering-online-leader-token';
@@ -786,7 +789,7 @@
 
     App.OnlineAvail = {
         countOpen, comingEvents, startLeader, stopLeader, addDocs, beforePublish, afterPublish, leaderCard, handlePost,
-        registerLeaderDevice, callRelay, relayUrlFresh, applyAway, REASONS, relayUrl, loadAnswers, reasonPicker, reasonText, pendingNote,
+        registerLeaderDevice, callRelay, relayPost, relayUrlFresh, applyAway, REASONS, relayUrl, loadAnswers, reasonPicker, reasonText, pendingNote,
         _state: leaderState,
     };
 }());

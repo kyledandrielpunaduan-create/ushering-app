@@ -236,6 +236,8 @@
 
     const serverTime = () => window.firebase.firestore.FieldValue.serverTimestamp();
     const currentUser = () => (fb.auth ? fb.auth.currentUser : null);
+    /* 1.56: a member's sign-in: with only the invite code, or also with a username (account-core.js). Never a leader. */
+    const memberUser = (user) => window.AccountCore.isMember(user);
 
     function withTimeout(promise, ms, message) {
         let timer;
@@ -321,7 +323,7 @@
 
     async function readRole() {
         const user = currentUser();
-        if (!user || user.isAnonymous) {
+        if (!user || memberUser(user)) {
             leader.role = null;
             leader.roleFor = null;
             return null;
@@ -485,7 +487,7 @@
             if (typeof navigator !== 'undefined' && navigator.onLine === false) throw Object.assign(new Error('offline'), { code: 'unavailable' });
             await ensureFirebase();
             const user = currentUser();
-            if (!user || user.isAnonymous) throw new Error('Sign in to the online account first.');
+            if (!user || memberUser(user)) throw new Error('Sign in to the online account first.');
             await readRole();
             if (!isLeaderRole()) throw new Error('This online account is not the ministry’s leader account.');
             if (!(await scheduleHere())) throw new Error('Wait until the schedule is on this computer.');
@@ -662,16 +664,57 @@
         }
     }
 
+    /* ------------------------------------------------- 1.56: the relay sends */
+
+    const RELAY_READY = 'ushering-relay-duty';
+    /** Does the relay (Cloudflare) send assignment notices? Known once per address: a relay doesn't become older again. */
+    async function relaySends() {
+        if (!AV()) return false;
+        const url = await AV().relayUrlFresh();
+        if (!url) return false;
+        if (getItem(RELAY_READY) === url) return true;
+        try {
+            const info = await (await withTimeout(fetch(url + '/'), 10000)).json();
+            if (!info || info.relay !== 'ushering-ministry' || !(parseFloat(info.version) >= 1.56)) return false;
+            setItem(RELAY_READY, url);
+            return true;
+        } catch (error) {
+            console.warn(error);
+            return false;
+        }
+    }
+    const relaySendsKnown = () => !!(AV() && AV().relayUrl() && getItem(RELAY_READY) === AV().relayUrl());
+
+    /** Sends messages: [{ ref, uid, token, web, collapse, data }] → { ok, results: [{ ref, ok, unregistered }], error } */
+    async function deliver(messages, byRelay) {
+        if (!byRelay) return nativeCall('sendPush', [JSON.stringify(messages)], 120000);
+        const told = new Map(); /* one account can be on several phones: one that got it is enough */
+        let error = '';
+        for (let i = 0; i < messages.length; i += 50) {
+            const items = messages.slice(i, i + 50).map((m) => ({ ref: m.ref, uid: m.uid, title: m.data.title, body: m.data.body, tag: m.data.tag }));
+            const answer = await AV().callRelay('duty', 'duty', { items });
+            if (!answer.ok) error = String(answer.error || 'error');
+            for (const x of answer.results || []) {
+                const had = told.get(x.ref);
+                told.set(x.ref, { ref: x.ref, ok: !!(x.ok || (had && had.ok)), unregistered: !!x.unregistered && (!had || had.unregistered) });
+            }
+        }
+        /* The key is not needed on this computer any more, so it doesn't stay. */
+        if (!error && told.size && pushSenderStatus().configured) bridgeWith('clearPushSender').clearPushSender();
+        return { ok: !error, results: Array.from(told.values()), error };
+    }
+
     /**
      * Works out and sends the push messages. What was announced is shared by
      * the leaders' phones in config/notified, and each change is claimed in a
      * transaction before it is sent, so two phones never send the same news.
-     * Only a phone with the push key sends; without it, another leader's phone will.
+     * 1.56: the relay sends them (it holds the push key), so any leader's phone or computer can. Only while the relay is
+     * still an older one, a phone with the push key sends them itself, and the others leave it to that phone.
      */
     async function sendNotifications(docs) {
         const out = { sent: 0, failed: 0, noDevice: 0, noKey: false, waiting: 0 };
-        const sender = pushSenderStatus();
-        if (!sender.configured) {
+        const byRelay = await relaySends();
+        if (!byRelay && !pushSenderStatus().configured) {
             out.noKey = true;
             return out;
         }
@@ -728,7 +771,7 @@
             if (!u) return;
             /* Web app (iPhone) ushers: tracked so they get a text when they have no working notification. */
             if (u.platform === 'web') { if (!webOnly.has(u.memberId)) webOnly.set(u.memberId, true); } else webOnly.set(u.memberId, false);
-            if (!u.pushToken) return;
+            if (byRelay ? !window.AccountCore.getsPush(u) : !u.pushToken) return;
             if (!tokens.has(u.memberId)) tokens.set(u.memberId, []);
             tokens.get(u.memberId).push({ uid: doc.id, token: u.pushToken, web: u.platform === 'web' });
         });
@@ -749,7 +792,7 @@
             for (const t of targets) {
                 const r = 'm' + messages.length;
                 refs.set(r, { memberId, list, uid: t.uid });
-                messages.push({ ref: r, token: t.token, web: t.web, collapse: 'duty-' + memberId, data: { title, body, route: 'usher/home', tag, kind: 'duty' } });
+                messages.push({ ref: r, uid: t.uid, token: t.token, web: t.web, collapse: 'duty-' + memberId, data: { title, body, route: 'usher/home', tag, kind: 'duty' } });
             }
         }
         if (!messages.length) {
@@ -757,7 +800,7 @@
             return out;
         }
 
-        const answer = await nativeCall('sendPush', [JSON.stringify(messages)], 120000);
+        const answer = await deliver(messages, byRelay);
         const results = answer && answer.ok && Array.isArray(answer.results) ? answer.results : [];
         const okMembers = new Set();
         const deadMembers = new Set();
@@ -768,7 +811,8 @@
                 okMembers.add(info.memberId);
             } else if (r.unregistered) {
                 deadMembers.add(info.memberId);
-                try { await fb.db.doc('ushers/' + info.uid).update({ pushToken: null, tokenAt: serverTime() }); } catch (e) { console.warn(e); }
+                /* The relay clears it by itself. */
+                if (!byRelay) { try { await fb.db.doc('ushers/' + info.uid).update({ pushToken: null, tokenAt: serverTime() }); } catch (e) { console.warn(e); } }
             }
         }
         const retry = [];
@@ -820,21 +864,22 @@
 
     /** One test message to an usher, from the leader's Online page. */
     async function sendTest(memberId) {
+        const byRelay = await relaySends();
         const snap = await withTimeout(fb.db.collection('ushers').where('memberId', '==', memberId).get({ source: 'server' }), NET_TIMEOUT_MS);
         const messages = [];
         snap.forEach((doc) => {
             const u = doc.data();
-            if (u.pushToken) messages.push({ ref: doc.id, token: u.pushToken, web: u.platform === 'web', data: { title: 'Test from your leader', body: 'Notifications from Ushering Ministry work on this computer.', route: 'usher/home', tag: 'test-' + Date.now(), kind: 'test' } });
+            if (byRelay ? window.AccountCore.getsPush(u) : u.pushToken) messages.push({ ref: doc.id, uid: doc.id, token: u.pushToken, web: u.platform === 'web', data: { title: 'Test from your leader', body: 'Notifications from Ushering Ministry work on this computer.', route: 'usher/home', tag: 'test-' + Date.now(), kind: 'test' } });
         });
         if (!messages.length) return { ok: false, error: 'This usher’s phone has not turned on notifications yet.' };
-        const answer = await nativeCall('sendPush', [JSON.stringify(messages)], 60000);
-        if (!answer) return { ok: false, error: 'Sending only works in the Android app.' };
+        const answer = await deliver(messages, byRelay);
+        if (!answer) return { ok: false, error: 'The relay in Cloudflare is an older one. Paste the new relay code there first.' };
         if (!answer.ok) return { ok: false, error: answer.error === 'no-key' ? 'Import the push key first.' : answer.error };
         const okCount = answer.results.filter((r) => r.ok).length;
         if (!okCount) {
             const r = answer.results[0] || {};
             for (const x of answer.results) {
-                if (x.unregistered) { try { await fb.db.doc('ushers/' + x.ref).update({ pushToken: null, tokenAt: serverTime() }); } catch (e) { console.warn(e); } }
+                if (x.unregistered && !byRelay) { try { await fb.db.doc('ushers/' + x.ref).update({ pushToken: null, tokenAt: serverTime() }); } catch (e) { console.warn(e); } }
             }
             return { ok: false, error: r.unregistered ? 'That phone is no longer registered. Ask the usher to open the app again.' : (r.error || 'Not sent.') };
         }
@@ -883,7 +928,7 @@
     async function dataReady() {
         await ensureFirebase();
         const user = currentUser();
-        if (!user || user.isAnonymous) return false;
+        if (!user || memberUser(user)) return false;
         await readRole();
         if (!isLeaderRole()) return false;
         if (dataShared()) return true;
@@ -892,6 +937,8 @@
         if (dataShared()) return true; /* the other caller was faster */
         /* 1.46: a phone with nothing of its own takes the shared schedule by itself; an empty one never goes first. */
         if (snap.exists && DB.sync.isStartingCopy()) {
+            /* 1.56: this computer also takes the leader's name, number and settings (online-settings.js). */
+            window.App.Settings.setUp();
             if (!data.adopting) data.adopting = adoptShared().finally(() => { data.adopting = null; });
             await data.adopting;
             return true;
@@ -1017,7 +1064,10 @@
         note.id = hash * 1000 + 1;
         return note;
     }
-    const noteDoc = (note) => ({ t: 'sync_note', id: note.id, d: note, at: serverTime(), by: deviceId(), uid: currentUser().uid });
+    const noteDoc = (note) => {
+        sentHere.add('sync_note:' + note.id);
+        return { t: 'sync_note', id: note.id, d: note, at: serverTime(), by: deviceId(), uid: currentUser().uid };
+    };
 
     function tellConflicts(notes) {
         if (!notes.length) return;
@@ -1027,6 +1077,9 @@
         }
     }
 
+    /** 'table:id' of the rows this app sent since it was opened. */
+    const sentHere = new Set();
+
     /** Sends one list of DB.sync.take(). → how many rows are settled */
     async function sendRows(list) {
         const late = 'The changes could not be sent. They will be sent when the internet is back.';
@@ -1035,6 +1088,7 @@
         const uid = currentUser().uid;
         const name = leaderName();
         const refOf = (r) => fb.db.doc(`rows/${r.tbl}_${r.id}`);
+        list.forEach((r) => sentHere.add(r.tbl + ':' + r.id));
         const docOf = (r, d, extra) => Object.assign({ t: r.tbl, id: r.id, d: encodeRow(d), del: !d, at: serverTime(), by: me, uid, n: name }, extra || { f: { '*': r.at + shift } });
         if (list.every((r) => r.data && !r.edits)) {
             const batch = fb.db.batch();
@@ -1140,7 +1194,7 @@
 
     function startListening() {
         const user = currentUser();
-        if (!fb.db || !user || user.isAnonymous || !dataShared()) return;
+        if (!fb.db || !user || memberUser(user) || !dataShared()) return;
         if (data.unsubscribe && data.listeningFor === user.uid) return;
         stopListening();
         const saved = getJson(dataKey('data-cursor'), null);
@@ -1178,7 +1232,9 @@
             const v = doc.data();
             if (!v || !v.at || !v.t) return;
             if (!newest || v.at.seconds > newest.seconds || (v.at.seconds === newest.seconds && v.at.nanoseconds > newest.nanoseconds)) newest = v.at;
-            if (v.by === me) return;
+            /* 1.56: what this app just sent, or is about to send again. Anything else goes in, also from this computer:
+               when an older copy of the data was put back here, its own later changes were skipped and stayed missing. */
+            if (v.by === me && (sentHere.has(v.t + ':' + v.id) || (v.t !== 'sync_note' && DB.sync.isPending(v.t, v.id)))) return;
             if (v.t === 'sync_note') { notes.push(v.d); return; }
             const edited = Object.values(v.f || {});
             names.set(v.t + ':' + v.id, v.n || '');
@@ -1458,7 +1514,7 @@
         ushers.forEach((doc) => {
             const u = doc.data();
             const entry = byMember.get(u.memberId) || { devices: [], invite: null };
-            entry.devices.push({ uid: doc.id, push: !!u.pushToken, joinedAt: u.joinedAt && u.joinedAt.toMillis ? u.joinedAt.toMillis() : 0 });
+            entry.devices.push({ uid: doc.id, push: window.AccountCore.getsPush(u), joinedAt: u.joinedAt && u.joinedAt.toMillis ? u.joinedAt.toMillis() : 0 });
             byMember.set(u.memberId, entry);
         });
         invites.forEach((doc) => {
@@ -1577,6 +1633,7 @@
     async function leaderSections(problem) {
         const user = currentUser();
         const sender = pushSenderStatus();
+        const byRelay = await relaySends();
         const members = DB.all("SELECT id, full_name, phone FROM members WHERE status = 'Active' ORDER BY full_name COLLATE NOCASE");
         let ushers = null;
         let ushersProblem = '';
@@ -1595,7 +1652,7 @@
         }
         const senderMatches = sender.configured && sender.projectId === config().projectId;
         const relaySet = !!(AV() && AV().relayUrl && AV().relayUrl());
-        const keyMissing = !sender.unsupported && (!sender.configured || !senderMatches);
+        const keyMissing = !byRelay && !sender.unsupported && (!sender.configured || !senderMatches);
         const setupNeeded = keyMissing || (AV() && !relaySet);
         const notOnApp = members.length - linked;
         const isOn = (m) => !!(ushers.get(m.id) && ushers.get(m.id).devices.length);
@@ -1605,7 +1662,7 @@
         const usherRows = ushers ? members.map((m) => usherRow(m, ushers.get(m.id), !isOn(m) && ++off > USHERS_SHOWN)).join('') : '';
         return `
     ${problem ? `<div class="notice-danger" role="alert"><p>${esc(problem)}</p></div>` : ''}
-    ${keyMissing ? `<div class="notice-warn online-key-warn" role="status"><p><strong>Ushers are not getting notifications yet.</strong> Import the push key in Setup below.</p>
+    ${keyMissing ? `<div class="notice-warn online-key-warn" role="status"><p><strong>Ushers are not getting notifications yet.</strong> Paste the new relay code in Cloudflare (setup guide), or import the push key in Setup below.</p>
         <button type="button" class="button-secondary" data-open-setup>Go to Setup</button></div>` : ''}
     <section class="online-status-card" id="online-status" aria-label="Status">${statusCardHtml()}</section>
     ${data.needsAdopt ? sectionAdopt() : ''}
@@ -1627,9 +1684,9 @@
         <div class="card online-folds">
         ${sectionLeaders(leaders, leadersProblem)}
         ${settingsFold('setup', 'settings', 'Setup', setupNeeded ? 'Needs attention' : 'Done', setupNeeded, `
-        <p class="online-fold-note">The notification relay, the push key and the download links. You only need these once, or when something changes.</p>
+        <p class="online-fold-note">The notification relay${byRelay ? '' : ', the push key'} and the download links. You only need these once, or when something changes.</p>
     ${AV() ? AV().leaderCard() : ''}
-    <section class="card online-card" aria-labelledby="online-push-heading">
+    ${byRelay ? '' : `<section class="card online-card" aria-labelledby="online-push-heading">
         <h2 class="card-heading" id="online-push-heading">${icon('bell')}<span>Push key</span></h2>
         ${sender.unsupported ? '<p>The push key is only on your phone. Your phone tells the ushers when you assign them, also when you do it here.</p>' : (sender.configured
             ? `<p>Notifications are sent with <strong>${esc(sender.email)}</strong>.</p>${senderMatches ? '' : `<div class="notice-danger" role="alert"><p>This key belongs to the project “${esc(sender.projectId)}”, not “${esc(config().projectId)}”. Import the key from the right project.</p></div>`}`
@@ -1640,14 +1697,14 @@
         </form>
         ${sender.configured ? `<form method="post" data-action="online/index" data-confirm="Ushers will stop getting notifications until you import a key again." data-confirm-title="Remove the push key?" data-confirm-ok="Remove"><input type="hidden" name="action" value="remove_key"><button type="submit" class="button-ghost button-block">Remove the push key</button></form>` : ''}
         <p class="form-help">The key stays on this computer only and is not part of backups.</p>`}
-    </section>
+    </section>`}
     <section class="card online-card" aria-labelledby="online-links-heading">
         <h2 class="card-heading" id="online-links-heading">${icon('share')}<span>Download links</span></h2>
         <form method="post" data-action="online/index" class="online-links-form">
             <input type="hidden" name="action" value="save_link">
             <div class="field"><label for="online-link">Where ushers download the app (optional)</label>
                 <input id="online-link" type="url" name="download_link" value="${esc(getItem(KEYS.link) || '')}" placeholder="Google Drive link to the APK" autocapitalize="none" spellcheck="false">
-                <p class="form-help">Added to the invite text. Each device keeps its own links: paste the same one as on your phone.</p></div>
+                <p class="form-help">Added to the invite text. The same on all your devices.</p></div>
             <div class="field"><label for="online-web-link">Web app link for iPhone ushers (optional)</label>
                 <input id="online-web-link" type="url" name="web_link" value="${esc(getItem(KEYS.webLink) || new URL('../', location.href.split('#')[0]).href)}" placeholder="https://yourname.github.io/ushering-app/" autocapitalize="none" spellcheck="false">
                 <p class="form-help">iPhone ushers open this link instead of installing the app.</p></div>
@@ -1712,7 +1769,7 @@
             return;
         }
         const user = currentUser();
-        if (!user || user.isAnonymous) throw new Error('Sign in first.');
+        if (!user || memberUser(user)) throw new Error('Sign in first.');
         if (action === 'sign_out') {
             stopListening();
             setItem(KEYS.enabled, null);
@@ -1865,7 +1922,7 @@
             return page(`<div class="notice-danger" role="alert"><p>${esc(plain(error))}</p></div>`);
         }
         const user = currentUser();
-        if (!user || user.isAnonymous) {
+        if (!user || memberUser(user)) {
             return page(sectionSignIn(problem, keep.email) + (configBuiltIn() ? '' : `<p class="form-help online-project">Firebase project: ${esc(config().projectId)}</p>`));
         }
         try {
@@ -2036,7 +2093,7 @@
     function routeGuard(path) {
         if (usherMode()) {
             if (!path.startsWith('usher/')) return 'usher/home';
-            if (path === 'usher/join') return 'usher/home';
+            if (path === 'usher/join' || path === 'usher/signin') return 'usher/home';
             return null;
         }
         /* A replacement link opened on a leader's phone. */
@@ -2053,7 +2110,7 @@
         const auth = fb.auth;
         const db = fb.db;
         let user = currentUser();
-        if (user && !user.isAnonymous) {
+        if (user && !memberUser(user)) { /* a member with a username keeps it, also with a new code */
             await auth.signOut();
             user = null;
         }
@@ -2084,10 +2141,35 @@
             appVersion: appVersion(),
         });
         await withTimeout(batch.commit(), NET_TIMEOUT_MS);
-        setJson(KEYS.usher, { uid: user.uid, memberId: v.memberId, name: v.memberName, joinedAt: Date.now(), projectId: config().projectId });
-        setItem(KEYS.mode, 'usher');
-        if (Session.user) Session.logout();
+        openAsMember(user.uid, v);
         return v;
+    }
+
+    /** This computer now shows this member's schedule. */
+    function openAsMember(uid, v) {
+        setJson(KEYS.usher, { uid, memberId: v.memberId, name: v.memberName, joinedAt: Date.now(), projectId: config().projectId });
+        setItem(KEYS.mode, 'usher');
+        setItem('ushering-online-saved-token', null);
+        window.App.Settings.setUp();
+        if (Session.user) Session.logout();
+    }
+
+    /** This computer no longer shows a member's schedule. */
+    function closeMember() {
+        setItem(KEYS.mode, null);
+        setJson(KEYS.usher, null);
+        setItem(KEYS.home, null);
+        setItem('ushering-online-saved-token', null);
+    }
+
+    /** Android 13+ asks once whether the app may show notifications; then this computer's token is saved. */
+    async function askNotifications() {
+        try {
+            if (typeof window.App.notificationStatus === 'function' && await window.App.notificationStatus() === 'denied') await window.App.requestNotifications();
+        } catch (error) {
+            console.warn(error);
+        }
+        await registerPush(false);
     }
 
     function appVersion() {
@@ -2107,10 +2189,10 @@
             const user = currentUser();
             const info = usherInfo();
             if (!user || !info || info.uid !== user.uid) return answer;
-            const saved = getItem('ushering-online-saved-token');
-            if (saved !== answer.token || force) {
-                await withTimeout(fb.db.doc('ushers/' + user.uid).update({ pushToken: answer.token, tokenAt: serverTime(), platform: 'android', appVersion: appVersion() }), NET_TIMEOUT_MS);
-                setItem('ushering-online-saved-token', answer.token);
+            const now = appVersion() + ':' + answer.token; /* 1.56: also after an update, so tokens has every phone */
+            if (getItem('ushering-online-saved-token') !== now || force) {
+                await window.App.MemberAccount.saveToken(user.uid, answer.token);
+                setItem('ushering-online-saved-token', now);
             }
             return answer;
         })().catch((error) => {
@@ -2145,15 +2227,9 @@
             } else {
                 try {
                     await joinWithCode(code);
-                    /* Android 13+ asks once whether the app may show notifications. */
-                    try {
-                        if (typeof window.App.notificationStatus === 'function' && await window.App.notificationStatus() === 'denied') {
-                            await window.App.requestNotifications();
-                        }
-                    } catch (error) {
-                        console.warn(error);
-                    }
-                    await registerPush(false);
+                    await askNotifications();
+                    /* 1.56: right away, while it is still their first time (they may do it later). */
+                    if (!window.App.MemberAccount.username()) return redirect('usher/account?first=1');
                     setFlash('success', T('Welcome! Your duties will show here.', 'Welcome! Dito lalabas ang mga duty mo.'));
                     return redirect('usher/home');
                 } catch (error) {
@@ -2175,6 +2251,7 @@
                 <p class="uh-aside">${T('You only do this once on this computer. It needs the internet.', 'Isang beses mo lang ito gagawin sa phone na ito. Kailangan ng internet.')}</p>
             </form>
             <p class="uh-join-foot">${T('No code yet? Ask your leader for one.', 'Wala ka pang code? Humingi sa leader mo.')}</p>
+            ${window.App.MemberAccount.joinLink()}
             <a class="button-ghost button-block" href="#/auth/login" data-replace>${T('I’m a leader: sign in', 'Leader ako: mag-sign in')}</a></div>`, { back: 'auth/login' });
     }, { public: true });
 
@@ -2418,23 +2495,19 @@
             await withTimeout(ensureFirebase(), 15000, T('The schedule could not be loaded. Check the internet connection.', 'Hindi ma-load ang schedule. Tingnan ang internet connection.'));
             const user = currentUser();
             if (!user || user.uid !== info.uid) {
-                setItem(KEYS.mode, null);
-                setJson(KEYS.usher, null);
-                setItem(KEYS.home, null);
-                setFlash('error', T('This computer was signed out of the schedule. Ask your leader for a new code.', 'Na-sign out ang phone na ito sa schedule. Humingi sa leader mo ng bagong code.'));
+                closeMember();
+                setFlash('error', T('This computer was signed out of the schedule. Sign in with your username, or ask your leader for a new code.', 'Na-sign out ang phone na ito sa schedule. Mag-sign in gamit ang username mo, o humingi sa leader mo ng bagong code.'));
                 return redirect('usher/join');
             }
             PX().stopWatch();
             const x = await loadHome(info);
             PX().watchHome(info, x.duties, x.requests, x.replies);
-            body = homeBody(info, x, query, await notificationRow());
+            body = window.App.MemberAccount.reminder() + homeBody(info, x, query, await notificationRow());
             if (!x.fromCache && x.shared && x.shared.known) setTimeout(() => keepHome(info, x), 500);
         } catch (error) {
             console.warn(error);
             if (error && error.code === 'permission-denied' && await usherRemoved()) {
-                setItem(KEYS.mode, null);
-                setJson(KEYS.usher, null);
-                setItem(KEYS.home, null);
+                closeMember();
                 setFlash('error', T('Your leader removed this computer from the schedule. Ask for a new code to join again.', 'Inalis ng leader mo ang phone na ito sa schedule. Humingi ng bagong code para makasali ulit.'));
                 return redirect('usher/join');
             }
@@ -2455,16 +2528,15 @@
             const user = currentUser();
             if (user) {
                 await window.App.Presence.forget();
-                try { await withTimeout(fb.db.doc('ushers/' + user.uid).delete(), 10000); } catch (e) { console.warn(e); }
+                await window.App.Settings.sync();
+                try { await window.App.MemberAccount.leave(user.uid); } catch (e) { console.warn(e); }
                 await fb.auth.signOut();
             }
         } catch (error) {
             console.warn(error);
         }
-        setItem(KEYS.mode, null);
-        setJson(KEYS.usher, null);
-        setItem(KEYS.home, null);
-        setItem('ushering-online-saved-token', null);
+        closeMember();
+        window.App.Settings.forget();
         window.App.Profiles.forget();
         window.App.MyServing.forget();
         return redirect('auth/login');
@@ -2575,7 +2647,7 @@
                 fb, realtime, currentUser, usherInfo, withTimeout, serverTime, plain, fmt, todayIso, addDays, whenText,
                 usherPage, nativeCall, bridgeWith, readRole, isLeaderRole, onlineEnabled, getItem, setItem,
                 getJson, setJson, scopeKey, appVersion, deviceId, refreshAfterRemote, scheduleSync, NET_TIMEOUT_MS,
-                createInvite, inviteText, showCode, notificationRow, loadDuties, dutyActions, memberWords,
+                memberUser, openAsMember, askNotifications, dataShared, createInvite, inviteText, showCode, notificationRow, loadDuties, dutyActions, memberWords,
             },
         },
     });

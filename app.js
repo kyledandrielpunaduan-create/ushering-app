@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.49';
+    const APP_VERSION = 'web-1.50';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -66,7 +66,7 @@
     }
     const T = (en, tl) => (lang() === 'tl' && tl ? tl : en);
     /* web-1.22: the members' Home on a phone (home.js). */
-    const HV = window.HomeView && window.BoardCore ? window.HomeView.create({ T, esc, core: window.BoardCore, today: () => todayIso(), me: () => load() || {}, noteLine: () => SV.slot('hero'), avatar: (id, name, cls) => PF.avatar(id, name, cls) }) : null;
+    const HV = window.HomeView && window.BoardCore ? window.HomeView.create({ T, esc, core: window.BoardCore, today: () => todayIso(), me: () => load() || {}, noteLine: () => SV.slot('hero'), joinLink: () => joinLink(), avatar: (id, name, cls) => PF.avatar(id, name, cls) }) : null;
     const onPhone = () => !!HV && !wide.matches;
     const REASON_TL = { Work: 'Trabaho', Sick: 'May sakit', 'Out of town': 'Wala sa bayan', Family: 'Pamilya', Other: 'Iba pa' };
     function reasonLabel(text) {
@@ -238,9 +238,138 @@
             appVersion: APP_VERSION,
         });
         await withTimeout(batch.commit(), NET_MS);
-        save({ uid: user.uid, memberId: v.memberId, name: v.memberName, joinedAt: Date.now() });
-        try { localStorage.removeItem(TOKEN_KEY); } catch (_) { /* ignore */ }
+        openAsMember(user.uid, v);
         return v;
+    }
+
+    /* ---------------------------------------------------------------- username and password (web-1.50, account.js) */
+
+    const DEVICE_KEY = 'usher-web-device';
+    function deviceId() {
+        let id = null;
+        try { id = localStorage.getItem(DEVICE_KEY); } catch (_) { /* private mode */ }
+        if (!id) {
+            id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => b.toString(36).padStart(2, '0')).join('');
+            try { localStorage.setItem(DEVICE_KEY, id); } catch (_) { /* private mode */ }
+        }
+        return id;
+    }
+    const AC = window.AccountCore.create({
+        T, esc,
+        auth: () => fb && fb.auth,
+        db: () => ensureFirebase().db,
+        now: ts,
+        gone: () => firebase.firestore.FieldValue.delete(),
+        emailCredential: (email, password) => firebase.auth.EmailAuthProvider.credential(email, password),
+        timeout: (promise) => withTimeout(promise, NET_MS),
+        relay: (path, body) => relayPost(path, body),
+        device: deviceId,
+        platform: 'web',
+        version: () => APP_VERSION,
+    });
+
+    /** What this member picked is also kept online, under their member number: back after a new phone or a new code. */
+    const settings = window.SettingsCore.create({
+        storage: window.localStorage, now: ts, ref: (key) => ensureFirebase().db.doc('settings/' + key),
+        key: () => { const info = load(); const user = fb && fb.auth.currentUser; return info && user && user.uid === info.uid ? 'm' + info.memberId : null; },
+        fields: {
+            lang: { get: () => localStorage.getItem(LANG_KEY), set: (v) => localStorage.setItem(LANG_KEY, v) },
+            theme: { get: () => localStorage.getItem('ushering-theme'), set: (v) => { window.themeChoice.set(v); window.applyTheme(); } },
+            inbox: { get: () => { const v = localStorage.getItem('usher-web-inbox'); return v ? window.SettingsCore.joinRead(v, '{}') : null; }, set: (v) => localStorage.setItem('usher-web-inbox', v), join: window.SettingsCore.joinRead },
+        },
+        changed: (names) => {
+            const at = document.activeElement;
+            if (names.includes('lang') && !busy && !document.querySelector('dialog[open]') && !(at && /^(INPUT|TEXTAREA)$/.test(at.tagName))) show();
+        },
+    });
+    settings.start();
+
+    const accountName = () => (fb ? AC.username() : '');
+    function joinLink() {
+        const name = accountName();
+        return `${name ? `<p class="uh-join-foot">${T(`Signed in as ${esc(name)}. The code is added to this username.`, `Naka-sign in bilang ${esc(name)}. Idadagdag ang code sa username na ito.`)}</p>` : ''}
+            <button type="button" class="button-secondary button-block" data-act="to-signin">${T('I have a username: sign in', 'May username na ako: mag-sign in')}</button>`;
+    }
+    let accountFirst = false;
+    const accountPage = (title, html) => render(`<div class="uh-home uh-join uh-account"><h1>${title}</h1>${langSwitch()}${accountFirst ? '' /* "Welcome" waits for Home */ : flashHtml()}${html}</div>`);
+    let signingIn = false;
+    function signInScreen(problem, typed) {
+        signingIn = true;
+        accountPage(T('Sign in as an usher', 'Mag-sign in bilang usher'), `<form data-account="signin" class="uh-card" novalidate>${AC.signInFields(typed, problem)}</form>
+            ${AC.forgotHtml()}
+            <button type="button" class="button-ghost button-block" data-act="to-code">${T('I have an invite code', 'May invite code ako')}</button>`);
+    }
+    async function accountScreen(info, problem, typed) {
+        try {
+            await withTimeout(ensureFirebase().ready, NET_MS);
+        } catch (error) {
+            problem = plain(error);
+        }
+        if (screen !== 'account') return;
+        const name = accountName();
+        accountPage(name ? T('My username and password', 'Username at password ko') : T('Make a username and password', 'Gumawa ng username at password'),
+            `${name ? `<p class="uh-card uh-account-name">${T('Your username:', 'Username mo:')} <strong>${esc(name)}</strong></p>` : ''}
+            <form data-account="${name ? 'change' : 'make'}" class="uh-card" novalidate>${name ? AC.changeFields(problem) : AC.makeFields(typed, problem, info.name)}</form>
+            ${name ? AC.forgotHtml() : ''}
+            <a class="button-ghost button-block" href="#">${accountFirst && !name ? T('Later', 'Mamaya na') : T('Back', 'Bumalik')}</a>`);
+    }
+    /** On Home until there is a username. */
+    function accountCard() {
+        if (!fb || !fb.auth.currentUser || accountName()) return '';
+        return `<section class="uh-card uh-state uh-account-card"><h2>${T('Make a username and password', 'Gumawa ng username at password')}</h2>
+            <p>${T('So you can come back by yourself after installing the app again or on another phone.', 'Para makabalik ka nang mag-isa kapag na-install ulit ang app o nagpalit ka ng phone.')}</p>
+            <a class="button button-block" href="#account">${T('Make one now', 'Gumawa ngayon')}</a></section>`;
+    }
+    async function accountSubmit(form) {
+        if (busy) return;
+        const kind = form.getAttribute('data-account');
+        const post = Object.fromEntries(new FormData(form));
+        const button = form.querySelector('button[type="submit"]');
+        const label = button.textContent;
+        busy = true;
+        button.disabled = true;
+        button.textContent = button.getAttribute('data-busy-label');
+        const words = (error) => (error.told ? error.message : plain(error));
+        try {
+            if (kind === 'signin') {
+                await withTimeout(ensureFirebase().ready, NET_MS);
+                const mine = await AC.signIn(post);
+                signingIn = false;
+                if (!mine.member) return joinScreen(T('Your username is right, but your leader took you off the schedule. Type a new code from your leader.', 'Tama ang username mo, pero inalis ka ng leader mo sa schedule. I-type ang bagong code mula sa leader mo.'));
+                openAsMember(mine.uid, mine.member);
+                await settings.sync();
+                flash = { kind: 'ok', text: T('Welcome back! Your duties and answers are here.', 'Welcome ulit! Nandito pa ang mga duty at sagot mo.') };
+            } else if (kind === 'make') {
+                const name = await AC.make(post);
+                flash = { kind: 'ok', text: T(`Saved. Your username is ${name}.`, `Na-save na. Ang username mo ay ${name}.`) };
+            } else {
+                await AC.change(post);
+                flash = { kind: 'ok', text: T('Your password was changed.', 'Napalitan na ang password mo.') };
+            }
+            accountFirst = false;
+            history.replaceState(null, '', location.pathname + location.search);
+            busy = false;
+            await show();
+        } catch (error) {
+            console.warn(error);
+            if (kind === 'signin') signInScreen(words(error), post);
+            else accountScreen(load(), words(error), post);
+        } finally {
+            busy = false;
+            if (button.isConnected) { button.disabled = false; button.textContent = label; }
+        }
+    }
+    function openAsMember(uid, v) {
+        save({ uid, memberId: v.memberId, name: v.memberName, joinedAt: Date.now() });
+        settings.setUp();
+        try { localStorage.removeItem(TOKEN_KEY); } catch (_) { /* ignore */ }
+    }
+    /** The line in the menu: may the app be removed from this phone? */
+    async function safeLine(el) {
+        const sent = await AC.allSent().catch(() => false) && await settings.sync();
+        if (!el || !el.isConnected) return;
+        el.textContent = (sent ? '' : '⚠ ') + AC.safeText(fb.auth.currentUser, sent).text;
+        el.hidden = false;
     }
 
     /** The services from today on that a member can answer for (DAYS_AHEAD), soonest first. */
@@ -307,16 +436,17 @@
         if (!pushReady() || !pushSupported() || Notification.permission !== 'granted') return null;
         const supported = firebase.messaging.isSupported ? await firebase.messaging.isSupported() : true;
         if (!supported) return null;
-        const { app, db } = ensureFirebase();
+        const { app } = ensureFirebase();
         const reg = await serviceWorker();
         await navigator.serviceWorker.ready;
         const token = await withTimeout(app.messaging().getToken({ vapidKey: cfg.vapidKey, serviceWorkerRegistration: reg }), 30000, 'Notifications could not be set up. Check the internet and try again.');
         if (!token) return null;
         let saved = null;
         try { saved = localStorage.getItem(TOKEN_KEY); } catch (_) { /* ignore */ }
-        if (saved !== token || force) {
-            await withTimeout(db.doc('ushers/' + info.uid).update({ pushToken: token, tokenAt: ts(), platform: 'web', appVersion: APP_VERSION }), NET_MS);
-            try { localStorage.setItem(TOKEN_KEY, token); } catch (_) { /* ignore */ }
+        const now = APP_VERSION + ':' + token;
+        if (saved !== now || force) {
+            await AC.saveToken(info.uid, token);
+            try { localStorage.setItem(TOKEN_KEY, now); } catch (_) { /* ignore */ }
         }
         return token;
     }
@@ -366,7 +496,9 @@
         for (let n = 0; sent.ok && sent.next && n < 10; n += 1) sent = await callRelayOnce(type, id, Object.assign({}, extra, { part: sent.next }));
         return first;
     }
-    async function callRelayOnce(type, id, extra) {
+    const callRelayOnce = (type, id, extra) => relayPost('/notify', Object.assign({ type, id }, extra || {}));
+    /** Asks the relay something as the one who is signed in. Never throws. */
+    async function relayPost(path, data) {
         try {
             const { auth } = ensureFirebase();
             const url = await relayAddress();
@@ -374,10 +506,10 @@
             const user = auth.currentUser;
             if (!user) return { ok: false, error: 'not-signed-in' };
             const token = await user.getIdToken();
-            const res = await withTimeout(fetch(url + '/notify', {
+            const res = await withTimeout(fetch(url + path, {
                 method: 'POST',
                 headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-                body: JSON.stringify(Object.assign({ type, id }, extra || {})),
+                body: JSON.stringify(data),
             }), 20000);
             const body = await res.json().catch(() => ({}));
             return Object.assign({ ok: res.ok }, body);
@@ -1787,6 +1919,7 @@
         news: '<path d="M4 10v4h4l8 5V5L8 10zM19.5 9.5v5"/>',
         inbox: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
         leave: '<path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/>',
+        account: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
         ask: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.6v.1"/>',
     };
     /** web-1.22, on a phone: the tabs below, and on top the name of the tab, the bell and the menu. */
@@ -1873,9 +2006,12 @@
             ${langSwitch()}
             ${askEntry()}
             ${notifyBox() || `<p class="help">${T('Notifications are on.', 'Naka-on ang notifications.')}</p>`}
+            <a class="button-secondary button-block" href="#account">${accountName() ? T('My username and password', 'Username at password ko') : T('Make a username and password', 'Gumawa ng username at password')}</a>
             <button type="button" class="button-secondary button-block" data-act="refresh">${T('Refresh', 'I-refresh')}</button>
             <button type="button" class="button-ghost button-block" data-act="leave">${T('Leave the schedule', 'Umalis sa schedule')}</button>
+            <p class="help" data-uh-safe hidden></p>
             <p class="help version">${versionLine()}</p>`, (el, e) => { if (el.hasAttribute('data-act')) onAct(e); });
+        safeLine(document.querySelector('#uh-menu [data-uh-safe]'));
     }
     const versionLine = () => `Version ${esc(APP_VERSION.replace('web-', ''))} · ${T('updates by itself when it opens with internet', 'kusang nag-a-update kapag binuksan na may internet')}`;
 
@@ -1887,7 +2023,7 @@
         if (!bar) return;
         const first = info && HV ? HV.first(info.name) : '';
         const title = screen === 'home' ? ({ availability: T('Answer', 'Sagot'), schedule: 'Schedule' }[viewNow()] || `Hi${first ? ', ' + esc(first) : ''}!`)
-            : { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), ask: 'AI helper', profile: T('My profile', 'Profile ko') }[screen] || T('Messages', 'Mensahe');
+            : { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), ask: 'AI helper', profile: T('My profile', 'Profile ko'), account: T('Username and password', 'Username at password') }[screen] || T('Messages', 'Mensahe');
         const html = !info || !wide.matches ? '' : `<p class="pc-title" aria-hidden="true">${title}</p>
             ${['home', 'news', 'inbox', 'profile'].includes(screen) ? `${langSwitch()}<button type="button" class="button-secondary" data-act="refresh">${T('Refresh', 'I-refresh')}</button>` : ''}
             <a class="pc-who" href="#profile"${screen === 'profile' ? ' aria-current="page"' : ''} aria-label="${T('My profile', 'Profile ko')}: ${esc(niceName(info.name))}"><span>${esc(niceName(info.name))}</span>${PF.avatar(info.memberId, info.name, 'pc-face')}</a>`;
@@ -1922,7 +2058,7 @@
             + item('chats', '#chats', T('Messages', 'Mensahe'), chatCount)
             + (B ? `<p class="rail-label">${T('News', 'Balita')}</p>` + item('news', '#news', T('Announcements', 'Mga anunsyo'), 0) + item('inbox', '#inbox', T('Notifications', 'Mga abiso'), bellCount) : '')
             + (helperOn ? `<p class="rail-label">${T('Help', 'Tulong')}</p>` + item('ask', '#ask', 'AI helper', 0) : '')
-            + `<div class="rail-end"><button type="button" data-act="leave">${railIcon('leave')}<span>${T('Leave the schedule', 'Umalis sa schedule')}</span></button><p>${versionLine()}</p></div>`;
+            + `<div class="rail-end"><a href="#account"${at === 'account' ? ' aria-current="page"' : ''}>${railIcon('account')}<span>${T('Username and password', 'Username at password')}</span></a><button type="button" data-act="leave">${railIcon('leave')}<span>${T('Leave the schedule', 'Umalis sa schedule')}</span></button><p>${versionLine()}</p></div>`;
         nav.setAttribute('aria-label', T('Menu', 'Menu'));
         if (nav.railHtml === html && nav.firstChild) return;
         /* Drawn again while a link has the focus (keyboard): the same link gets it back. */
@@ -2622,7 +2758,7 @@
             const user = auth.currentUser;
             if (!user || user.uid !== info.uid) {
                 save(null);
-                flash = { kind: 'danger', text: T('This phone was signed out of the schedule. Ask your leader for a new code.', 'Na-sign out ang phone na ito sa schedule. Humingi sa leader mo ng bagong code.') };
+                flash = { kind: 'danger', text: T('This phone was signed out of the schedule. Sign in with your username, or ask your leader for a new code.', 'Na-sign out ang phone na ito sa schedule. Mag-sign in gamit ang username mo, o humingi sa leader mo ng bagong code.') };
                 return joinScreen();
             }
             savePushToken(info, false).catch((e) => console.warn(e));
@@ -2872,9 +3008,9 @@
         const earlier = past.length ? `<details class="past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="duties">${past.map((d) => dutyCard(d, events)).join('')}</ul></details>` : '';
         return {
             top: fromCache ? HV.updated(true) : '',
-            home: [hero, updated, asked, notifyBox(), needed, other, news, lineup, earlier].join('\n'),
+            home: [hero, updated, asked, accountCard(), notifyBox(), needed, other, news, lineup, earlier].join('\n'),
             wide: `<div class="pc-next">${hero}${updated}</div>
-                <div class="pc-side">${asked}${openQuestions()}${needed}${news}${notifyBox()}${installBox()}</div>
+                <div class="pc-side">${asked}${openQuestions()}${needed}${news}${accountCard()}${notifyBox()}${installBox()}</div>
                 <div class="pc-lineup">${lineup}${other}${earlier}</div>`,
         };
     }
@@ -2887,12 +3023,14 @@
     }
 
     async function leave(info) {
-        if (!window.confirm(T('This phone will stop showing your duties and getting notifications. You will need a new code from your leader to join again.', 'Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Kailangan mo ng bagong code mula sa leader para makasali ulit.'))) return;
+        if (!window.confirm(accountName() ? T(`This phone will stop showing your duties and getting notifications. You can sign in again as ${accountName()}.`, `Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Puwede kang mag-sign in ulit bilang ${accountName()}.`)
+            : T('This phone will stop showing your duties and getting notifications. You will need a new code from your leader to join again.', 'Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Kailangan mo ng bagong code mula sa leader para makasali ulit.'))) return;
         try {
-            const { auth, db } = ensureFirebase();
+            const { auth } = ensureFirebase();
             if (auth.currentUser) {
+                await settings.sync();
                 await PR.forget();
-                try { await withTimeout(db.doc('ushers/' + auth.currentUser.uid).delete(), 10000); } catch (e) { console.warn(e); }
+                try { await AC.leave(auth.currentUser.uid); } catch (e) { console.warn(e); }
                 await auth.signOut();
             }
         } catch (e) {
@@ -2902,7 +3040,8 @@
         stopFollow();
         if (helper) helper.clear();
         save(null);
-        try { localStorage.removeItem(TOKEN_KEY); } catch (_) { /* ignore */ }
+        settings.forget();
+        try { ['usher-web-inbox', TOKEN_KEY].forEach((k) => localStorage.removeItem(k)); } catch (_) { /* ignore */ }
         flash = { kind: 'ok', text: T('You left the schedule on this phone.', 'Umalis ka na sa schedule sa phone na ito.') };
         joinScreen();
     }
@@ -2912,7 +3051,7 @@
         const h = location.hash || '';
         if (h === '#chats') return 'chats';
         if (h === '#schedule' && HV) return 'home';
-        if (h === '#schedule' || h === '#news' || h === '#inbox' || (h === '#profile' && HV) || (h === '#ask' && helper)) return h.slice(1);
+        if (h === '#schedule' || h === '#news' || h === '#inbox' || (h === '#profile' && HV) || h === '#account' || (h === '#ask' && helper)) return h.slice(1);
         const c = /^#chat=([ml][A-Za-z0-9]{1,40})$/.exec(h);
         return c ? 'chat:' + c[1] : 'home';
     }
@@ -2927,11 +3066,13 @@
         if (info && B && screen === 'news') return newsScreen(info);
         if (info && B && screen === 'inbox') return inboxScreen(info);
         if (info && screen === 'profile') return profileScreen();
+        if (info && screen === 'account') return accountScreen(info);
         if (info && screen === 'ask') return askScreen(info);
         if (info && screen.startsWith('chat:')) return chatScreen(info, screen.slice(5));
         if (info) return homeScreen(info);
         stopLive();
         if (link) return proxyLinkScreen();
+        if (signingIn) return signInScreen();
         if (isIos() && !isStandalone() && !sessionStorage.getItem('usher-skip-install')) return installScreen();
         return joinScreen();
     }
@@ -3035,6 +3176,11 @@
             if (info) sendMessage(info, e.target);
             return;
         }
+        if (e.target.hasAttribute('data-account')) {
+            e.preventDefault();
+            accountSubmit(e.target);
+            return;
+        }
         if (e.target.id !== 'join-form') return;
         e.preventDefault();
         if (busy) return;
@@ -3049,7 +3195,14 @@
             await joinWithCode(code);
             pendingCode = '';
             flash = { kind: 'ok', text: T('Welcome! Your duties will show here.', 'Welcome! Dito lalabas ang mga duty mo.') };
-            await homeScreen(load());
+            /* web-1.50: a username and password right away, while it is still their first time (they may do it later). */
+            if (accountName()) await homeScreen(load());
+            else {
+                accountFirst = true;
+                screen = 'account';
+                location.hash = '#account';
+                await accountScreen(load());
+            }
         } catch (error) {
             console.warn(error);
             joinScreen(plain(error), code);
@@ -3087,9 +3240,12 @@
         if (act === 'lang') {
             try { localStorage.setItem(LANG_KEY, el.getAttribute('data-lang') === 'en' ? 'en' : 'tl'); } catch (_) { /* private mode */ }
             /* web-1.27: a code already typed stays. */
+            if (!info && signingIn) return signInScreen();
             const typed = onPhone() && !info && main.querySelector('#code');
             return typed ? joinScreen('', normalizeCode(typed.value)) : show();
         }
+        if (act === 'to-signin') return signInScreen();
+        if (act === 'to-code') { signingIn = false; return joinScreen(); }
         if (act === 'skip-install') {
             try { sessionStorage.setItem('usher-skip-install', '1'); } catch (_) { /* ignore */ }
             return joinScreen();

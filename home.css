@@ -282,3 +282,9 @@ body.has-chat .uh-offline { flex: none; margin: 0 0 8px; }
 @keyframes uh-wait { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .uh-bone { animation: none; } .uh-line > summary > .uh-icon, .uh-who > summary > .uh-icon { transition: none; } }
 :root[data-theme="dark"] .uh-hero { border: 1px solid var(--border); }
+
+/* web-1.50: a member's username and password. */
+.uh-account form { display: grid; gap: 12px; padding: 20px 16px; }
+.uh-account form > * { margin: 0; }
+.uh-account input { width: 100%; min-height: 56px; padding: 8px 12px; border: 1px solid var(--muted); border-radius: 12px; font: inherit; font-size: 18px; background: var(--surface); color: inherit; }
+.uh-account-name { padding: 16px; font-size: 18px; overflow-wrap: anywhere; }

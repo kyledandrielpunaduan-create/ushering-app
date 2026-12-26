@@ -286,7 +286,7 @@
 
     function signedInLeader() {
         const user = I().currentUser && I().currentUser();
-        return !!(I().fb.db && user && !user.isAnonymous && I().onlineEnabled());
+        return !!(I().fb.db && user && !window.AccountCore.isMember(user) && I().onlineEnabled());
     }
 
     async function loadNews() {

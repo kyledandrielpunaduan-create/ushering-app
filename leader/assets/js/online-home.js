@@ -72,12 +72,15 @@
             className: 'uh-menu',
             html: `<a class="button button-block" href="#/usher/profile" data-sheet-close>${icon('user')}<span class="button-label">${T('My profile and serving', 'Profile at mga serve ko')}</span></a>
                 ${App.UsherLang.switcher()}
+                <a class="button-secondary button-block" href="#/usher/account" data-sheet-close>${icon('lock')}<span class="button-label">${App.MemberAccount.username() ? T('My username and password', 'Username at password ko') : T('Make a username and password', 'Gumawa ng username at password')}</span></a>
+                <p class="uh-menu-line" data-uh-safe hidden></p>
                 <div data-uh-menu-more></div>
                 <button type="button" class="button-secondary button-block" data-usher-refresh data-sheet-close>${icon('refresh')}<span class="button-label">${T('Refresh', 'I-refresh')}</span></button>
-                <form method="post" data-action="usher/leave" data-confirm="${T('This phone will stop showing your duties and getting notifications. You will need a new code from your leader to join again.', 'Hindi na lalabas ang mga duty mo at wala ka nang matatanggap na notification sa phone na ito. Kailangan mo ng bagong code mula sa leader para makasali ulit.')}" data-confirm-title="${T('Leave the schedule?', 'Umalis sa schedule?')}" data-confirm-ok="${T('Leave', 'Umalis')}" data-confirm-cancel="${T('Cancel', 'Huwag')}">
+                <form method="post" data-action="usher/leave" data-confirm="${esc(App.MemberAccount.leaveText())}" data-confirm-title="${T('Leave the schedule?', 'Umalis sa schedule?')}" data-confirm-ok="${T('Leave', 'Umalis')}" data-confirm-cancel="${T('Cancel', 'Huwag')}">
                     <button type="submit" class="button-ghost button-block">${T('Leave (or use as leader)', 'Umalis (o gamitin bilang leader)')}</button></form>`,
         });
         /* These two may wait for the phone or the internet: the menu is already open. */
+        App.MemberAccount.safeLine(sheet.querySelector('[data-uh-safe]'));
         const more = sheet.querySelector('[data-uh-menu-more]');
         const add = (promise) => Promise.resolve(promise).then((html) => { if (html && more.isConnected) more.insertAdjacentHTML('beforeend', html); }).catch((e) => console.warn(e));
         if (App.OnlineAsk) add(App.OnlineAsk.usherEntry());

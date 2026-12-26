@@ -1068,3 +1068,22 @@ html[data-theme="dark"] .usher-away-add {
     opacity: .6;
     pointer-events: none;
 }
+
+/* 1.56: a member's username and password (online-account.js). */
+.uh-account form {
+    display: grid;
+    gap: 12px;
+}
+
+.uh-account input {
+    width: 100%;
+    min-height: 56px;
+    font-size: 18px;
+}
+
+.uh-account-name {
+    margin: 0;
+    padding: var(--space-4);
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}

@@ -73,7 +73,7 @@
 
     function startLeader() {
         const user = I().currentUser();
-        if (!I().fb.db || !user || user.isAnonymous) return;
+        if (!I().fb.db || !user || window.AccountCore.isMember(user)) return;
         if (state.unsubs.length && state.uid === user.uid) {
             settle().catch((e) => console.warn(e));
             return;

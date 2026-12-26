@@ -422,7 +422,8 @@
                     <p class="uh-aside">${pc ? T('You only do this once on this computer. It needs the internet.', 'Isang beses mo lang ito gagawin sa computer na ito. Kailangan ng internet.')
                         : T('You only do this once on this phone. It needs the internet.', 'Isang beses mo lang ito gagawin sa phone na ito. Kailangan ng internet.')}</p>
                 </form>
-                <p class="uh-join-foot">${T('No code yet? Ask your leader for one.', 'Wala ka pang code? Humingi sa leader mo.')}</p></div>`;
+                <p class="uh-join-foot">${T('No code yet? Ask your leader for one.', 'Wala ka pang code? Humingi sa leader mo.')}</p>
+                ${o.joinLink()}</div>`;
         }
 
         /** An iPhone in Safari: the app goes on the Home Screen first. The names of the buttons stay as on the iPhone. */

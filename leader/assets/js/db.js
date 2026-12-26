@@ -1068,6 +1068,7 @@
 
     const syncPendingCount = () => Number(value('SELECT COUNT(*) FROM sync_outbox WHERE seq > sent')) || 0;
 
+    const syncIsPending = (table, id) => !!value('SELECT 1 FROM sync_outbox WHERE tbl = :table AND row_id = :id AND seq > sent', { table, id });
     const syncRow = (table, id) => (SYNC_TABLES[table] ? one(`SELECT * FROM ${table} WHERE ${syncKeyOf(table)} = :id`, { id }) : null);
 
     /**
@@ -1893,6 +1894,7 @@
             apply: syncApply,
             enqueue: (keys) => syncEnqueue(keys),
             pendingCount: syncPendingCount,
+            isPending: syncIsPending,
             clearLocal: syncClearLocal,
             isEmptyCopy,
             isStartingCopy,

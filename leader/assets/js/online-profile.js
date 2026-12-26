@@ -193,7 +193,7 @@
     function onRender() {
         const user = I().currentUser && I().currentUser();
         const info = usher() ? I().usherInfo() : null;
-        if (I().fb.db && user && (usher() ? info && info.uid === user.uid : !user.isAnonymous)) {
+        if (I().fb.db && user && (usher() ? info && info.uid === user.uid : !window.AccountCore.isMember(user))) {
             core.start();
             presence.start();
             if (usher()) serving.start();

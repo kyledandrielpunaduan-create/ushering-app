@@ -36,7 +36,7 @@
     async function page() {
         await I().withTimeout(O().ensureFirebase(), 15000, T('The AI helper needs the internet.', 'Kailangan ng internet ng AI helper.'));
         const user = I().currentUser();
-        if (!user || (!usher() && user.isAnonymous)) {
+        if (!user || (!usher() && window.AccountCore.isMember(user))) {
             return `<div class="notice-warn" role="status"><p>${T('Sign in to the online account first.', 'Mag-sign in muna sa online account.')}${usher() ? '' : ' <a href="#/online/index">Online &amp; notifications</a>'}</p></div>`;
         }
         return helper.html(user.uid);
