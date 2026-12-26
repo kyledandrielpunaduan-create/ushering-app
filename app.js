@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.47';
+    const APP_VERSION = 'web-1.48';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -783,6 +783,10 @@
     }
     /** 1.15: is this member asked? No list = every member. */
     const asksMe = (r, me) => !Array.isArray(r.to) || r.to.map(Number).includes(Number(me)) || linked.has(r.id);
+    /** 1.52: did this member already accept another post of that service? The schedule has it only once a leader's app
+     * records it. had = the services where I have a post in any state: there the schedule itself says it. */
+    const tookIn = (requests, me, eventId, had) => Array.from(requests).some((r) => Number(r.proxyId) === Number(me) && Number(r.eventId) === Number(eventId)
+        && (r.status === 'accepted' || (r.status === 'done' && !!had && !had.has(Number(eventId)))));
     const chatLink = (key, label, cls) => `<a class="${cls || 'button-secondary'} button-block" href="#chat=${esc(key)}">${label}</a>`;
     const inWindow = (date, start) => date === todayIso() && (!start || nowLocal().slice(11, 16) < String(start).slice(0, 5));
     const whenOf = (d) => [shortDate(d.date), timeText(d.start), d.venue].filter(Boolean).join(' · ');
@@ -885,6 +889,7 @@
         if (!requests) return '';
         const me = Number(info.memberId);
         const busyIn = new Set(duties.filter((d) => d.status === 'Assigned' || d.status === 'Served').map((d) => Number(d.eventId)));
+        const had = new Set(duties.map((d) => Number(d.eventId)));
         const cards = [];
         for (const r of requests.values()) {
             const taken = Number(r.proxyId) === me && (r.status === 'accepted' || r.status === 'done');
@@ -898,7 +903,7 @@
             } else if (Number(r.memberId) !== me && r.status === 'open' && asksMe(r, me) && inWindow(r.date, r.start)) {
                 cards.push(`<li class="card duty has-conflict" id="proxy-${esc(r.id)}">${title}
                     <p>${T(`${who} can’t come. Can you take their place?`, `Hindi makakapunta si ${who}. Puwede ka bang pumalit?`)}</p>${said}
-                    ${busyIn.has(Number(r.eventId)) ? `<p class="help">${T('You already have a post in this service.', 'May post ka na sa service na ito.')}</p>` : proxyButton('accept', r.id, T('Yes, I will take it', 'Oo, ako ang papalit'), 'button')}
+                    ${busyIn.has(Number(r.eventId)) || tookIn(requests.values(), me, r.eventId, had) ? `<p class="help">${T('You already have a post in this service.', 'May post ka na sa service na ito.')}</p>` : proxyButton('accept', r.id, T('Yes, I will take it', 'Oo, ako ang papalit'), 'button')}
                     ${talk}</li>`);
             } else if (wantedProxy === r.id && Number(r.memberId) !== me) {
                 cards.push(`<li class="card duty" id="proxy-${esc(r.id)}">${title}${said}<p>${T('This one is settled already. Thank you for checking!', 'Ayos na ito, may kapalit na o hindi na kailangan. Salamat sa pagtingin!')}</p></li>`);
@@ -988,7 +993,9 @@
             const r = snap.data();
             if (!inWindow(r.date, r.start)) throw new Error(T('The service has already started.', 'Nagsimula na ang service.'));
             const mine = await withTimeout(db.collection('assignments').where('memberId', '==', info.memberId).get({ source: 'server' }), NET_MS);
-            let has = false;
+            const today = await withTimeout(db.collection('proxies').where('date', '==', r.date).get({ source: 'server' }), NET_MS);
+            const had = new Set(mine.docs.map((d) => Number(d.data().eventId)));
+            let has = tookIn(today.docs.map((d) => d.data()), info.memberId, r.eventId, had);
             mine.forEach((d) => { const a = d.data(); if (Number(a.eventId) === Number(r.eventId) && a.status === 'Assigned') has = true; });
             if (has) throw new Error(T('You already have a post in this service.', 'May post ka na sa service na ito.'));
             const old = (await loadAnswers(info).catch(() => new Map())).get(Number(r.eventId));
@@ -1024,7 +1031,7 @@
             <h1 class="title">${T('Replacement needed', 'Kailangan ng kapalit')}</h1>
             ${langSwitch()}
             <p>${T('A member can’t serve today and is asking if you can take their place.', 'May member na hindi makakapag-serve ngayon at nagtatanong kung puwede kang pumalit.')}</p>
-            ${android ? `<a class="button button-block" href="intent://kapalit/${wantedProxy}#Intent;scheme=ushering;package=com.usheringministry.app;end">${T('Open in the Ushering app', 'Buksan sa Ushering app')}</a>
+            ${android ? `<a class="button button-block" href="intent://kapalit/${wantedProxy}#Intent;scheme=ushering;package=com.usheringministry.mobile;end">${T('Open in the Ushering app', 'Buksan sa Ushering app')}</a>
                 <p class="help">${T('If nothing opens, open the Ushering app yourself. The request is on top.', 'Kung walang bumukas, ikaw na ang magbukas ng Ushering app. Nasa itaas ang request.')}</p>`
         : `<p class="notice notice-info">${T('Open <strong>Ushering</strong> from your Home Screen. The request is on top.', 'Buksan ang <strong>Ushering</strong> sa Home Screen mo. Nasa itaas ang request.')}</p>`}
             <button type="button" class="button-secondary button-block" data-act="proxy-join">${T('I have an invite code', 'May invite code ako')}</button>
@@ -1363,7 +1370,7 @@
                 if (!asksMe(r, me)) return '';
                 if (r.status === 'open' && inWindow(r.date, r.start)) {
                     return box('warn', `<p><strong>${T(`Can you take the place of ${who} today?`, `Puwede ka bang pumalit kay ${who} ngayon?`)}</strong></p>${post}
-                        ${proxyButton('accept', r.id, T('Yes, I will take it', 'Oo, ako ang papalit'), 'button')}
+                        ${tookIn(requests, me, r.eventId) ? `<p class="help">${T('You already have a post in this service.', 'May post ka na sa service na ito.')}</p>` : proxyButton('accept', r.id, T('Yes, I will take it', 'Oo, ako ang papalit'), 'button')}
                         <button type="button" class="button-ghost button-block" data-act="proxy-cant" data-id="${esc(r.id)}" data-key="${esc(other)}" data-name="${esc(r.memberName)}">${T('Sorry, I can’t', 'Pasensya, hindi ako puwede')}</button>`);
                 }
                 return Array.isArray(r.to) && settled ? box('info', `<p>${T(`${who} already found a replacement. Thank you!`, `May kapalit na si ${who}. Salamat!`)}</p>`) : '';

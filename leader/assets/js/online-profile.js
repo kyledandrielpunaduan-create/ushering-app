@@ -9,8 +9,8 @@
     const { esc, route, redirect, icon } = App;
     const O = () => App.Online;
     const I = () => O().internals;
-    const T = (en, tl) => App.UsherLang.t(en, tl);
     const usher = () => O().usherMode();
+    const T = (en, tl) => (usher() ? App.UsherLang.t(en, tl) : en); // the leader's pages are always in English
     const PENDING_KEY = 'ushering-pending-photo-member';
 
     const serving = window.ServingCore.create({
@@ -63,7 +63,8 @@
     let followed = [];
     function follow(box, path, draw) {
         let last;
-        const off = I().fb.db.doc(path).onSnapshot((snap) => {
+        /* With metadata: when there is nothing online, a page opened again hears that only as "no longer from the cache". */
+        const off = I().fb.db.doc(path).onSnapshot({ includeMetadataChanges: true }, (snap) => {
             if (!box.isConnected || (!snap.exists && snap.metadata.fromCache)) return;
             const now = JSON.stringify(snap.data() || null);
             if (now !== last && draw(snap) !== false) last = now;
@@ -213,6 +214,7 @@
         }
     }
     document.addEventListener('ushering-render', onRender);
+    document.addEventListener('ushering-online-ready', onRender); // the page on the screen may be older than the connection
 
     document.addEventListener('click', (event) => {
         if (event.target instanceof Element && event.target.matches('[data-pf-file]')) { try { localStorage.setItem(PENDING_KEY, 'me'); } catch (_) { /* private mode */ } }

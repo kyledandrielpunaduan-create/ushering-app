@@ -31,7 +31,7 @@
         });
     }
 
-    const PACKAGE = 'com.usheringministry.app';
+    const PACKAGE = 'com.usheringministry.mobile';
     const KEYS = {
         config: 'ushering-online-config',
         enabled: 'ushering-online-enabled',
@@ -211,6 +211,7 @@
             fb.app = app;
             fb.auth = auth;
             fb.db = db;
+            setTimeout(() => document.dispatchEvent(new CustomEvent('ushering-online-ready')), 0);
             /* 1.51: a password changed on another device ends the sign-in here (one-password.js). */
             auth.onAuthStateChanged((user) => { if (window.App.OnePassword) window.App.OnePassword.accountChanged(user); });
             return fb;

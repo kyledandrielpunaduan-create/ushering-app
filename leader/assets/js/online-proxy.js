@@ -103,6 +103,10 @@
     const linked = new Set();
     /** Is this member asked? No list = every member. */
     const asksMe = (r, me) => !Array.isArray(r.to) || r.to.map(Number).includes(Number(me)) || linked.has(String(r.id));
+    /** 1.52: did this member already accept another post of that service? The schedule has it only once a leader's app
+     * records it. had = the services where I have a post in any state: there the schedule itself says it. */
+    const tookIn = (requests, me, eventId, had) => Array.from(requests).some((r) => Number(r.proxyId) === Number(me) && Number(r.eventId) === Number(eventId)
+        && (r.status === 'accepted' || (r.status === 'done' && !!had && !had.has(Number(eventId)))));
     const chatLink = (key, label, cls) => `<a class="${cls || 'button-secondary'} button-block" href="#/usher/chat?with=${encodeURIComponent(key)}">${icon('message')}<span class="button-label">${label}</span></a>`;
 
     /** 1.15: the three ways to ask. The member may use one, or all of them for the same request. */
@@ -200,7 +204,7 @@
                 if (!asksMe(r, me)) return '';
                 if (r.status === 'open' && inWindow(r.date, r.start)) {
                     return box('warn', `<p><strong>${T(`Can you take the place of ${who} today?`, `Puwede ka bang pumalit kay ${who} ngayon?`)}</strong></p>${what}
-                        ${acceptForm(r, other)}
+                        ${tookIn(requests, me, r.eventId) ? `<p class="usher-help">${T('You already have a post in this service.', 'May post ka na sa service na ito.')}</p>` : acceptForm(r, other)}
                         <form method="post" data-action="usher/proxy-cant"><input type="hidden" name="id" value="${esc(r.id)}"><input type="hidden" name="chat" value="${esc(other)}">
                             <button type="submit" class="button-ghost button-block" data-busy-label="${T('Sending…', 'Ipinapadala…')}">${T('Sorry, I can’t', 'Pasensya, hindi ako puwede')}</button></form>`);
                 }
@@ -234,6 +238,7 @@
         if (!requests) return '';
         const me = Number(info.memberId);
         const busy = new Set(duties.filter((d) => d.status === 'Assigned' || d.status === 'Served').map((d) => Number(d.eventId)));
+        const had = new Set(duties.map((d) => Number(d.eventId)));
         const cards = [];
         if (wanted && ID.test(wanted)) linked.add(String(wanted));
         for (const r of requests.values()) {
@@ -251,7 +256,7 @@
                 cards.push(`<li class="card usher-duty has-conflict" id="proxy-${esc(r.id)}">${title}
                     <p>${T(`${esc(nice(r.memberName))} can’t come. Can you take their place?`, `Hindi makakapunta si ${esc(nice(r.memberName))}. Puwede ka bang pumalit?`)}</p>
                     ${noteHtml(r.id)}
-                    ${busy.has(Number(r.eventId)) ? `<p class="usher-help">${T('You already have a post in this service.', 'May post ka na sa service na ito.')}</p>`
+                    ${busy.has(Number(r.eventId)) || tookIn(requests.values(), me, r.eventId, had) ? `<p class="usher-help">${T('You already have a post in this service.', 'May post ka na sa service na ito.')}</p>`
         : acceptForm(r)}
                     ${talk}</li>`);
             } else if (String(wanted) === r.id && Number(r.memberId) !== me) {
@@ -534,7 +539,9 @@
         const r = snap.data();
         if (!inWindow(r.date, r.start)) throw new Error(T('The service has already started.', 'Nagsimula na ang service.'));
         const mine = await I().withTimeout(db.collection('assignments').where('memberId', '==', info.memberId).get({ source: 'server' }), 15000);
-        let busy = false;
+        const today = await I().withTimeout(db.collection('proxies').where('date', '==', r.date).get({ source: 'server' }), 15000);
+        const had = new Set(mine.docs.map((d) => Number(d.data().eventId)));
+        let busy = tookIn(today.docs.map((d) => d.data()), info.memberId, r.eventId, had);
         mine.forEach((d) => { const a = d.data(); if (Number(a.eventId) === Number(r.eventId) && a.status === 'Assigned') busy = true; });
         if (busy) throw new Error(T('You already have a post in this service.', 'May post ka na sa service na ito.'));
         /* Their earlier "can't serve" answer no longer holds (unless a leader set it). */
