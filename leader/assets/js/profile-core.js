@@ -5,13 +5,18 @@
  *   config/memberFaces   { faces: { m<id>: small picture }, at }   for the lists; '' = the member wants no picture
  *
  * Only the member can write them; the server checks who writes, the kind, the size and the length (firestore.rules 1.53).
- * Every joined member and the leaders see them. A member who never chose a picture keeps the one the leaders set
- * (config/faces), or the initials.
+ * Every joined member and the leaders see them. A member who never chose a picture keeps the one the leaders set:
  *
- *   ProfileCore.create({ T, esc, core, icon, db, stamp, me, theirs, wait, plain, sheet, crop, key, extra, serving, presence })
+ *   config/faces         { faces: { m<id>: very small picture }, at }   for the lists
+ *   memberPhotos/m<id>   { photo, at }   the same in full size, for the profile (rules 1.56; the leader app writes both)
+ *
+ * With neither: the initials.
+ *
+ *   ProfileCore.create({ T, esc, core, icon, db, stamp, me, theirs, wait, plain, sheet, crop, key, extra, serving, presence, gotTheirs })
  *     theirs(id) = the leaders' picture of a member; sheet(title, html) → { el, close }; crop = App.cropPhoto;
  *     key = where this device keeps the small pictures; extra() = more cards on "My profile";
- *     serving = ServingCore's parts for that page (serving-core.js); presence = the online dot (presence-core.js).
+ *     serving = ServingCore's parts for that page (serving-core.js); presence = the online dot (presence-core.js);
+ *     gotTheirs(faces) = members only: keeps what config/faces has now, for theirs(id).
  */
 (function () {
     'use strict';
@@ -61,6 +66,7 @@
         const { T, esc, core: B } = o;
         let own = {};
         let stop = null;
+        let stopTheirs = null;
         let refused = 0;
         try { own = JSON.parse(localStorage.getItem(o.key) || '{}') || {}; } catch (_) { own = {}; }
 
@@ -103,6 +109,15 @@
 
         /** Hears the small pictures as long as the app is open. Older online rules refuse it: the leaders' pictures stay. */
         function start() {
+            /* On every page, not only Home: the app can be opened again on any of them. */
+            if (o.gotTheirs && !stopTheirs) {
+                stopTheirs = o.db().doc('config/faces').onSnapshot((snap) => {
+                    if (!snap.exists) return;
+                    o.gotTheirs((snap.data() || {}).faces || {});
+                    repaint();
+                    showTheirs();
+                }, (error) => { console.warn(error); stopTheirs = null; });
+            }
             if (stop || Date.now() - refused < 60000) return;
             stop = o.db().doc('config/memberFaces').onSnapshot((snap) => { if (snap.exists) keep((snap.data() || {}).faces); },
                 (error) => { console.warn(error); stop = null; refused = Date.now(); });
@@ -111,9 +126,30 @@
         /** The member left, or somebody else signs in: nothing of it stays on this device. */
         function forget() {
             if (stop) stop();
+            if (stopTheirs) stopTheirs();
             stop = null;
+            stopTheirs = null;
             own = {};
+            large.clear();
             try { localStorage.removeItem(o.key); } catch (_) { /* private mode */ }
+        }
+
+        /* The leaders' picture in full size, as long as the small one stays the same: id -> { small, photo }. */
+        const large = new Map();
+        const largeOf = (id) => {
+            const hit = large.get(Number(id));
+            return hit && hit.small === o.theirs(id) ? hit.photo : '';
+        };
+        /** Reads it when the member has no choice of their own. Older online rules or no copy yet: the small one stays. */
+        async function readLarge(id, data) {
+            const small = o.theirs(id);
+            if (!o.gotTheirs || !small || !data || typeof data.photo === 'string' || largeOf(id)) return;
+            try {
+                const snap = await o.wait(o.db().doc('memberPhotos/' + keyOf(id)).get(), 12000);
+                large.set(Number(id), { small, photo: B.safeFace(snap.exists && snap.data().photo) });
+            } catch (error) {
+                console.warn(error);
+            }
         }
 
         const NONE = { photo: null, bio: '' };
@@ -161,9 +197,17 @@
         const name = () => B.niceName(o.me().name);
         const big = (cls) => {
             const { id, name: raw } = o.me();
-            const src = page.data && B.safeFace(page.data.photo);
+            const src = page.data && (typeof page.data.photo === 'string' ? B.safeFace(page.data.photo) : largeOf(id));
             return src && chosen(id) !== '' ? `<img class="${cls}" src="${esc(src)}" alt="">` : avatar(id, raw, cls);
         };
+
+        /** "My profile" with the leaders' picture as it is now, in full size once both the small one and the profile are here. */
+        async function showTheirs() {
+            const { el, data } = page;
+            await readLarge(o.me().id, data);
+            const now = page.el === el && el && el.isConnected && el.querySelector('.pf-photo > .pf-face');
+            if (now) now.outerHTML = big('pf-face');
+        }
 
         function bioHtml() {
             const bio = (page.data && page.data.bio) || '';
@@ -212,7 +256,9 @@
                 page.note = { bad: true, text: problem(error) };
                 page.retry = () => show(el);
             }
-            if (page.el === el) draw();
+            if (page.el !== el) return;
+            draw();
+            showTheirs();
         }
 
         async function send(change, done) {
@@ -282,7 +328,8 @@
             const text = s.el.querySelector('.pf-text');
             try {
                 const data = await read(id);
-                const src = chosen(id) ? B.safeFace(data.photo) : '';
+                await readLarge(id, data);
+                const src = chosen(id) ? B.safeFace(data.photo) : chosen(id) === null ? largeOf(id) : '';
                 if (src) s.el.querySelector('.pf-face').outerHTML = `<img class="pf-face" src="${esc(src)}" alt="">`;
                 text.textContent = data.bio || T('No bio yet.', 'Wala pang bio.');
                 text.classList.toggle('is-empty', !data.bio);
@@ -321,5 +368,5 @@
         return { chosen, face, avatar, pictureIn, repaint, start, forget, read, show, take, person, typing: () => page.editing || page.busy, redraw: draw };
     }
 
-    window.ProfileCore = { create, BIO_MAX, cleanBio, kindOf };
+    window.ProfileCore = { create, BIO_MAX, cleanBio, kindOf, image, shrink, PHOTO };
 }());

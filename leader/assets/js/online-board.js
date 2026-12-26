@@ -203,6 +203,39 @@
         try { localStorage.setItem(key, JSON.stringify({ sig, at: Date.now() })); } catch (_) { /* full */ }
     }
 
+    /**
+     * The same photos in full size for the members' profile pages (memberPhotos/m<id>, rules 1.56): one doc each, written
+     * only when that photo changed, and taken away with it.
+     */
+    async function publishPhotos() {
+        const db = I().fb.db;
+        const user = I().currentUser && I().currentUser();
+        if (!db || !user) return;
+        const key = 'ushering-photos-published-' + user.uid;
+        let sent = {};
+        try { sent = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (_) { sent = {}; }
+        const now = {};
+        DB.all("SELECT p.member_id, p.updated_at FROM member_photos p JOIN members m ON m.id = p.member_id WHERE m.status = 'Active'").forEach((r) => { now[Number(r.member_id)] = r.updated_at; });
+        const keep = (id, stamp) => {
+            if (stamp) sent[id] = stamp; else delete sent[id];
+            try { localStorage.setItem(key, JSON.stringify(sent)); } catch (_) { /* full: sent again next time */ }
+        };
+        const { image, shrink, PHOTO } = window.ProfileCore;
+        for (const id of Object.keys(now).filter((x) => sent[x] !== now[x])) {
+            const row = DB.one('SELECT mime_type, data FROM member_photos WHERE member_id = :id', { id: Number(id) });
+            const url = row && URL.createObjectURL(new Blob([row.data], { type: row.mime_type }));
+            let photo = '';
+            try { if (url) photo = shrink(await image(url), PHOTO); } catch (error) { console.warn(error); }
+            if (url) URL.revokeObjectURL(url);
+            if (photo) await I().withTimeout(db.doc('memberPhotos/m' + id).set({ photo, at: I().serverTime() }), 30000);
+            keep(id, now[id]);
+        }
+        for (const id of Object.keys(sent).filter((x) => !now[x])) {
+            await I().withTimeout(db.doc('memberPhotos/m' + id).delete(), 15000);
+            keep(id, null);
+        }
+    }
+
     /** A person's own word on a post: [tone, icon]. A leader's mark is not their word: they still have to accept. */
     function ownWord(v) {
         const said = B().answerOf(v);
@@ -898,5 +931,5 @@
         bellTimer = setTimeout(() => { refreshLeaderBell(); }, 400);
     });
 
-    App.OnlineBoard = { addDocs, localFacts, dashboardLineup, postWords, markMine, usherHome, homeParts, faces: (next) => { if (next) memberFaces = next; return memberFaces; }, publishFaces, homeShown: () => homeShown, redrawHome, bellHtml, loadShared, leaderFeed, memberFeed, _bell: bell, docId };
+    App.OnlineBoard = { addDocs, localFacts, dashboardLineup, postWords, markMine, usherHome, homeParts, faces: (next) => { if (next) memberFaces = next; return memberFaces; }, publishPhotos, publishFaces, homeShown: () => homeShown, redrawHome, bellHtml, loadShared, leaderFeed, memberFeed, _bell: bell, docId };
 }());
