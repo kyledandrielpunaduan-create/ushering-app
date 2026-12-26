@@ -5,7 +5,7 @@
  */
 window.USHERING_FIREBASE_CONFIG = {
     apiKey: 'AIzaSyDoGXLfUdnbTFjCgW_S9wOLdGI9WaBUIWY',
-    appId: '1:1029249194602:android:09f08bdf9fa6f58c980813',
+    appId: '1:1029249194602:android:ccf9a8db6cba1e56980813',
     projectId: 'ushering-ministry',
     messagingSenderId: '1029249194602',
     authDomain: 'ushering-ministry.firebaseapp.com',

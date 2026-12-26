@@ -509,9 +509,20 @@
         backupBusy = false;
         setButtonBusy(button, null);
         if (result === 'chosen') {
+            /* Android only tells that an app was picked, not that it took the file (Messenger can refuse it). */
+            const arrived = await window.App.confirm({
+                title: 'Did the backup arrive?',
+                message: 'Look in the app you picked. If it showed an error, choose “No” and use Save to a file.',
+                ok: 'Yes, it arrived',
+                cancel: 'No',
+            });
+            if (!arrived) {
+                toast('Not counted as a backup. Use Save to a file instead.', 'info');
+                return;
+            }
             await backupDone();
             haptic('confirm');
-            toast('Backup shared. Check that it arrived where you sent it.', 'success');
+            toast('Backup shared.', 'success');
         } else if (result === 'shown') {
             toast('The backup was not shared.', 'info');
         } else {

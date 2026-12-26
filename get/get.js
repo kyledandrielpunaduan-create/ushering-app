@@ -9,12 +9,12 @@
  * A link like …/get/#code=ABCD1234 also shows the invite code and hands it to the web app.
  *
  * New APK: put it in this folder, delete the old one, change APK below and the link in index.html's noscript.
- * Never an APK older than 1.48: those hold the members' names.
+ * Never an APK older than 1.54: before it the app had another name (com.usheringministry.app), and those older than 1.48 hold the members' names.
  */
 (function () {
     'use strict';
 
-    const APK = { version: '1.51', file: 'UsheringMinistry-1.51.apk', size: '1.4 MB', android: '7' };
+    const APK = { version: '1.54', file: 'UsheringMinistry-1.54.apk', size: '1.5 MB', android: '7' };
     const APP = 'https://kyledandrielpunaduan-create.github.io/ushering-app/';
     const LANG_KEY = 'ushering-usher-lang'; // the web app's own choice of language
     const page = document.getElementById('page');
@@ -71,7 +71,8 @@
                 T('Tap <strong>Install</strong>, then <strong>Open</strong>.', 'Pindutin ang <strong>Install</strong>, tapos <strong>Open</strong>.'),
                 T('Tap <strong>I’m an usher: join with an invite code</strong> and type your code.', 'Pindutin ang <strong>I’m an usher: join with an invite code</strong> at i-type ang code mo.'),
             ]),
-            extra: `<h3>${T('It will not install?', 'Ayaw ma-install?')}</h3><p>${T('Your phone may warn you because the app is not from the Play Store. You can also use the app in Chrome, with nothing to download.', 'Puwedeng magbabala ang phone dahil hindi galing sa Play Store ang app. Puwede mo ring gamitin ang app sa Chrome, walang ida-download.')}</p>
+            extra: `<h3>${T('Do you have the old Ushering app?', 'May lumang Ushering app ka na?')}</h3><p>${T('This is a new app, so it goes beside the old one. Ask your leader for a new invite code, join in the new app, then uninstall the old one.', 'Bagong app ito, kaya magiging dalawa sila sa phone mo. Humingi ng bagong invite code sa leader, sumali sa bagong app, tapos i-uninstall ang luma.')}</p>
+                <h3>${T('It will not install?', 'Ayaw ma-install?')}</h3><p>${T('Your phone may warn you because the app is not from the Play Store. You can also use the app in Chrome, with nothing to download.', 'Puwedeng magbabala ang phone dahil hindi galing sa Play Store ang app. Puwede mo ring gamitin ang app sa Chrome, walang ida-download.')}</p>
                 <p><a class="second-button" href="${appLink}">${T('Use it in the browser', 'Gamitin sa browser')}</a></p>`,
         };
     }
