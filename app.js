@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.46';
+    const APP_VERSION = 'web-1.47';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -82,11 +82,8 @@
     }
 
     /* web-1.40: light, dark, or as this device. Only on this device; index.html applies it before the first paint. */
-    const THEME_KEY = 'ushering-theme';
     function themeSwitch() {
-        let cur = null;
-        try { cur = localStorage.getItem(THEME_KEY); } catch (_) { /* private mode */ }
-        if (cur !== 'light' && cur !== 'dark') cur = 'system';
+        const cur = window.themeChoice.get();
         const b = (v, label) => `<button type="button" class="lang-btn" data-act="theme" data-theme-pref="${v}" aria-pressed="${cur === v}">${label}</button>`;
         return `<div class="lang" role="group" aria-label="${T('Theme', 'Kulay ng app')}"><span class="lang-label">${T('Theme', 'Kulay')}:</span>${b('system', 'System')}${b('light', 'Light')}${b('dark', 'Dark')}</div>`;
     }
@@ -3054,7 +3051,8 @@
         }
         if (/^cal-/.test(act)) return calClick(act, el.getAttribute('data-day'));
         if (act === 'theme') {
-            try { localStorage.setItem(THEME_KEY, el.getAttribute('data-theme-pref')); } catch (_) { /* private mode */ }
+            window.themeChoice.set(el.getAttribute('data-theme-pref'));
+            document.querySelectorAll('[data-theme-pref]').forEach((b) => b.setAttribute('aria-pressed', String(b === el)));
             return window.applyTheme();
         }
         if (act === 'lang') {

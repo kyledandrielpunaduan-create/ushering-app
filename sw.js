@@ -4,7 +4,7 @@
  *  - shows a notification for every push (Web Push through FCM) from the leader's phone or
  *    the relay (chat messages, a leader changing your answer); tapping it opens that screen.
  */
-const CACHE = 'ushering-web-45'; // one higher with every version: then the new files replace the old ones at once
+const CACHE = 'ushering-web-46'; // one higher with every version: then the new files replace the old ones at once
 /* web-1.22: the leader app for computers is under this scope too, with its own service worker and cache. */
 const LEADER = new URL('leader/', self.registration.scope).href;
 /* web-1.39: the download page (one link for every device) and its APK always come from the internet. */
