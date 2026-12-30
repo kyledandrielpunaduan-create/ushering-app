@@ -287,7 +287,8 @@
             await auth.setPersistence(window.firebase.auth.Auth.Persistence.NONE);
             const { user } = await online().withTimeout(auth.signInWithEmailAndPassword(email, password), online().NET_TIMEOUT_MS);
             const db = app.firestore();
-            const owner = await online().withTimeout(db.doc('config/owner').get(), online().NET_TIMEOUT_MS);
+            const owner = await online().withTimeout(db.doc('config/owner').get(), online().NET_TIMEOUT_MS)
+                .catch((error) => { if (error && error.code === 'permission-denied') return { exists: false }; throw error; });
             if (owner.exists && owner.data().uid === user.uid) return;
             const admin = await online().withTimeout(db.doc('admins/' + user.uid).get(), online().NET_TIMEOUT_MS);
             if (!admin.exists) throw new Error('That online account is not a leader account.');

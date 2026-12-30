@@ -59,14 +59,18 @@
 
     /* ------------------------------------------------------------ relay */
 
-    const relayUrl = () => I().getItem(RELAY_KEY) || '';
+    const relayUrl = () => { const url = I().getItem(RELAY_KEY) || ''; return relayOk(url) ? url : ''; };
     const cleanUrl = (url) => String(url || '').trim().replace(/\/+$/, '');
+    /* 1.59: sign-ins only go to the ministry's own Cloudflare account, whatever config/relay says. */
+    const OWN_RELAY = /^https:\/\/[a-z0-9-]+\.kyledandrielpunaduan\.workers\.dev$/;
+    const relayOk = (url) => OWN_RELAY.test(url) || (I().getItem('ushering-online-emulator') === '1' && /^http:\/\/127\.0\.0\.1:\d+$/.test(url));
 
     /** The relay address, as the leader saved it in config/relay (cached on this phone). */
     async function relayUrlFresh() {
         try {
             const snap = await I().withTimeout(I().fb.db.doc('config/relay').get(), 8000);
-            const url = snap.exists ? cleanUrl(snap.data().url) : '';
+            const saved = snap.exists ? cleanUrl(snap.data().url) : '';
+            const url = relayOk(saved) ? saved : '';
             I().setItem(RELAY_KEY, url || null);
             return url;
         } catch (error) {
@@ -451,6 +455,19 @@
         return redirect('usher/answer');
     }, { public: true, post: true });
 
+    /**
+     * 1.59: a member has 20 places for days away (m<id>n0 to n19; the rules allow no other), so nobody can fill the database.
+     * A place whose days are over is used again.
+     */
+    async function awayPlace(db, memberId) {
+        const kept = new Map();
+        (await getDocs(db.collection('away').where('memberId', '==', memberId))).forEach((d) => kept.set(d.id, d.data()));
+        const ids = Array.from({ length: 20 }, (_, i) => 'm' + Number(memberId) + 'n' + i);
+        const id = ids.find((x) => !kept.has(x)) || ids.find((x) => String(kept.get(x).to) < I().todayIso());
+        if (!id) throw new Error(T('You already have 20 entries for days away. Remove one first.', 'May 20 ka nang nakalistang araw na wala ka. Mag-alis muna ng isa.'));
+        return db.doc('away/' + id);
+    }
+
     route('usher/away', async ({ post }) => {
         const info = usherGuard();
         if (!info) return redirect('usher/join');
@@ -467,7 +484,7 @@
             const reason = reasonText(post);
             if (!reason) throw new Error(T('Choose why you can’t serve.', 'Pumili kung bakit hindi ka makakapag-serve.'));
             const db = fb.db;
-            const awayRef = db.collection('away').doc();
+            const awayRef = await awayPlace(db, info.memberId);
             const [evSnap, mine] = await Promise.all([
                 getDocs(db.collection('events').where('date', '>=', from).where('date', '<=', to)),
                 getDocs(db.collection('availability').where('memberId', '==', info.memberId)),
@@ -519,7 +536,7 @@
             const mine = await getDocs(db.collection('availability').where('memberId', '==', info.memberId));
             const batch = db.batch();
             const cleared = [];
-            mine.forEach((d) => { const v = d.data(); if (v.fromAway === id && v.by === 'member') { batch.delete(d.ref); cleared.push(Number(v.eventId)); } });
+            mine.forEach((d) => { const v = d.data(); if (v.fromAway === id && v.by === 'member' && String(v.date) >= I().todayIso()) { batch.delete(d.ref); cleared.push(Number(v.eventId)); } });
             batch.delete(away.ref);
             const online = await commit(batch.commit());
             if (online && App.OnlineBoard) await App.OnlineBoard.markMine(cleared, null);
@@ -737,12 +754,12 @@
         <h2 class="card-heading" id="online-relay-heading">${icon('bell')}<span>Members’ availability</span></h2>
         <p>Members can say in their app if they can serve, with a reason. You get a notification through the <strong>notification relay</strong> (a free Cloudflare Worker that keeps the push key). You still have the final say: what you set for a member on the Availability page is what counts.</p>
         ${url ? '' : '<div class="notice-warn" role="status"><p>Paste the relay address from the setup guide so members’ answers reach you as notifications. Without it, answers still show up in the app.</p></div>'}
-        <form method="post" data-action="online/index">
+        ${I().leaderRole() !== 'owner' ? '<p class="form-help">Only the main leader can change the relay address.</p>' : `<form method="post" data-action="online/index">
             <input type="hidden" name="action" value="relay_save">
             <div class="field"><label for="online-relay">Notification relay address</label>
                 <input id="online-relay" type="url" name="relay_url" value="${esc(url)}" placeholder="https://ushering-relay.yourname.workers.dev" autocapitalize="none" spellcheck="false"></div>
             <button type="submit" class="button-secondary" data-busy-label="Checking…">Save</button>
-        </form>
+        </form>`}
         ${url ? `<form method="post" data-action="online/index"><input type="hidden" name="action" value="relay_test">
             <button type="submit" class="button-ghost button-block" data-busy-label="Sending…">${icon('bell')}<span class="button-label">Send a test to the leaders’ phones</span></button></form>` : ''}
     </section>`;
@@ -751,7 +768,7 @@
     async function handlePost(post) {
         if (post.action === 'relay_save') {
             await I().readRole();
-            if (!I().isLeaderRole()) throw new Error('Only a leader account can change this.');
+            if (I().leaderRole() !== 'owner') throw new Error('Only the main leader can change this.');
             const url = cleanUrl(post.relay_url);
             if (!url) {
                 await I().withTimeout(I().fb.db.doc('config/relay').set({ url: '', at: I().serverTime() }), 20000);
@@ -759,8 +776,7 @@
                 setFlash('success', 'Relay address removed.');
                 return true;
             }
-            const testRelay = I().getItem('ushering-online-emulator') === '1' && /^http:\/\/127\.0\.0\.1:\d+$/.test(url);
-            if (!testRelay && !/^https:\/\/[A-Za-z0-9.-]+\.workers\.dev$/.test(url)) throw new Error('Paste the address that ends in .workers.dev (from the Cloudflare page).');
+            if (!relayOk(url)) throw new Error('Paste the address that ends in .kyledandrielpunaduan.workers.dev (from the ministry’s Cloudflare page).');
             let info;
             try {
                 const res = await I().withTimeout(fetch(url + '/'), 15000);
