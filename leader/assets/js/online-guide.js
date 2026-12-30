@@ -19,7 +19,7 @@
     App.addIcons({ guide: Core.ICON });
 
     const guide = Core.create({
-        T, esc, icon, lang: () => (App.UsherLang ? App.UsherLang.lang() : 'en'), store: 'ushering-guide',
+        T, esc, icon, lang: () => (App.UsherLang ? App.UsherLang.lang() : 'en'), store: 'ushering-guide', guideHref: '#/usher/guide', newHref: '#/usher/new',
         db: async () => { await I().withTimeout(O().ensureFirebase(), 15000); return I().fb.db; },
     });
     const href = (role) => '#/usher/guide' + (role ? '?post=' + encodeURIComponent(role) : '');
@@ -36,6 +36,18 @@
         }).catch((e) => console.warn(e));
         return I().usherPage(title, `<div class="uh-home" data-uh-page="guide" data-role="${esc(role)}">${guide.page(role)}</div>`, { back: 'usher/home', bandTitle: title });
     }, { public: true });
+
+    /** 1.60: what a new usher reads before the first duty. */
+    route('usher/new', async () => {
+        if (!usher()) return redirect('usher/join');
+        const title = T('For new ushers', 'Para sa bagong usher');
+        guide.refresh().then((changed) => {
+            const box = document.querySelector('[data-uh-page="new"]');
+            if (changed && box) box.innerHTML = guide.newPage();
+        }).catch((e) => console.warn(e));
+        return I().usherPage(title, `<div class="uh-home" data-uh-page="new">${guide.newPage()}</div>`, { back: 'usher/home', bandTitle: title });
+    }, { public: true });
+    guide.newBack(() => { location.hash = '#/usher/home'; });
 
     /* ------------------------------------------------------------- leaders */
 
@@ -56,6 +68,7 @@
             if (known) known.name = r.role_name;
             else list.push({ key, name: r.role_name, post: true });
         }
+        for (const key of Object.keys(Core.NEW)) list.push({ key, name: Core.NEW[key][0], fresh: true });
         return list.map((p) => Object.assign(p, { words: Core.part(saved, p.key) }));
     }
 
@@ -76,10 +89,10 @@
             const all = w ? (p.post ? rest : [first, ...rest]) : [];
             return `<section class="card gd-edit" aria-labelledby="gd-${i}"><h3 id="gd-${i}">${esc(p.name)}</h3>
                 ${!w ? '<p>No guide yet. Ushers on this post only see what every post does.</p>' : `${p.post ? `<p class="gd-lead" lang="tl">${esc(first)}</p>` : ''}
-                <ul class="gd-steps" lang="tl">${all.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`}
+                <div lang="tl">${Core.listHtml(all, esc)}</div>`}
                 ${can ? `<details><summary>${w ? 'Change' : 'Write the guide'}<span class="sr-only">: ${esc(p.name)}</span></summary>
                 <form method="post" data-action="guide/save"><input type="hidden" name="key" value="${esc(p.key)}"><input type="hidden" name="name" value="${p.post ? esc(p.name) : ''}">
-                    <p class="form-help">One step on each line.${p.post ? ' The first line says what the post is for.' : ''}</p>
+                    <p class="form-help">One step on each line.${p.post ? ' The first line says what the post is for.' : ''}${p.fresh ? ' To give a line a title, write it first with a colon: “Monday: Check the schedule.”' : ''}</p>
                     <label for="gd-tl-${i}">Taglish</label>
                     <textarea id="gd-tl-${i}" name="tl" lang="tl" maxlength="${Core.MAX}" required>${esc(w ? w.tl : '')}</textarea>
                     <label for="gd-en-${i}">English</label>
@@ -93,11 +106,12 @@
         const list = parts();
         return layout('Post guide', `
             <div class="page-header"><h1>Post guide</h1>
-                <p class="page-desc">What ushers do before, during and after the service. They open it from their duty with “Ano ang gagawin ko?”.</p></div>
+                <p class="page-desc">What ushers do before, during and after the service. They open it from their duty with “Ano ang gagawin ko?”. New ushers also get a page to read before their first duty.</p></div>
             ${!ready ? '<div class="notice-warn" role="status"><p>To change the guide, sign in to the online account first. <a href="#/online/index">Online &amp; notifications</a></p></div>' : ''}
             ${problem ? `<div class="notice-danger" role="alert"><p>${esc(problem)}</p></div>` : ''}
-            <div class="gd-page"><div class="gd-col"><div class="dash-section-head"><h2>Each post</h2></div>${list.map((p, i) => (p.post ? card(p, i) : '')).join('')}</div>
-            <div class="gd-col"><div class="dash-section-head"><h2>For every post</h2></div>${list.map((p, i) => (p.post ? '' : card(p, i))).join('')}</div></div>`, { parent: 'index' });
+            <div class="gd-page"><div class="gd-col"><div class="dash-section-head"><h2>Each post</h2></div>${list.map((p, i) => (p.post ? card(p, i) : '')).join('')}
+            <div class="dash-section-head"><h2>For new ushers</h2></div>${list.map((p, i) => (p.fresh ? card(p, i) : '')).join('')}</div>
+            <div class="gd-col"><div class="dash-section-head"><h2>For every post</h2></div>${list.map((p, i) => (p.post || p.fresh ? '' : card(p, i))).join('')}</div></div>`, { parent: 'index' });
     });
 
     /** Changes one part online: value = its words, or null = back to the built-in ones. */
@@ -111,7 +125,7 @@
         if (value) next[key] = value; else delete next[key];
         guide.keep(next);
     }
-    const goodKey = (key) => Core.GENERAL.includes(key) || (/^post:./.test(key) && key.length <= 90);
+    const goodKey = (key) => Core.GENERAL.includes(key) || !!Core.NEW[key] || (/^post:./.test(key) && key.length <= 90);
 
     route('guide/save', async ({ post }) => {
         try {
@@ -144,5 +158,6 @@
         return redirect('guide/index');
     }, { post: true });
 
-    App.OnlineGuide = { link: (role) => guide.link(href(role)), menuEntry: () => `<a class="button-secondary button-block" href="${href()}" data-sheet-close>${icon('guide')}<span class="button-label">${T('Guide for each post', 'Gabay sa bawat post')}</span></a>` };
+    App.OnlineGuide = { newCard: guide.newCard, link: (role) => guide.link(href(role)), menuEntry: () => `<a class="button-secondary button-block" href="${href()}" data-sheet-close>${icon('guide')}<span class="button-label">${T('Guide for each post', 'Gabay sa bawat post')}</span></a>
+        <a class="button-secondary button-block" href="#/usher/new" data-sheet-close>${icon('user')}<span class="button-label">${T('For new ushers', 'Para sa bagong usher')}</span></a>` };
 }());
