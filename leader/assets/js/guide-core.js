@@ -9,6 +9,10 @@
  *   GuideCore.create({ T, lang, esc, icon, db: async () => firestore, store: 'key' })
  *     .page(role)   → html of the usher's page
  *     .refresh()    → asks the server; true when the words changed
+ *
+ * 1.60: the page for new ushers (parts 'new:...', changed by leaders in the same way) and its card on Home, which stays
+ * until "I have read it" is tapped on this phone. A line "Title: text" is shown with its title.
+ *     .newPage()  .newCard()  .newBack(fn)
  */
 (function (root) {
     'use strict';
@@ -95,6 +99,62 @@
                 'Bukas na palad ang gamitin sa pagtuturo ng daan. Huwag manuro gamit ang daliri.']),
         },
     };
+    /* What a new usher reads before the first duty. Deadlines: Kyle's rules of Dec 22 and 23, 2026, newer than the minutes. */
+    const NEW = {
+        'new:what': ['What is ushering?', 'Ano ang ushering?'],
+        'new:day': ['Service day', 'Araw ng service'],
+        'new:duty': ['When you have a duty', 'Kapag may duty ka'],
+        'new:attitude': ['An usher’s attitude', 'Ugali ng usher'],
+        'new:outside': ['Outside the service', 'Sa labas ng service'],
+    };
+    Object.assign(PARTS, {
+        'new:what': {
+            en: lines(['It is part of serving God.',
+                'It is a privilege, not a burden. Do it willingly, with your whole heart.',
+                'New people first get to know CCCM through you.']),
+            tl: lines(['Parte ito ng pagse-serve kay God.',
+                'Privilege ito, hindi burden. Gawin nang buong puso at kusang-loob.',
+                'Sa iyo unang nakikilala ng mga bagong dating ang CCCM.']),
+        },
+        'new:day': {
+            en: lines(['Service: Thursday, 5:30 PM to 7:00 PM',
+                'Arrive: At your post by 5:15 PM',
+                'Wear: Uniform. If you don’t have one yet, wear a white shirt. Tell the Director if you want one made.']),
+            tl: lines(['Service: Thursday, 5:30 PM hanggang 7:00 PM',
+                'Dating: Nasa post na bago mag-5:15 PM',
+                'Suot: Uniform. Kung wala ka pa, white shirt muna. Sabihan ang Director kung gusto mong magpagawa.']),
+        },
+        'new:duty': {
+            en: lines(['Monday: The schedule is in the app. Check if you have a post.',
+                'Until Wednesday, 11:59 PM: Tap “I accept” or “I can’t”. If you can’t, give the reason and help look for a replacement. The Director chooses.',
+                'Thursday, 12:00 AM to 5:30 PM: If you suddenly can’t come, you find your own replacement. Use “Find a replacement” on your duty.',
+                'If you are late: If there is still work when you arrive, you take over and get the credit. If it is done, the replacement gets the credit.']),
+            tl: lines(['Monday: Nasa app na ang schedule. Tingnan kung may post ka.',
+                'Hanggang Wednesday, 11:59 PM: Pindutin ang “Tanggap ko” o “Hindi ko kaya”. Kung hindi mo kaya, ilagay ang dahilan at tumulong maghanap ng kapalit. Ang Director ang pipili.',
+                'Thursday, 12:00 AM hanggang 5:30 PM: Kung biglang hindi ka puwede, ikaw na ang maghahanap ng kapalit. Gamitin ang “Hanap ng kapalit” sa duty mo.',
+                'Kung na-late ka: Kung may gawain pa pagdating mo, ikaw ang magpapatuloy at sa iyo ang credit. Kung tapos na, sa pumalit ang credit.']),
+        },
+        'new:attitude': {
+            en: lines(['Approachable: A real smile, not a fake one. Make guests feel welcome and heard.',
+                'Accountable: Know your responsibility and do it for the Lord.',
+                'Observant: Notice who needs help.',
+                'Shows initiative: Act without being told.']),
+            tl: lines(['Approachable: Totoong ngiti, hindi plastikan. Iparamdam sa guest na welcome siya at pinakikinggan.',
+                'Accountable: Alamin ang responsibilidad mo at gawin ito para sa Lord.',
+                'Observant: Tingnan kung sino ang nangangailangan ng tulong.',
+                'May initiative: Kumilos kahit hindi inuutusan.']),
+        },
+        'new:outside': {
+            en: lines(['Take this attitude everywhere. Smile at people you meet, on or off campus.',
+                'Greet fellow members even if you are not often together.',
+                'Be a blessing on social media. Be careful with your notes and posts.',
+                'Tell the Director about your decisions in the ministry.']),
+            tl: lines(['Dalhin ang ugaling ito kahit saan. Ngumiti kapag may nakasalubong, sa loob o labas ng campus.',
+                'Pansinin ang kapwa miyembro kahit hindi mo siya madalas makasama.',
+                'Maging blessing sa social media. Mag-ingat sa mga note at post mo.',
+                'Ipaalam sa Director ang mga desisyon mo sa ministry.']),
+        },
+    });
     const MAX = 1500;
 
     /** The part of a post. "Attendance", "Attendance C/O" and "attendance c/o." are the same post. */
@@ -102,6 +162,17 @@
 
     /** The steps of a text: one on each line, without the marks people type before them. */
     const steps = (text) => String(text || '').split('\n').map((l) => l.replace(/^\s*(?:[•*–-]\s+|[•])/, '').trim()).filter(Boolean);
+
+    /** "Monday: the schedule is out" → ['Monday', 'the schedule is out']; a line without a title → ['', line]. */
+    const titled = (step) => { const m = /^([^:]{1,40}(?::\d\d[^:]{0,40})*): +(.+)$/.exec(step); return m ? [m[1], m[2]] : ['', step]; };
+
+    /** The steps as a list, each with its title when it has one. */
+    const listHtml = (items, esc) => {
+        const all = items.map(titled);
+        if (!all.length) return '';
+        return all.some(([t]) => t) ? `<ul class="gd-titled">${all.map(([t, text]) => `<li>${t ? `<strong>${esc(t)}</strong>` : ''}<span>${esc(text)}</span></li>`).join('')}</ul>`
+            : `<ul class="gd-steps">${items.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`;
+    };
 
     /** What was typed, tidied: the same steps, no empty lines. */
     const clean = (text) => steps(String(text || '').replace(/\r\n?/g, '\n')).join('\n').slice(0, MAX);
@@ -172,6 +243,28 @@
         /** The way to the page from a duty. */
         const link = (href) => `<a class="gd-link" href="${esc(href)}">${o.icon('guide')}<span>${T('What do I do?', 'Ano ang gagawin ko?')}</span>${o.icon('chevron')}</a>`;
 
+        /* 1.60: the page for new ushers. */
+        const readKey = o.store + '-new-read';
+        const wasRead = () => { try { return !!localStorage.getItem(readKey); } catch (_) { return false; } };
+        let back = null;
+
+        function newPage() {
+            return `${Object.keys(NEW).map((k) => `<section class="uh-card gd-card" data-new="${k.slice(4)}"><h2>${T(...NEW[k])}</h2>${listHtml(steps(words(part(saved, k), o.lang())), esc)}</section>`).join('')}
+                <div class="gd-end"><a class="button-secondary button-block" href="${esc(o.guideHref)}">${T('Guide for each post', 'Gabay sa bawat post')}</a>
+                ${wasRead() ? '' : `<button type="button" class="button button-block" data-gd-read>${T('I have read it', 'Nabasa ko na')}</button>`}</div>`;
+        }
+
+        /** On Home, until it was read on this phone. */
+        const newCard = () => (wasRead() ? '' : `<section class="uh-card gd-card gd-new" aria-labelledby="gd-new-title"><h2 id="gd-new-title">${T('New to ushering?', 'Bago ka lang sa ushering?')}</h2>
+            <p>${T('Read this before your first duty: the time, what to wear, and what to do when you can’t come.', 'Basahin muna ito bago ang una mong duty: oras, suot, at ang gagawin kapag hindi ka puwede.')}</p>
+            <a class="button button-block" href="${esc(o.newHref)}">${T('Read', 'Basahin')}</a></section>`);
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest || !e.target.closest('[data-gd-read]')) return;
+            try { localStorage.setItem(readKey, String(Date.now())); } catch (_) { /* full storage: the card stays */ }
+            if (back) back();
+        });
+
         /** Draws an open page again after refresh(), with the same posts open. box = the element that holds page(role). */
         function redraw(box, role) {
             const open = Array.from(box.querySelectorAll('details[open] > summary')).map((s) => s.textContent);
@@ -179,9 +272,9 @@
             box.querySelectorAll('details').forEach((d) => { d.open = open.includes(d.querySelector('summary').textContent); });
         }
 
-        return { page, link, refresh, redraw, titles, keep, saved: () => saved };
+        return { newPage, newCard, newBack: (fn) => { back = fn; }, page, link, refresh, redraw, titles, keep, saved: () => saved };
     }
 
-    root.GuideCore = { create, keyOf, steps, clean, part, posts, PARTS, GENERAL, MAX,
+    root.GuideCore = { create, keyOf, steps, clean, part, posts, listHtml, NEW, PARTS, GENERAL, MAX,
         ICON: '<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z"/><path d="M4 20a2 2 0 0 0 2 1h13v-3M8 7h7M8 11h5"/>' };
 }(typeof window !== 'undefined' ? window : globalThis));

@@ -14,7 +14,7 @@
 (function () {
     'use strict';
 
-    const APK = { version: '1.59', file: 'UsheringMinistry-1.59.apk', size: '1.5 MB', android: '7' };
+    const APK = { version: '1.60', file: 'UsheringMinistry-1.60.apk', size: '1.5 MB', android: '7' };
     const APP = 'https://kyledandrielpunaduan-create.github.io/ushering-app/';
     const LANG_KEY = 'ushering-usher-lang'; // the web app's own choice of language
     const page = document.getElementById('page');

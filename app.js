@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.53';
+    const APP_VERSION = 'web-1.54';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -67,9 +67,10 @@
     const T = (en, tl) => (lang() === 'tl' && tl ? tl : en);
     /* web-1.52: the guide for each post (guide.js, the same file as in the Android app). */
     const guide = window.GuideCore.create({
-        T, esc, lang: () => lang(), icon: (name) => HV.icon(name), store: 'usher-web-guide',
+        T, esc, lang: () => lang(), icon: (name) => HV.icon(name), store: 'usher-web-guide', guideHref: '#guide', newHref: '#new',
         db: async () => { await withTimeout(ensureFirebase().ready, NET_MS); return ensureFirebase().db; },
     });
+    guide.newBack(() => { location.hash = ''; });
     const guideHref = (role) => '#guide' + (role ? '=' + encodeURIComponent(role) : '');
     /* web-1.22: the members' Home on a phone (home.js). */
     const HV = window.HomeView && window.BoardCore ? window.HomeView.create({ T, esc, core: window.BoardCore, today: () => todayIso(), me: () => load() || {}, noteLine: () => SV.slot('hero'), guideLink: (role) => guide.link(guideHref(role)), joinLink: () => joinLink(), avatar: (id, name, cls) => PF.avatar(id, name, cls) }) : null;
@@ -1946,6 +1947,7 @@
         leave: '<path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/>',
         account: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
         guide: window.GuideCore.ICON,
+        new: '<circle cx="12" cy="8" r="4"/><path d="M5 21c0-4 3-6 7-6s7 2 7 6"/>',
         ask: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.6v.1"/>',
     };
     /** web-1.22, on a phone: the tabs below, and on top the name of the tab, the bell and the menu. */
@@ -1959,7 +1961,7 @@
         const chat = !!info && onPhone() && screen.startsWith('chat:') ? screen.slice(5) : '';
         const ask = !!info && onPhone() && screen === 'ask';
         const sub = chat ? (chatWith && chatWith.key === chat && chatWith.name) || T('Messages', 'Mga mensahe')
-            : ask ? 'AI helper' : !!info && onPhone() && !!B && { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), guide: T('Post guide', 'Gabay sa post') }[screen];
+            : ask ? 'AI helper' : !!info && onPhone() && !!B && { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), guide: T('Post guide', 'Gabay sa post'), new: T('For new ushers', 'Para sa bagong usher') }[screen];
         document.body.classList.toggle('has-sub', !!sub);
         document.body.classList.toggle('has-chat', !!chat || ask);
         if (!nav || !band) return;
@@ -2035,6 +2037,7 @@
         openSheet('uh-menu', esc(niceName(info.name)) || 'Menu', `<a class="button button-block" href="#profile">${HV.icon('user')}<span>${T('My profile and serving', 'Profile at mga serve ko')}</span></a>
             ${langSwitch()}
             <a class="button-secondary button-block" href="#guide">${T('Guide for each post', 'Gabay sa bawat post')}</a>
+            <a class="button-secondary button-block" href="#new">${T('For new ushers', 'Para sa bagong usher')}</a>
             ${askEntry()}
             ${notifyBox() || `<p class="help">${T('Notifications are on.', 'Naka-on ang notifications.')}</p>`}
             <a class="button-secondary button-block" href="#account">${accountName() ? T('My username and password', 'Username at password ko') : T('Make a username and password', 'Gumawa ng username at password')}</a>
@@ -2054,9 +2057,9 @@
         if (!bar) return;
         const first = info && HV ? HV.first(info.name) : '';
         const title = screen === 'home' ? ({ availability: T('Answer', 'Sagot'), schedule: 'Schedule' }[viewNow()] || `Hi${first ? ', ' + esc(first) : ''}!`)
-            : { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), ask: 'AI helper', guide: T('Post guide', 'Gabay sa post'), profile: T('My profile', 'Profile ko'), account: T('Username and password', 'Username at password') }[screen] || T('Messages', 'Mensahe');
+            : { news: T('Announcements', 'Mga anunsyo'), inbox: T('Notifications', 'Mga abiso'), ask: 'AI helper', guide: T('Post guide', 'Gabay sa post'), new: T('For new ushers', 'Para sa bagong usher'), profile: T('My profile', 'Profile ko'), account: T('Username and password', 'Username at password') }[screen] || T('Messages', 'Mensahe');
         const html = !info || !wide.matches ? '' : `<p class="pc-title" aria-hidden="true">${title}</p>
-            ${['home', 'news', 'inbox', 'guide', 'profile'].includes(screen) ? `${langSwitch()}<button type="button" class="button-secondary" data-act="refresh">${T('Refresh', 'I-refresh')}</button>` : ''}
+            ${['home', 'news', 'inbox', 'guide', 'new', 'profile'].includes(screen) ? `${langSwitch()}<button type="button" class="button-secondary" data-act="refresh">${T('Refresh', 'I-refresh')}</button>` : ''}
             <a class="pc-who" href="#profile"${screen === 'profile' ? ' aria-current="page"' : ''} aria-label="${T('My profile', 'Profile ko')}: ${esc(niceName(info.name))}"><span>${esc(niceName(info.name))}</span>${PF.avatar(info.memberId, info.name, 'pc-face')}</a>`;
         if (bar.barHtml === html) return;
         /* Chosen with the keyboard: the same button keeps the focus. */
@@ -2088,7 +2091,7 @@
             + item('availability', '#availability', T('Answer', 'Sagot'), unanswered, T('to answer', 'ang sasagutin'))
             + item('chats', '#chats', T('Messages', 'Mensahe'), chatCount)
             + (B ? `<p class="rail-label">${T('News', 'Balita')}</p>` + item('news', '#news', T('Announcements', 'Mga anunsyo'), 0) + item('inbox', '#inbox', T('Notifications', 'Mga abiso'), bellCount) : '')
-            + `<p class="rail-label">${T('Help', 'Tulong')}</p>` + item('guide', '#guide', T('Post guide', 'Gabay sa post'), 0) + (helperOn ? item('ask', '#ask', 'AI helper', 0) : '')
+            + `<p class="rail-label">${T('Help', 'Tulong')}</p>` + item('guide', '#guide', T('Post guide', 'Gabay sa post'), 0) + item('new', '#new', T('For new ushers', 'Para sa bagong usher'), 0) + (helperOn ? item('ask', '#ask', 'AI helper', 0) : '')
             + `<div class="rail-end"><a href="#account"${at === 'account' ? ' aria-current="page"' : ''}>${railIcon('account')}<span>${T('Username and password', 'Username at password')}</span></a><button type="button" data-act="leave">${railIcon('leave')}<span>${T('Leave the schedule', 'Umalis sa schedule')}</span></button><p>${versionLine()}</p></div>`;
         nav.setAttribute('aria-label', T('Menu', 'Menu'));
         if (nav.railHtml === html && nav.firstChild) return;
@@ -2231,6 +2234,16 @@
         if (!here) window.scrollTo(0, 0);
         const box = main.querySelector('[data-uh-page="guide"]');
         guide.refresh().then((changed) => { if (changed && box.isConnected) guide.redraw(box, role); }).catch((e) => console.warn(e));
+    }
+
+    /** web-1.54: what a new usher reads before the first duty. */
+    function newScreen() {
+        stopLive();
+        const here = main.querySelector('[data-uh-page="new"]');
+        render(`<h1 class="title sr-only">${T('For new ushers', 'Para sa bagong usher')}</h1><div class="uh-home" data-uh-page="new">${guide.newPage()}</div>`);
+        if (!here) window.scrollTo(0, 0);
+        const box = main.querySelector('[data-uh-page="new"]');
+        guide.refresh().then((changed) => { if (changed && box.isConnected) box.innerHTML = guide.newPage(); }).catch((e) => console.warn(e));
     }
 
     function subHead(title) {
@@ -3051,9 +3064,9 @@
         const earlier = past.length ? `<details class="past"><summary>${T('Earlier duties', 'Mga nakaraang duty')}</summary><ul class="duties">${past.map((d) => dutyCard(d, events)).join('')}</ul></details>` : '';
         return {
             top: fromCache ? HV.updated(true) : '',
-            home: [hero, updated, asked, accountCard(), notifyBox(), needed, other, news, lineup, earlier].join('\n'),
+            home: [hero, updated, guide.newCard(), asked, accountCard(), notifyBox(), needed, other, news, lineup, earlier].join('\n'),
             wide: `<div class="pc-next">${hero}${updated}</div>
-                <div class="pc-side">${asked}${openQuestions()}${needed}${news}${accountCard()}${notifyBox()}${installBox()}</div>
+                <div class="pc-side">${asked}${openQuestions()}${guide.newCard()}${needed}${news}${accountCard()}${notifyBox()}${installBox()}</div>
                 <div class="pc-lineup">${lineup}${other}${earlier}</div>`,
         };
     }
@@ -3096,6 +3109,7 @@
         if (h === '#schedule' && HV) return 'home';
         if (h === '#schedule' || h === '#news' || h === '#inbox' || (h === '#profile' && HV) || h === '#account' || (h === '#ask' && helper)) return h.slice(1);
         if (HV && (h === '#guide' || h.startsWith('#guide='))) return 'guide';
+        if (h === '#new' && HV) return 'new';
         const c = /^#chat=([ml][A-Za-z0-9]{1,40})$/.exec(h);
         return c ? 'chat:' + c[1] : 'home';
     }
@@ -3112,6 +3126,7 @@
         if (info && screen === 'profile') return profileScreen();
         if (info && screen === 'account') return accountScreen(info);
         if (info && screen === 'guide') return guideScreen();
+        if (info && screen === 'new') return newScreen();
         if (info && screen === 'ask') return askScreen(info);
         if (info && screen.startsWith('chat:')) return chatScreen(info, screen.slice(5));
         if (info) return homeScreen(info);

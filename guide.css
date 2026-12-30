@@ -22,11 +22,21 @@
 .uh-state .gd-link { width: 100%; }
 @media (prefers-reduced-motion: reduce) { .gd-post > summary svg { transition: none; } }
 
+/* 1.60: the page for new ushers. */
+.gd-titled { display: grid; gap: 14px; margin: 0; padding: 0; font-size: 17px; line-height: 1.5; list-style: none; }
+.gd-titled strong, .gd-titled span { display: block; }
+[data-new="day"] .gd-titled { gap: 8px; }
+[data-new="day"] .gd-titled li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 0 12px; }
+[data-new="day"] .gd-titled span:only-child { grid-column: 1 / -1; }
+.gd-new p { font-size: 17px; line-height: 1.5; }
+.gd-end { display: grid; gap: 10px; }
+.uh-home .gd-end > *, .gd-new > .button { margin: 0; text-decoration: none; }
+
 /* The leaders' page. */
 .gd-edit { display: grid; gap: 10px; padding: 16px; margin-bottom: 14px; overflow-wrap: anywhere; }
 .gd-edit > *, .gd-edit form > * { margin: 0; }
 .gd-edit h3 { font-size: 18px; }
-.gd-edit .gd-lead, .gd-edit .gd-steps { font-size: 16px; }
+.gd-edit .gd-lead, .gd-edit .gd-steps, .gd-edit .gd-titled { font-size: 16px; }
 .gd-edit > details > summary { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; font-weight: 700; list-style: none; border: 1px solid; border-color: color-mix(in srgb, currentColor 45%, transparent); border-radius: 12px; cursor: pointer; }
 .gd-edit > details > summary::-webkit-details-marker { display: none; }
 .gd-edit form { display: grid; gap: 8px; margin-top: 8px; }
