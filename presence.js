@@ -3,6 +3,10 @@
  *
  *   Firestore         config/presence { room, who: { uid: member id }, hide: { m<id>: true } }
  *   Realtime Database status/<room>/<uid> { on: { <open app>: true }, seen: server time }
+ *                     now { room, was }   1.59: only the room named here can be read or written
+ *
+ * 1.59: when a leader removes somebody, the room gets a new name that the removed phone can't read (Firestore:
+ * room and was = the one before). Each open app moves there by itself.
  *
  * The Realtime Database notices by itself when a connection ends, also after a force close or without internet, and
  * then does what was agreed beforehand (onDisconnect): this open app goes, and 'seen' gets the server's time. A member is
@@ -35,6 +39,7 @@
         let run = 0;
         let mine = null; // this open app in the list
         let saving = false;
+        let tries = 0; // the room refused this phone: a leader's app may still have to name it
 
         const keyOf = (id) => 'm' + Number(id);
         const hidden = (id) => !!(setup && setup.hide && setup.hide[keyOf(id)]);
@@ -186,8 +191,14 @@
                 if (turn !== run || !setup || document.hidden || o.uid() !== uid) return;
                 const n = { rt, uid, room: setup.room, ref: rt.ref('status/' + setup.room), off: [], up: false };
                 net = n;
-                const hear = (ref, take) => { const f = ref.on('value', take, warn); n.off.push(() => ref.off('value', f)); };
+                const hear = (ref, take, refusedBy) => { const f = ref.on('value', take, refusedBy || warn); n.off.push(() => ref.off('value', f)); };
                 rt.goOnline();
+                if (o.leader()) {
+                    const was = setup.was || '';
+                    await o.wait(rt.ref('now').set({ room: n.room, was }), 8000)
+                        .then(() => was && rt.ref('status/' + was).remove().catch(warn)).catch(warn);
+                    if (net !== n) return;
+                }
                 hear(rt.ref('.info/serverTimeOffset'), (snap) => { ahead = Number(snap.val()) || 0; });
                 hear(rt.ref('.info/connected'), (snap) => {
                     n.up = snap.val() === true;
@@ -198,7 +209,12 @@
                         soon();
                     } else if (live) grace = setTimeout(() => { live = false; paint(); }, GRACE_MS);
                 });
-                hear(n.ref, (snap) => { phones = snap.val() || {}; n.heard = true; if (n.up) live = true; soon(); });
+                hear(n.ref, (snap) => { phones = snap.val() || {}; n.heard = true; tries = 0; if (n.up) live = true; soon(); }, (error) => {
+                    warn(error);
+                    if (tries >= 8) return;
+                    tries += 1;
+                    setTimeout(() => { if (net === n) { disconnect(); connect(); } }, Math.min(60000, 1000 * 2 ** tries));
+                });
             })().catch(warn).then(() => { joining = null; });
         }
 
@@ -274,14 +290,23 @@
             paint();
         }
 
-        /** A leader removed a phone, or deleted a member: it is taken off the list too. */
+        /** A leader removed a phone, a member or another leader: they are taken off the list, and the room gets a new name. */
         async function drop(uids, memberId) {
-            if (!setup || !setup.who) return;
+            if (!setup || !setup.who) {
+                const snap = await o.wait(ref().get(), 15000).catch(warn);
+                if (!snap || !snap.exists) return;
+                setup = setup || snap.data();
+            }
             const none = window.firebase.firestore.FieldValue.delete();
             const gone = {};
             for (const [uid, id] of Object.entries(setup.who)) if ((uids || []).includes(uid) || (memberId && Number(id) === Number(memberId))) gone['who.' + uid] = none;
             if (memberId && hidden(memberId)) gone['hide.' + keyOf(memberId)] = none;
-            if (Object.keys(gone).length) await o.wait(ref().update(gone), 15000).catch(warn);
+            try {
+                await o.wait(ref().update(Object.assign({ room: name(), was: setup.room }, gone)), 15000);
+            } catch (error) { // rules before 1.59: the room keeps its name
+                warn(error);
+                if (Object.keys(gone).length) await o.wait(ref().update(gone), 15000).catch(warn);
+            }
         }
 
         document.addEventListener('visibilitychange', () => {

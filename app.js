@@ -22,7 +22,7 @@
 (function () {
     'use strict';
 
-    const APP_VERSION = 'web-1.52';
+    const APP_VERSION = 'web-1.53';
     const VERSION_KEY = 'usher-web-version';
     const REASONS = ['Work', 'Sick', 'Out of town', 'Family', 'Other'];
     const NOTE_MAX = 120;
@@ -491,7 +491,10 @@
 
     async function relayAddress() {
         const snap = await withTimeout(ensureFirebase().db.doc('config/relay').get(), 8000);
-        return snap.exists ? String(snap.data().url || '').trim().replace(/\/+$/, '') : '';
+        const url = snap.exists ? String(snap.data().url || '').trim().replace(/\/+$/, '') : '';
+        /* web-1.53: the sign-in only goes to the ministry's own Cloudflare account, whatever config/relay says. */
+        if (/^https:\/\/[a-z0-9-]+\.kyledandrielpunaduan\.workers\.dev$/.test(url)) return url;
+        return cfg.emulator && /^http:\/\/127\.0\.0\.1:\d+$/.test(url) ? url : '';
     }
 
     /** Asks the relay (Cloudflare Worker) to send a notification. Never throws: → { ok, ... } */
@@ -854,6 +857,19 @@
         return { kind: 'ok', text: sent.ok ? T('Sent to your leaders.', 'Naipadala na sa mga leader mo.') : T('Saved. Your leaders will see it in their app.', 'Na-save. Makikita ito ng mga leader mo sa app nila.') };
     }
 
+    /**
+     * web-1.53: a member has 20 places for days away (m<id>n0 to n19; the rules allow no other), so nobody can fill the database.
+     * A place whose days are over is used again.
+     */
+    async function awayPlace(db, memberId) {
+        const kept = new Map();
+        (await getQuiet(db.collection('away').where('memberId', '==', memberId))).forEach((d) => kept.set(d.id, d.data()));
+        const ids = Array.from({ length: 20 }, (_, i) => 'm' + Number(memberId) + 'n' + i);
+        const id = ids.find((x) => !kept.has(x)) || ids.find((x) => String(kept.get(x).to) < todayIso());
+        if (!id) throw new Error(T('You already have 20 entries for days away. Remove one first.', 'May 20 ka nang nakalistang araw na wala ka. Mag-alis muna ng isa.'));
+        return db.doc('away/' + id);
+    }
+
     async function saveAway(info, from, to, reason) {
         const re = /^\d{4}-\d{2}-\d{2}$/;
         to = to || from;
@@ -863,7 +879,7 @@
         if (addDays(from, MAX_AWAY_DAYS) < to) throw new Error(T('Choose ' + MAX_AWAY_DAYS + ' days or fewer.', 'Pumili ng ' + MAX_AWAY_DAYS + ' araw o mas kaunti.'));
         if (!reason) throw new Error(T('Choose why you can’t serve.', 'Pumili kung bakit hindi ka makakapag-serve.'));
         const { db } = ensureFirebase();
-        const awayRef = db.collection('away').doc();
+        const awayRef = await awayPlace(db, info.memberId);
         const [evSnap, mine] = await Promise.all([
             getQuiet(db.collection('events').where('date', '>=', from).where('date', '<=', to)),
             getQuiet(db.collection('availability').where('memberId', '==', info.memberId)),
@@ -898,7 +914,7 @@
         const mine = await getQuiet(db.collection('availability').where('memberId', '==', info.memberId));
         const batch = db.batch();
         const cleared = [];
-        mine.forEach((d) => { const v = d.data(); if (v.fromAway === id && v.by === 'member') { batch.delete(d.ref); cleared.push(Number(v.eventId)); } });
+        mine.forEach((d) => { const v = d.data(); if (v.fromAway === id && v.by === 'member' && String(v.date) >= todayIso()) { batch.delete(d.ref); cleared.push(Number(v.eventId)); } });
         batch.delete(away.ref);
         const online = await commit(batch.commit());
         if (online) await markMine(info, cleared, null);
@@ -1788,7 +1804,9 @@
                 document.head.append(s);
             });
         }
+        /* 1.59: the page's own rules (CSP) don't allow the old way in with script tags, which the library would stay on after one failed WebSocket. */
         const rt = app.database(cfg.firebase.databaseURL || `https://${cfg.firebase.projectId}-default-rtdb.asia-southeast1.firebasedatabase.app`);
+        if (!fb.rt) rt.INTERNAL.forceWebSockets();
         if (cfg.emulator && !fb.rt) rt.useEmulator('127.0.0.1', 9000);
         fb.rt = rt;
         return rt;

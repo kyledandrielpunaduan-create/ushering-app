@@ -228,7 +228,9 @@
         await ensureFirebase();
         if (!window.firebase.database) await loadScript('vendor/firebase-database-compat.js');
         const cfg = config();
+        /* 1.59: the page's own rules (CSP) don't allow the old way in with script tags, which the library would stay on after one failed WebSocket. */
         const rt = fb.app.database(cfg.databaseURL || `https://${cfg.projectId}-default-rtdb.asia-southeast1.firebasedatabase.app`);
+        if (!fb.rt) rt.INTERNAL.forceWebSockets();
         if (getItem(KEYS.emulator) === '1' && !fb.rt) rt.useEmulator('127.0.0.1', 9000);
         fb.rt = rt;
         return rt;
@@ -331,7 +333,9 @@
         if (leader.roleFor === user.uid && leader.role && leader.role !== 'unknown') return leader.role;
         const db = fb.db;
         try {
-            const owner = await withTimeout(db.doc('config/owner').get(), NET_TIMEOUT_MS);
+            /* 1.59: once there is a main leader, only leaders may read who it is. Refused = this account is not the main leader. */
+            const owner = await withTimeout(db.doc('config/owner').get(), NET_TIMEOUT_MS)
+                .catch((error) => { if (error && error.code === 'permission-denied') return { exists: true, data: () => ({}) }; throw error; });
             if (!owner.exists) leader.role = 'unclaimed';
             else if (owner.data().uid === user.uid) leader.role = 'owner';
             else {
@@ -1833,6 +1837,7 @@
             devices.forEach((doc) => batch.delete(doc.ref));
             codes.forEach((doc) => { if (!doc.data().claimedBy) batch.delete(doc.ref); });
             await withTimeout(batch.commit(), NET_TIMEOUT_MS);
+            await window.App.Presence.drop([uid], 0);
             setFlash('success', 'Leader removed.');
             return;
         }
@@ -2645,7 +2650,7 @@
             /* For online-avail.js (1.7). */
             internals: {
                 fb, realtime, currentUser, usherInfo, withTimeout, serverTime, plain, fmt, todayIso, addDays, whenText,
-                usherPage, nativeCall, bridgeWith, readRole, isLeaderRole, onlineEnabled, getItem, setItem,
+                usherPage, nativeCall, bridgeWith, readRole, isLeaderRole, leaderRole: () => leader.role, onlineEnabled, getItem, setItem,
                 getJson, setJson, scopeKey, appVersion, deviceId, refreshAfterRemote, scheduleSync, NET_TIMEOUT_MS,
                 memberUser, openAsMember, askNotifications, dataShared, createInvite, inviteText, showCode, notificationRow, loadDuties, dutyActions, memberWords,
             },
