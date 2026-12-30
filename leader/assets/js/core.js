@@ -1255,6 +1255,7 @@
             messages: ['Messages', 'message', link('chats/index'), module === 'chats'],
             news: ['Announcements', 'megaphone', link('news/index'), module === 'news'],
             inbox: ['Notifications', 'bell', link('inbox/index'), module === 'inbox'],
+            guide: ['Post guide', 'guide', link('guide/index'), module === 'guide'],
             helper: ['AI helper', 'helper', link('ask/index'), module === 'ask'],
             members: ['Members', 'members', link('members/index'), module === 'members'],
             events: ['Events', 'events', link('events/index'), module === 'events'],
@@ -1283,14 +1284,14 @@
         <nav class="drawer-nav" aria-label="Pages">${navHtml([
         ['Service', ['replacements', 'schedule', 'events', 'roles']],
         ['Team', ['messages', 'news', 'inbox']],
-        ['Reports and help', ['reports', 'helper']],
+        ['Reports and help', ['reports', 'guide', 'helper']],
         ['App', ['online', 'backup']],
     ])}${logout}</nav>`;
         }
         return `<div class="brand"><span class="brand-mark brand-logo" aria-hidden="true"><img src="assets/img/logo-heart.png" width="160" height="132" alt=""></span><span class="brand-text"><strong>Ushering Ministry</strong><small>Operations portal</small></span><button class="sidebar-toggle" type="button" aria-label="Collapse navigation" aria-expanded="true" aria-controls="primary-sidebar">${icon('chevron')}</button>${close}</div>
         <nav aria-label="Pages">${navHtml([
         ['Workspace', ['dashboard', 'messages', 'news', 'inbox', 'helper']],
-        ['Ministry setup', ['members', 'events', 'roles']],
+        ['Ministry setup', ['members', 'events', 'roles', 'guide']],
         ['Service operations', ['availability', 'assignments', 'replacements', 'attendance', 'schedule']],
         ['Insights', ['reports']],
     ])}</nav>

@@ -743,6 +743,7 @@
                 <div class="uh-ask-head"><h3>${esc(H.day(d.date))}</h3>${H.pill(st.tone, st.none ? T('Not answered', 'Wala pang sagot') : st.text)}</div>
                 <p class="uh-ask-meta"><strong>${T('Your post:', 'Duty mo:')} ${esc(d.role)}</strong> · ${place(d)}</p>
                 ${v.ev && !cancelled ? `<div class="uh-with"><span class="uh-aside">${T('With', 'Kasama mo')}</span><div>${H.mates(v.ev, v.board, d.role)}</div></div>` : ''}
+                ${cancelled || st.tone === 'no' ? '' : App.OnlineGuide.link(d.role)}
                 ${st.none && d.date <= askable ? `<a class="button button-block" href="#/usher/answer" data-nav>${T('Answer now', 'Sagutin na')}</a>` : ''}
                 ${v.ev && !cancelled ? `<details class="uh-who uh-fold"><summary><span>${T('Full line-up', 'Buong line-up')} · ${openWord(v.ev)}</span>${App.icon('chevron')}</summary><div class="uh-board">${H.people(c, v.ev, v.board, true)}</div></details>` : ''}</li>`;
         };

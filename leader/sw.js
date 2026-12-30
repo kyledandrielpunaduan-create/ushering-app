@@ -3,13 +3,14 @@
  * From this computer at once (1.22), so it opens without waiting for the internet; each file is also checked in the
  * background. A new version has a new cache name: it is fetched whole and desktop.js opens it. Only touches its own cache, never the usher app's.
  */
-const CACHE = 'ushering-leader-1.49-48370ce1';
+const CACHE = 'ushering-leader-1.50-0fcda32e';
 const FILES = [
     "./",
     "assets/css/app.css",
     "assets/css/board.css",
     "assets/css/colors.css",
     "assets/css/confirm.css",
+    "assets/css/guide.css",
     "assets/css/pages-account.css",
     "assets/css/pages-events.css",
     "assets/css/pages-members.css",
@@ -33,6 +34,7 @@ const FILES = [
     "assets/js/confirm-core.js",
     "assets/js/core.js",
     "assets/js/db.js",
+    "assets/js/guide-core.js",
     "assets/js/leader-signin.js",
     "assets/js/motion-core.js",
     "assets/js/one-password.js",
@@ -42,6 +44,7 @@ const FILES = [
     "assets/js/online-board.js",
     "assets/js/online-chat.js",
     "assets/js/online-config.js",
+    "assets/js/online-guide.js",
     "assets/js/online-home.js",
     "assets/js/online-profile.js",
     "assets/js/online-proxy.js",

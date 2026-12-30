@@ -30,6 +30,7 @@
         back: '<path d="M19 12H5m7 7-7-7 7-7"/>',
         bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4Z"/><path d="M10 21h4"/>',
         swap: '<path d="M7 4 3 8l4 4"/><path d="M3 8h14m0 12 4-4-4-4"/><path d="M21 16H7"/>',
+        guide: '<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z"/><path d="M4 20a2 2 0 0 0 2 1h13v-3M8 7h7M8 11h5"/>',
         members: '<path d="M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm-11 9c0-3 3-5 7-5s7 2 7 5"/>',
     };
     const icon = (name) => `<svg class="uh-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`;
@@ -126,6 +127,7 @@
                 <p class="uh-sub">${[d.eventType, daysLeft(d.date)].filter(Boolean).map(esc).join(' · ')}</p>
                 <dl class="uh-job"><dt>${T('Your post', 'Duty mo')}</dt><dd>${esc(d.role)}</dd>
                     <dt>${T('With', 'Kasama mo')}</dt><dd data-uh-mates>${mates(v.ev, v.board, d.role)}</dd>${o.noteLine()}</dl>
+                ${st.tone === 'no' ? '' : o.guideLink(d.role)}
                 ${v.sent === null || v.sent === undefined ? '' : `<p class="uh-note">${v.sent ? T('Sent to your Director.', 'Naipadala na sa Director.') : T('Not sent yet. It goes out when you are online.', 'Hindi pa naipapadala. Ipapadala ito kapag may internet ka na.')}</p>`}
                 ${v.box}
             </section>`;
@@ -249,6 +251,7 @@
                     <div class="uh-ask-head"><h3>${esc(day(d.date))}</h3>${pill(st.tone, st.none ? T('Not answered', 'Wala pang sagot') : st.text)}</div>
                     <p class="uh-ask-meta">${[`<strong>${T('Your post:', 'Duty mo:')} ${esc(d.role)}</strong>`, place(d)].filter(Boolean).join(' · ')}</p>
                     ${s.ev && !off ? `<div class="uh-with"><span class="uh-aside">${T('With', 'Kasama mo')}</span><div>${mates(s.ev, s.board, d.role)}</div></div>` : ''}
+                    ${off || st.tone === 'no' ? '' : o.guideLink(d.role)}
                     ${st.none && d.date <= v.askable ? `<a class="button button-block" href="#availability">${T('Answer now', 'Sagutin na')}</a>` : ''}
                     ${s.ev && !off ? `<details class="uh-who uh-fold" id="duty-lineup-${esc(d.id)}"><summary><span>${T('Full line-up', 'Buong line-up')} · ${openWord(s.ev)}</span>${icon('chevron')}</summary>${people(v.c, s.ev, s.board, true)}</details>` : ''}</li>`;
             };
@@ -289,7 +292,7 @@
                 const mine = e.duties.map((d) => ({ d, off: v.cancelled(d) || e.off })).map(({ d, off }) => ({ d, off, st: v.standing(d, off) }));
                 const off = e.off || (mine.length > 0 && mine.every((m) => m.off));
                 const own = mine.map(({ d, st }) => `<p class="pc-duty"><strong>${T('Your post:', 'Duty mo:')} ${esc(d.role)}</strong>${pill(st.tone, st.none ? T('Not answered', 'Wala pang sagot') : st.text)}</p>
-                    ${st.none && d.date <= v.askable ? `<a class="button" href="#availability">${T('Answer now', 'Sagutin na')}</a>` : ''}`).join('');
+                    ${st.none && d.date <= v.askable ? `<a class="button" href="#availability">${T('Answer now', 'Sagutin na')}</a>` : ''}${off || st.tone === 'no' ? '' : o.guideLink(d.role)}`).join('');
                 return `<li class="uh-ask pc-service${mine.length && !off ? ' is-mine' : ''}" id="service-${esc(e.id)}" data-event="${esc(e.id)}">
                     <div class="pc-service-info"><h3>${esc(day(e.date))}</h3>
                         <p>${[e.type || 'Service', B.timeText(e.start), e.venue].filter(Boolean).map(esc).join(' · ')}</p>

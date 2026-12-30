@@ -2099,7 +2099,7 @@
         /* A replacement link opened on a leader's phone. */
         if (path === 'usher/home') return Session.user ? 'proxies/index' : 'usher/join';
         /* 1.17: an announcement's notification on a leader's phone, and the other member screens. */
-        const leaderPage = { 'usher/news': 'news/index', 'usher/inbox': 'inbox/index', 'usher/schedule': 'schedule/index', 'usher/ask': 'ask/index', 'usher/answer': 'availability/index' }[path];
+        const leaderPage = { 'usher/news': 'news/index', 'usher/inbox': 'inbox/index', 'usher/schedule': 'schedule/index', 'usher/ask': 'ask/index', 'usher/guide': 'guide/index', 'usher/answer': 'availability/index' }[path];
         if (leaderPage) return Session.user ? leaderPage : 'usher/join';
         return null;
     }
